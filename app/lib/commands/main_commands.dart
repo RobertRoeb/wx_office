@@ -1,0 +1,628 @@
+// The commands of a main window (one document).
+//
+// Every control of the ribbon, the backstage, the status bar and every
+// keyboard shortcut executes one of these commands. Commands whose function
+// needs the document model and is not there yet only report that they are
+// not implemented yet.
+
+import 'package:wo_core/wo_core.dart';
+import 'package:wo_docx/wo_docx.dart';
+
+import 'editor_state.dart';
+
+/// What the commands need from the window.
+abstract interface class WoMainCommandHost {
+  /// The state the commands change.
+  WoEditorState get state;
+
+  /// Shows [text] in the status bar.
+  void showMessage(String text);
+
+  /// Shows a new empty document: in a new window, a new browser tab or in
+  /// place of the current one, depending on the window model.
+  void newDocument();
+
+  /// Closes the current document: closes the window, or shows a new empty
+  /// document in it, depending on the window model.
+  void closeDocument();
+
+  /// Asks for a .docx file and shows it: with the file chooser of the
+  /// system ([otherPlaces] false) or in the documents folder, the storage
+  /// of the browser or a cloud service ([otherPlaces] true).
+  void openDocument({bool otherPlaces = false});
+
+  /// Saves the document to its file, or asks for one if it has none.
+  void saveDocument();
+
+  /// Asks for a new file and saves the document to it, with the file
+  /// chooser of the system or in other places (see [openDocument]).
+  void saveDocumentAs({bool otherPlaces = false});
+
+  /// Switches the appearance: `light`, `dark` or `system`.
+  void setTheme(String mode);
+
+  /// Applies the view state (status bar, ribbon, zoom) to the window.
+  void applyView();
+
+  /// The zoom in percent at which the document view shows the pages as
+  /// [fit] says.
+  int fitZoom(WoZoomFit fit);
+
+  /// Selects the whole document.
+  void selectAll();
+
+  /// Whether there is something to undo.
+  bool get canUndo;
+
+  /// Whether there is something to do again.
+  bool get canRedo;
+
+  /// Undoes the last change of the document.
+  void undo();
+
+  /// Does the last undone change again.
+  void redo();
+
+  /// Backspace: deletes the selection or the character before the caret.
+  void deleteBackward();
+
+  /// Delete: deletes the selection or the character after the caret.
+  void deleteForward();
+
+  /// Enter: replaces the selection by a paragraph end.
+  void newParagraph();
+
+  /// Option/Ctrl+Backspace: deletes the selection or back to the start of
+  /// the word.
+  void deleteWordBackward();
+
+  /// Option/Ctrl+Delete: deletes the selection or to the end of the word.
+  void deleteWordForward();
+
+  /// Typing: replaces the selection by [text].
+  void insertText(String text);
+
+  /// Whether text is selected (for Cut and Copy).
+  bool get hasSelection;
+
+  /// Cut: puts the selected text on the clipboard and deletes it.
+  void cut();
+
+  /// Copy: puts the selected text on the clipboard.
+  void copy();
+
+  /// Paste: replaces the selection by the text on the clipboard (read
+  /// asynchronously).
+  void paste();
+
+  /// Character formatting: gives the selected text [format]; with nothing
+  /// selected, the text typed next.
+  void formatCharacters(WoCharacterFormat format);
+
+  /// Paragraph formatting: gives the paragraphs of the selection
+  /// [settings].
+  void formatParagraphs(WoParagraphSettings settings);
+
+  /// Drag and drop: moves the selected text to the place it was dropped
+  /// (the view's drop target), or copies it with [copy].
+  void dropText({required bool copy});
+
+  /// The style gallery: gives the paragraphs of the selection the
+  /// paragraph style named [name].
+  void setParagraphStyle(String name);
+
+  /// Bullets and Numbering: puts the paragraphs of the selection into a
+  /// list of [kind], or takes them out if they are in one.
+  void toggleList(WoListKind kind);
+}
+
+/// The font sizes that grow and shrink step through, in points (as Word).
+const List<double> woFontSizeSteps = <double>[8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
+
+/// The next font size after [points] for Grow font ([grow]) or Shrink
+/// font: the next step, by 10 points above 72, by 1 point below 8.
+double woNextFontSize(double points, {required bool grow}) {
+  if (grow) {
+    for (final double step in woFontSizeSteps) {
+      if (step > points) return step;
+    }
+    return ((points / 10).floor() * 10 + 10).clamp(1, 1638).toDouble();
+  }
+  for (final double step in woFontSizeSteps.reversed) {
+    if (step < points) return step;
+  }
+  return (points.ceil() - 1).clamp(1, 1638).toDouble();
+}
+
+/// The colour of a run (`RRGGBB`, `auto`) for a CSS colour `#rrggbb` of
+/// the colour menus, or `none`.
+String woRunColour(String css) => css == 'none' ? 'auto' : css.replaceFirst('#', '').toUpperCase();
+
+/// The highlight colours of Word by their CSS colours (a highlight is one
+/// of these names, not any colour).
+const Map<String, String> woHighlightNames = <String, String>{
+  '#ffff00': 'yellow', '#00ff00': 'green', '#00ffff': 'cyan', '#ff00ff': 'magenta', //
+  '#0000ff': 'blue', '#ff0000': 'red', '#000080': 'darkBlue', '#008080': 'darkCyan',
+  '#008000': 'darkGreen', '#800080': 'darkMagenta', '#800000': 'darkRed', '#808000': 'darkYellow',
+  '#808080': 'darkGray', '#c0c0c0': 'lightGray', '#000000': 'black', '#ffffff': 'white',
+};
+
+/// Parameters of `insert.table`.
+typedef WoTableSize = ({int rows, int columns});
+
+/// Codec of [WoTableSize].
+class WoTableSizeCodec extends WoParamCodec<WoTableSize> {
+  /// Creates the codec.
+  const WoTableSizeCodec();
+
+  @override
+  List<WoParamSpec> get specs => const <WoParamSpec>[
+        WoParamSpec('rows', WoParamType.integer, description: 'Number of rows'),
+        WoParamSpec('columns', WoParamType.integer, description: 'Number of columns'),
+      ];
+
+  @override
+  WoTableSize decode(WoParamReader reader) => (rows: reader.integer('rows'), columns: reader.integer('columns'));
+
+  @override
+  Map<String, Object?> encode(WoTableSize params) =>
+      <String, Object?>{'rows': params.rows, 'columns': params.columns};
+}
+
+/// The zoom steps of zoom in and zoom out, in percent.
+const List<int> woZoomSteps = <int>[25, 50, 75, 100, 125, 150, 175, 200, 300, 400, 500];
+
+/// The smallest zoom in percent (fit page in a small window may go below
+/// the first step), as in Word.
+const int woZoomMin = 10;
+
+/// The largest zoom in percent.
+const int woZoomMax = 500;
+
+/// Creates all commands of a main window.
+List<WoCommand<Object>> woCreateMainCommands(WoMainCommandHost host) =>
+    _MainCommandFactory(host).create();
+
+class _MainCommandFactory {
+  _MainCommandFactory(this.host);
+
+  final WoMainCommandHost host;
+  WoEditorState get state => host.state;
+
+  void _notImplemented(String label) =>
+      host.showMessage(woTr('Not implemented yet: {command}', args: <String, String>{'command': woTr(label)}));
+
+  /// A command that is not implemented yet.
+  WoSimpleCommand todo(String id, String label, {String? icon, WoShortcut? shortcut, bool enabled = true}) =>
+      WoSimpleCommand(
+          id: id,
+          label: label,
+          icon: icon,
+          shortcut: shortcut,
+          execute: () => _notImplemented(label),
+          isEnabled: enabled ? null : () => false);
+
+  /// A command with a string parameter that is not implemented yet.
+  WoCommand<String> todoString(String id, String label, String param, {String? icon}) => WoCommand<String>(
+      id: id,
+      label: label,
+      icon: icon,
+      codec: WoStringParamCodec(param),
+      execute: (String value) => _notImplemented(label));
+
+  // Grow and shrink font: from the size of the selection; nothing when it
+  // is mixed.
+  void _stepFontSize({required bool grow}) {
+    if (state.fontSize <= 0) return;
+    host.formatCharacters(WoCharacterFormat(fontSize: (woNextFontSize(state.fontSize, grow: grow) * 2).round()));
+  }
+
+  /// A toggle: [set] gets the new value (the opposite of [get]).
+  WoSimpleCommand toggle(String id, String label, bool Function() get, void Function(bool) set,
+          {String? icon, WoShortcut? shortcut, bool applyView = false}) =>
+      WoSimpleCommand(
+          id: id,
+          label: label,
+          icon: icon,
+          shortcut: shortcut,
+          execute: () {
+            set(!get());
+            if (applyView) {
+              host.applyView();
+            }
+          },
+          isChecked: get);
+
+  WoSimpleCommand align(String id, String label, WoAlignment alignment, String icon, String key) => WoSimpleCommand(
+      id: id,
+      label: label,
+      icon: icon,
+      shortcut: WoShortcut(key, primary: true),
+      // as in Word: a second Ctrl+E (R, J) goes back to left aligned
+      execute: () => host.formatParagraphs(WoParagraphSettings(
+          alignment: switch (state.alignment == alignment ? WoAlignment.left : alignment) {
+        WoAlignment.left => 'left',
+        WoAlignment.center => 'center',
+        WoAlignment.right => 'right',
+        WoAlignment.justify => 'both',
+      })),
+      isChecked: () => state.alignment == alignment);
+
+  WoCommand<String> colour(String id, String label, String icon, void Function(String) set) => WoCommand<String>(
+      id: id,
+      label: label,
+      icon: icon,
+      codec: const WoStringParamCodec('colour', description: 'CSS colour like #ff0000, or "none"'),
+      execute: set);
+
+  WoCommand<int> twips(String id, String label, String icon, void Function(int) set) => WoCommand<int>(
+      id: id,
+      label: label,
+      icon: icon,
+      codec: const WoIntParamCodec('twips', description: 'Length in twips (1/1440 inch)'),
+      execute: set);
+
+  void setZoom(int percent, {WoZoomFit fit = WoZoomFit.none}) {
+    state.zoomFit = fit;
+    state.zoom = percent.clamp(woZoomMin, woZoomMax);
+    host.applyView();
+  }
+
+  /// Fit width or whole page: the zoom then follows the size of the view.
+  WoSimpleCommand fit(String id, String label, WoZoomFit fit, String icon) => WoSimpleCommand(
+      id: id,
+      label: label,
+      icon: icon,
+      execute: () => setZoom(host.fitZoom(fit), fit: fit),
+      isChecked: () => state.zoomFit == fit);
+
+  List<WoCommand<Object>> create() => <WoCommand<Object>>[
+        // ---- File ----
+        WoSimpleCommand(
+            id: 'file.new',
+            label: woTrMark('New document'),
+            icon: 'file.new',
+            shortcut: const WoShortcut('N', primary: true),
+            execute: host.newDocument),
+        todoString('file.new_from_template', woTrMark('New from template'), 'template', icon: 'file.template'),
+        WoSimpleCommand(
+            id: 'file.open',
+            label: woTrMark('Open'),
+            icon: 'file.open',
+            shortcut: const WoShortcut('O', primary: true),
+            execute: host.openDocument),
+        WoSimpleCommand(
+            id: 'file.open_other_places',
+            label: woTrMark('Open from other places'),
+            icon: 'file.open',
+            execute: () => host.openDocument(otherPlaces: true)),
+        todoString('file.open_recent', woTrMark('Open recent'), 'path', icon: 'file.recent'),
+        WoSimpleCommand(
+            id: 'file.save',
+            label: woTrMark('Save'),
+            icon: 'file.save',
+            shortcut: const WoShortcut('S', primary: true),
+            execute: host.saveDocument),
+        WoSimpleCommand(
+            id: 'file.save_as',
+            label: woTrMark('Save as'),
+            icon: 'file.save_as',
+            shortcut: const WoShortcut('S', primary: true, shift: true),
+            execute: host.saveDocumentAs),
+        WoSimpleCommand(
+            id: 'file.save_other_places',
+            label: woTrMark('Save to other places'),
+            icon: 'file.save_as',
+            execute: () => host.saveDocumentAs(otherPlaces: true)),
+        todo('file.print', woTrMark('Print'), icon: 'file.print', shortcut: const WoShortcut('P', primary: true)),
+        WoSimpleCommand(
+            id: 'file.close',
+            label: woTrMark('Close'),
+            icon: 'file.close',
+            shortcut: const WoShortcut('W', primary: true),
+            execute: host.closeDocument),
+
+        // ---- Edit ----
+        WoSimpleCommand(
+            id: 'edit.undo',
+            label: woTrMark('Undo'),
+            icon: 'edit.undo',
+            shortcut: const WoShortcut('Z', primary: true),
+            execute: host.undo,
+            isEnabled: () => host.canUndo),
+        WoSimpleCommand(
+            id: 'edit.redo',
+            label: woTrMark('Redo'),
+            icon: 'edit.redo',
+            shortcut: const WoShortcut('Y', primary: true),
+            execute: host.redo,
+            isEnabled: () => host.canRedo),
+        // the editing keys of the document view (no shortcut: they would
+        // take the keys from the text fields of the ribbon)
+        WoSimpleCommand(
+            id: 'edit.delete_backward',
+            label: woTrMark('Delete previous character'),
+            execute: host.deleteBackward),
+        WoSimpleCommand(
+            id: 'edit.delete_forward',
+            label: woTrMark('Delete next character'),
+            execute: host.deleteForward),
+        WoSimpleCommand(
+            id: 'edit.new_paragraph',
+            label: woTrMark('New paragraph'),
+            execute: host.newParagraph),
+        WoSimpleCommand(
+            id: 'edit.delete_word_backward',
+            label: woTrMark('Delete previous word'),
+            execute: host.deleteWordBackward),
+        WoSimpleCommand(
+            id: 'edit.delete_word_forward',
+            label: woTrMark('Delete next word'),
+            execute: host.deleteWordForward),
+        WoCommand<String>(
+            id: 'edit.insert_text',
+            label: woTrMark('Insert text'),
+            codec: const WoStringParamCodec('text',
+                description: 'The text that replaces the selection (\t tab, \n line break, \f page break)'),
+            execute: host.insertText),
+        WoCommand<String>(
+            id: 'edit.drop_text',
+            label: woTrMark('Move text'),
+            codec: const WoStringParamCodec('mode',
+                description: 'move or copy the selected text to where it was dropped in the view'),
+            execute: (String mode) => host.dropText(copy: mode == 'copy')),
+        WoSimpleCommand(
+            id: 'edit.cut',
+            label: woTrMark('Cut'),
+            icon: 'edit.cut',
+            shortcut: const WoShortcut('X', primary: true),
+            execute: host.cut,
+            isEnabled: () => host.hasSelection),
+        WoSimpleCommand(
+            id: 'edit.copy',
+            label: woTrMark('Copy'),
+            icon: 'edit.copy',
+            shortcut: const WoShortcut('C', primary: true),
+            execute: host.copy,
+            isEnabled: () => host.hasSelection),
+        // always enabled: the clipboard can only be read asynchronously
+        // in wxDart Web and Flutter (as in Word for the web)
+        WoSimpleCommand(
+            id: 'edit.paste',
+            label: woTrMark('Paste'),
+            icon: 'edit.paste',
+            shortcut: const WoShortcut('V', primary: true),
+            execute: host.paste),
+        toggle('edit.format_painter', woTrMark('Format painter'), () => state.formatPainter,
+            (bool v) => state.formatPainter = v,
+            icon: 'edit.format_painter'),
+        todo('edit.find', woTrMark('Find'), icon: 'edit.find', shortcut: const WoShortcut('F', primary: true)),
+        todo('edit.replace', woTrMark('Replace'), icon: 'edit.replace', shortcut: const WoShortcut('H', primary: true)),
+        WoSimpleCommand(
+            id: 'edit.select_all',
+            label: woTrMark('Select all'),
+            icon: 'edit.select',
+            shortcut: const WoShortcut('A', primary: true),
+            execute: host.selectAll),
+
+        // ---- Character formatting ----
+        WoCommand<String>(
+            id: 'format.font_name',
+            label: woTrMark('Font'),
+            codec: const WoStringParamCodec('name', description: 'Font family'),
+            execute: (String name) => host.formatCharacters(WoCharacterFormat(font: name))),
+        WoCommand<double>(
+            id: 'format.font_size',
+            label: woTrMark('Font size'),
+            codec: const WoNumberParamCodec('points', description: 'Font size in points'),
+            execute: (double points) =>
+                host.formatCharacters(WoCharacterFormat(fontSize: (points.clamp(1, 1638) * 2).round()))),
+        WoSimpleCommand(
+            id: 'format.grow_font',
+            label: woTrMark('Grow font'),
+            icon: 'font.grow',
+            execute: () => _stepFontSize(grow: true)),
+        WoSimpleCommand(
+            id: 'format.shrink_font',
+            label: woTrMark('Shrink font'),
+            icon: 'font.shrink',
+            execute: () => _stepFontSize(grow: false)),
+        todoString('format.change_case', woTrMark('Change case'), 'mode', icon: 'font.change_case'),
+        toggle('format.bold', woTrMark('Bold'), () => state.bold,
+            (bool v) => host.formatCharacters(WoCharacterFormat(bold: v)),
+            icon: 'font.bold', shortcut: const WoShortcut('B', primary: true)),
+        toggle('format.italic', woTrMark('Italic'), () => state.italic,
+            (bool v) => host.formatCharacters(WoCharacterFormat(italic: v)),
+            icon: 'font.italic', shortcut: const WoShortcut('I', primary: true)),
+        toggle('format.underline', woTrMark('Underline'), () => state.underline,
+            (bool v) => host.formatCharacters(WoCharacterFormat(underline: v ? 'single' : 'none')),
+            icon: 'font.underline', shortcut: const WoShortcut('U', primary: true)),
+        toggle('format.strikethrough', woTrMark('Strikethrough'), () => state.strikethrough,
+            (bool v) => host.formatCharacters(WoCharacterFormat(strike: v)),
+            icon: 'font.strikethrough'),
+        toggle('format.superscript', woTrMark('Superscript'), () => state.superscript,
+            (bool v) => host.formatCharacters(WoCharacterFormat(verticalAlign: v ? 'superscript' : 'baseline')),
+            icon: 'font.superscript'),
+        toggle('format.subscript', woTrMark('Subscript'), () => state.subscript,
+            (bool v) => host.formatCharacters(WoCharacterFormat(verticalAlign: v ? 'subscript' : 'baseline')),
+            icon: 'font.subscript'),
+        colour('format.highlight', woTrMark('Highlight colour'), 'font.highlight', (String c) {
+          final String? name = c == 'none' ? 'none' : woHighlightNames[c.toLowerCase()];
+          if (name == null) {
+            host.showMessage(woTr('This colour cannot be a highlight.'));
+            return;
+          }
+          if (c != 'none') state.highlightColour = c;
+          host.formatCharacters(WoCharacterFormat(highlight: name));
+        }),
+        colour('format.font_color', woTrMark('Font colour'), 'font.font_color', (String c) {
+          if (c != 'none') state.fontColour = c;
+          host.formatCharacters(WoCharacterFormat(color: woRunColour(c)));
+        }),
+        WoSimpleCommand(
+            id: 'format.clear',
+            label: woTrMark('Clear formatting'),
+            icon: 'font.clear',
+            shortcut: const WoShortcut('Space', primary: true),
+            // the character formatting of the ribbon (font and size stay;
+            // Word also takes away the rest of the direct formatting)
+            execute: () => host.formatCharacters(const WoCharacterFormat(
+                bold: false,
+                italic: false,
+                strike: false,
+                underline: 'none',
+                verticalAlign: 'baseline',
+                color: 'auto',
+                highlight: 'none'))),
+        WoCommand<String>(
+            id: 'format.style',
+            label: woTrMark('Style'),
+            codec: const WoStringParamCodec('name', description: 'Name of the paragraph style'),
+            execute: host.setParagraphStyle),
+
+        // ---- Paragraph ----
+        WoSimpleCommand(
+            id: 'para.bullets',
+            label: woTrMark('Bullets'),
+            icon: 'paragraph.bullets',
+            execute: () => host.toggleList(WoListKind.bullet),
+            isChecked: () => state.bullets),
+        WoSimpleCommand(
+            id: 'para.numbering',
+            label: woTrMark('Numbering'),
+            icon: 'paragraph.numbering',
+            execute: () => host.toggleList(WoListKind.number),
+            isChecked: () => state.numbering),
+        todoString('para.multilevel', woTrMark('Multilevel list'), 'style', icon: 'paragraph.multilevel'),
+        WoSimpleCommand(
+            id: 'para.decrease_indent',
+            label: woTrMark('Decrease indent'),
+            icon: 'paragraph.decrease_indent',
+            execute: () => host.formatParagraphs(const WoParagraphSettings(indentSteps: -1))),
+        WoSimpleCommand(
+            id: 'para.increase_indent',
+            label: woTrMark('Increase indent'),
+            icon: 'paragraph.increase_indent',
+            execute: () => host.formatParagraphs(const WoParagraphSettings(indentSteps: 1))),
+        WoCommand<double>(
+            id: 'para.line_spacing',
+            label: woTrMark('Line spacing'),
+            icon: 'paragraph.line_spacing',
+            codec: const WoNumberParamCodec('lines', description: 'Line spacing in lines'),
+            execute: (double lines) => host.formatParagraphs(
+                WoParagraphSettings(lineSpacing: (lines.clamp(0.06, 132) * 240).round(), lineRule: 'auto'))),
+        align('para.align_left', woTrMark('Align left'), WoAlignment.left, 'paragraph.align_left', 'L'),
+        align('para.align_center', woTrMark('Center'), WoAlignment.center, 'paragraph.align_center', 'E'),
+        align('para.align_right', woTrMark('Align right'), WoAlignment.right, 'paragraph.align_right', 'R'),
+        align('para.justify', woTrMark('Justify'), WoAlignment.justify, 'paragraph.justify', 'J'),
+        colour('para.shading', woTrMark('Shading'), 'paragraph.shading', (String c) {
+          if (c != 'none') state.shadingColour = c;
+          host.formatParagraphs(WoParagraphSettings(shading: c == 'none' ? 'none' : woRunColour(c)));
+        }),
+        todoString('para.borders', woTrMark('Borders'), 'kind', icon: 'paragraph.borders'),
+        twips('para.indent_left', woTrMark('Left indent'), 'layout.indent_left',
+            (int t) => host.formatParagraphs(WoParagraphSettings(indentLeft: t.clamp(-31680, 31680)))),
+        twips('para.indent_right', woTrMark('Right indent'), 'layout.indent_right',
+            (int t) => host.formatParagraphs(WoParagraphSettings(indentRight: t.clamp(-31680, 31680)))),
+        twips('para.space_before', woTrMark('Spacing before'), 'layout.space_before',
+            (int t) => host.formatParagraphs(WoParagraphSettings(spaceBefore: t.clamp(0, 31680)))),
+        twips('para.space_after', woTrMark('Spacing after'), 'layout.space_after',
+            (int t) => host.formatParagraphs(WoParagraphSettings(spaceAfter: t.clamp(0, 31680)))),
+
+        // ---- Insert ----
+        todo('insert.blank_page', woTrMark('Blank page'), icon: 'insert.blank_page'),
+        todoString('insert.break', woTrMark('Breaks'), 'kind', icon: 'insert.breaks'),
+        WoCommand<WoTableSize>(
+            id: 'insert.table',
+            label: woTrMark('Table'),
+            icon: 'insert.table',
+            codec: const WoTableSizeCodec(),
+            execute: (WoTableSize size) => _notImplemented(woTrMark('Table'))),
+        todoString('insert.picture', woTrMark('Picture'), 'source', icon: 'insert.picture'),
+        todoString('insert.shape', woTrMark('Shape'), 'kind', icon: 'insert.shape'),
+        todoString('insert.chart', woTrMark('Chart'), 'kind', icon: 'insert.chart'),
+        todo('insert.comment', woTrMark('Comment'), icon: 'insert.comment'),
+        todo('insert.link', woTrMark('Link'), icon: 'insert.link', shortcut: const WoShortcut('K', primary: true)),
+        todoString('insert.header_footer', woTrMark('Header & footer'), 'part', icon: 'insert.header_footer'),
+        todoString('insert.page_number', woTrMark('Page number'), 'position', icon: 'insert.page_number'),
+        todo('insert.text_box', woTrMark('Text box'), icon: 'insert.text_box'),
+        todo('insert.text_art', woTrMark('Text Art'), icon: 'insert.text_art'),
+        todoString('insert.drop_cap', woTrMark('Drop cap'), 'kind', icon: 'insert.drop_cap'),
+        todo('insert.date_time', woTrMark('Date & time'), icon: 'insert.date_time'),
+        todo('insert.text_from_file', woTrMark('Text from file'), icon: 'insert.text_from_file'),
+        todo('insert.field', woTrMark('Field'), icon: 'insert.field'),
+        todoString('insert.symbol', woTrMark('Symbol'), 'char', icon: 'insert.symbol'),
+
+        // ---- Layout ----
+        todoString('layout.margins', woTrMark('Margins'), 'name', icon: 'layout.margins'),
+        todoString('layout.orientation', woTrMark('Orientation'), 'name', icon: 'layout.orientation'),
+        todoString('layout.size', woTrMark('Size'), 'name', icon: 'layout.size'),
+        WoCommand<int>(
+            id: 'layout.columns',
+            label: woTrMark('Columns'),
+            icon: 'layout.columns',
+            codec: const WoIntParamCodec('count', description: 'Number of columns'),
+            execute: (int count) => _notImplemented(woTrMark('Columns'))),
+        todoString('layout.line_numbers', woTrMark('Line numbers'), 'mode', icon: 'layout.line_numbers'),
+        todoString('layout.hyphenation', woTrMark('Hyphenation'), 'mode', icon: 'layout.hyphenation'),
+        // Arrange: only enabled when an object is selected (M7 and later).
+        todo('layout.wrap_text', woTrMark('Wrap text'), icon: 'layout.wrap', enabled: false),
+        todo('layout.bring_forward', woTrMark('Bring forward'), icon: 'layout.bring_forward', enabled: false),
+        todo('layout.send_backward', woTrMark('Send backward'), icon: 'layout.send_backward', enabled: false),
+        todo('layout.align', woTrMark('Align'), icon: 'layout.align', enabled: false),
+        todo('layout.group', woTrMark('Group'), icon: 'layout.group', enabled: false),
+        todoString('layout.watermark', woTrMark('Watermark'), 'kind', icon: 'layout.watermark'),
+        colour('layout.page_color', woTrMark('Page colour'), 'layout.page_color', (String c) => state.pageColour = c),
+
+        // ---- View ----
+        toggle('view.navigation', woTrMark('Navigation'), () => state.navigation, (bool v) => state.navigation = v,
+            icon: 'view.navigation'),
+        WoCommand<int>(
+            id: 'view.zoom',
+            label: woTrMark('Zoom'),
+            codec: const WoIntParamCodec('percent', description: 'Zoom in percent'),
+            execute: setZoom),
+        WoSimpleCommand(
+            id: 'view.zoom_in',
+            label: woTrMark('Zoom in'),
+            icon: 'view.zoom_in',
+            shortcut: const WoShortcut('Plus', primary: true),
+            execute: () => setZoom(woZoomSteps.firstWhere((int z) => z > state.zoom, orElse: () => woZoomSteps.last)),
+            isEnabled: () => state.zoom < woZoomSteps.last),
+        WoSimpleCommand(
+            id: 'view.zoom_out',
+            label: woTrMark('Zoom out'),
+            icon: 'view.zoom_out',
+            shortcut: const WoShortcut('Minus', primary: true),
+            execute: () =>
+                setZoom(woZoomSteps.lastWhere((int z) => z < state.zoom, orElse: () => woZoomMin)),
+            isEnabled: () => state.zoom > woZoomMin),
+        fit('view.fit_page', woTrMark('Fit page'), WoZoomFit.page, 'view.fit_page'),
+        fit('view.fit_width', woTrMark('Fit width'), WoZoomFit.width, 'view.fit_width'),
+        WoSimpleCommand(
+            id: 'view.zoom_100', label: woTrMark('Zoom 100 %'), icon: 'view.zoom_100', execute: () => setZoom(100)),
+        toggle('view.multiple_pages', woTrMark('Multiple pages'), () => state.multiplePages,
+            (bool v) => state.multiplePages = v,
+            icon: 'view.multiple_pages'),
+        WoCommand<String>(
+            id: 'view.theme',
+            label: woTrMark('Interface theme'),
+            icon: 'view.theme',
+            codec: const WoStringParamCodec('mode', description: '"light", "dark" or "system"'),
+            execute: host.setTheme),
+        toggle('view.dark_document', woTrMark('Dark document'), () => state.darkDocument,
+            (bool v) => state.darkDocument = v,
+            icon: 'view.dark_document'),
+        toggle('view.formatting_marks', woTrMark('Show formatting marks'), () => state.formattingMarks,
+            (bool v) => state.formattingMarks = v,
+            icon: 'paragraph.formatting_marks', shortcut: const WoShortcut('8', primary: true, shift: true)),
+        toggle('view.always_show_toolbar', woTrMark('Always show toolbar'), () => state.alwaysShowToolbar,
+            (bool v) => state.alwaysShowToolbar = v,
+            applyView: true),
+        toggle('view.status_bar', woTrMark('Status bar'), () => state.statusBar, (bool v) => state.statusBar = v,
+            applyView: true),
+        toggle('view.left_panel', woTrMark('Left panel'), () => state.leftPanel, (bool v) => state.leftPanel = v),
+        toggle('view.right_panel', woTrMark('Right panel'), () => state.rightPanel, (bool v) => state.rightPanel = v),
+        toggle('view.rulers', woTrMark('Rulers'), () => state.rulers, (bool v) => state.rulers = v),
+      ];
+}

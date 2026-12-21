@@ -1,0 +1,921 @@
+// Line breaking of one paragraph.
+
+import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_fonts/wo_fonts.dart';
+import 'package:wo_hyphen/wo_hyphen.dart';
+
+import 'fonts.dart';
+
+/// A piece of text of one run with its effective formatting, the input of
+/// [woLayoutParagraph].
+typedef WoLayoutRun = ({String text, WoRunFormat format});
+
+/// What a [WoLayoutBox] holds.
+enum WoBoxKind {
+  /// Text without break opportunity inside.
+  text,
+
+  /// One or more spaces (stretched when justifying).
+  space,
+
+  /// A tab; its width reaches the tab stop.
+  tab,
+
+  /// The hyphen shown where a line breaks at a soft hyphen.
+  hyphen,
+
+  /// A drawing or another object (U+FFFC): as wide as the drawing (its
+  /// height in [WoLayoutBox.objectHeight]), one em for objects without a
+  /// size, no width for floating drawings.
+  object,
+
+  /// The label of a list item (its number or bullet), at the start of the
+  /// first line; it is not part of the text (length 0, see
+  /// `WoDocument.listLabel`).
+  label,
+}
+
+/// A box on a line: drawn at [x] (twips from the left edge of the text
+/// area) on the baseline of the line, moved up by [baselineShift].
+class WoLayoutBox {
+  WoLayoutBox._({
+    required this.kind,
+    required this.text,
+    required this.start,
+    required this.length,
+    required this.format,
+    required this.metrics,
+    required this.fontSize,
+    required this.x,
+    required this.width,
+    required this.baselineShift,
+    this.object,
+  });
+
+  /// What the box holds.
+  final WoBoxKind kind;
+
+  /// The text to draw (capitals already applied; `-` for a hyphen; empty
+  /// for tabs).
+  final String text;
+
+  /// Start of the box in the paragraph's text ([WoParagraph.text]), in
+  /// UTF-16 code units.
+  final int start;
+
+  /// Length in the paragraph's text (0 for a hyphen at a soft hyphen).
+  final int length;
+
+  /// The effective formatting of the run.
+  final WoRunFormat format;
+
+  /// The metrics the box was measured with; draw with this font.
+  final WoFontMetrics metrics;
+
+  /// The size the text is measured and drawn at, in half points (smaller
+  /// than the run's size for small capitals, superscript and subscript).
+  final int fontSize;
+
+  /// Left edge in twips from the left edge of the text area.
+  int x;
+
+  /// Width in twips.
+  int width;
+
+  /// How far the baseline of the box is raised (twips; negative: lowered).
+  final int baselineShift;
+
+  /// The object of an [WoBoxKind.object] box, if known.
+  final WoObject? object;
+
+  /// The height of an inline object with a size (twips above the
+  /// baseline); 0 for other boxes.
+  int get objectHeight {
+    final WoObject? o = object;
+    return o == null || o.floating ? 0 : o.height ?? 0;
+  }
+
+  /// The leader of a [WoBoxKind.tab] box (`dot`, `hyphen`, `underscore`,
+  /// `heavy`, `middleDot`), null for none.
+  String? leader;
+
+  @override
+  String toString() => '$x:${kind == WoBoxKind.text ? text : '<${kind.name}>'}';
+}
+
+/// One line of a paragraph.
+class WoLayoutLine {
+  WoLayoutLine._(this.boxes, this.end);
+
+  /// The boxes of the line, left to right.
+  final List<WoLayoutBox> boxes;
+
+  /// How the line ends: `wrap` (the text goes on in the next line),
+  /// `break` (a line break), `page` (a page break), `paragraph` (the last
+  /// line).
+  final String end;
+
+  /// Top of the line in twips from the top of the paragraph's first line
+  /// (the space before the paragraph is not included).
+  int top = 0;
+
+  /// Height of the line in twips (with line spacing).
+  int height = 0;
+
+  /// Distance of the baseline from [top] in twips.
+  int baseline = 0;
+
+  /// Ascent and descent of the highest font on the line (twips), without
+  /// line spacing.
+  int ascent = 0;
+
+  /// See [ascent].
+  int descent = 0;
+
+  /// Right edge of the last box that is not a trailing space.
+  int get contentRight {
+    for (int i = boxes.length - 1; i >= 0; i--) {
+      if (boxes[i].kind != WoBoxKind.space) return boxes[i].x + boxes[i].width;
+    }
+    return boxes.isEmpty ? 0 : boxes.first.x;
+  }
+}
+
+/// The result of [woLayoutParagraph].
+class WoParagraphLayout {
+  WoParagraphLayout._(this.lines, this.format, this.width, this.label);
+
+  /// The lines, top to bottom.
+  final List<WoLayoutLine> lines;
+
+  /// The paragraph formatting used.
+  final WoParagraphFormat format;
+
+  /// Width of the text area (without paragraph indents) in twips.
+  final int width;
+
+  /// The text of the list label laid out, null for none.
+  final String? label;
+
+  /// Height of all lines in twips (without [WoParagraphFormat.spaceBefore]
+  /// and [WoParagraphFormat.spaceAfter]).
+  int get height => lines.isEmpty ? 0 : lines.last.top + lines.last.height;
+
+  /// A text form for tests and comparisons: one line per layout line with
+  /// top, height and baseline, then the boxes as `x:text`.
+  String describe() {
+    final StringBuffer out = StringBuffer();
+    for (final WoLayoutLine line in lines) {
+      out.write('${line.top} ${line.height} ${line.baseline} ${line.end} |');
+      for (final WoLayoutBox box in line.boxes) {
+        out.write(' ');
+        switch (box.kind) {
+          case WoBoxKind.text || WoBoxKind.hyphen:
+            out.write('${box.x}:${box.text}');
+          case WoBoxKind.label:
+            out.write('${box.x}:#${box.text}');
+          case WoBoxKind.space:
+            out.write('${box.x}:_${box.width}');
+          case WoBoxKind.tab:
+            out.write('${box.x}:\\t${box.width}');
+          case WoBoxKind.object:
+            out.write('${box.x}:[obj]');
+        }
+      }
+      out.writeln();
+    }
+    return out.toString();
+  }
+}
+
+/// Automatic hyphenation for [woLayoutParagraph], with the settings of the
+/// document (see `WoFormats` in `wo_docx`).
+class WoHyphenation {
+  /// Creates the settings. [hyphenatorFor] gives the hyphenator for a
+  /// language tag (`w:lang`, e.g. `de-DE`), or null where there is none;
+  /// see `woHyphenationPatternsFor` in `wo_hyphen`.
+  const WoHyphenation({
+    required this.hyphenatorFor,
+    this.zone = 360,
+    this.consecutiveLimit = 0,
+    this.capitals = true,
+  });
+
+  /// The settings of [document], or null if it does not ask for automatic
+  /// hyphenation.
+  static WoHyphenation? of(WoDocument document, WoHyphenator? Function(String language) hyphenatorFor) {
+    final WoFormats formats = document.formats;
+    if (!formats.autoHyphenation) return null;
+    return WoHyphenation(
+      hyphenatorFor: hyphenatorFor,
+      zone: formats.hyphenationZone,
+      consecutiveLimit: formats.consecutiveHyphenLimit,
+      capitals: !formats.doNotHyphenateCaps,
+    );
+  }
+
+  /// The hyphenator of a language, or null.
+  final WoHyphenator? Function(String language) hyphenatorFor;
+
+  /// The hyphenation zone in twips: a word is hyphenated only where the
+  /// line would otherwise leave more space than this at its end.
+  final int zone;
+
+  /// The most lines in a row that may end with a hyphen; 0 for no limit.
+  final int consecutiveLimit;
+
+  /// Whether words in capitals may be hyphenated.
+  final bool capitals;
+}
+
+/// Lays out [paragraph] of [document] in a text area [width] twips wide,
+/// with automatic [hyphenation] if given (see [WoHyphenation.of]).
+WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph paragraph, int width,
+    {WoHyphenation? hyphenation}) {
+  final WoFormats formats = document.formats;
+  final List<WoLayoutRun> runs = <WoLayoutRun>[];
+  final Map<int, WoObject> objects = <int, WoObject>{};
+  int offset = 0;
+  for (final WoRun run in paragraph.runs) {
+    final String text = run.text;
+    runs.add((text: text, format: formats.runFormat(paragraph, run)));
+    if (text.contains(woObjectCharacter)) {
+      final List<WoObject> list = run.objects;
+      int k = 0;
+      for (int i = 0; i < text.length; i++) {
+        if (text.codeUnitAt(i) == 0xFFFC && k < list.length) objects[offset + i] = list[k++];
+      }
+    }
+    offset += text.length;
+  }
+  return woLayoutParagraph(
+    format: formats.paragraphFormat(paragraph),
+    runs: runs,
+    objects: objects,
+    markFormat: formats.paragraphMarkFormat(paragraph),
+    width: width,
+    defaultTabStop: formats.defaultTabStop,
+    hyphenation: hyphenation,
+    compressSpaces: formats.compatibilityMode >= 15,
+    label: document.listLabel(paragraph),
+  );
+}
+
+/// Breaks [runs] into lines of a text area [width] twips wide, with the
+/// indents, alignment, tabs and line spacing of [format].
+///
+/// [markFormat] is the formatting of the paragraph mark; it gives the
+/// height of an empty paragraph and of an empty last line. Tabs without a
+/// custom stop go to the next multiple of [defaultTabStop].
+///
+/// The rules follow Word where known:
+/// - a line breaks after spaces, after `-`, `–`, `—` and at soft hyphens;
+///   trailing spaces hang over the right edge; a word longer than a line
+///   is broken between characters;
+/// - "single" line spacing is the font's win ascent plus win descent plus
+///   the external leading of GDI above them (the part of the hhea height
+///   with its line gap beyond them: 87 units for Times New Roman, 0 for
+///   Calibri), as Word does (measured);
+///   multiple spacing (`auto`) scales it and puts the extra space above
+///   the text; `exact` and `atLeast` as named;
+/// - justified lines (`both`) stretch the spaces after the last tab, all
+///   lines but the last; `distribute` also the last;
+/// - small capitals at 4/5, superscript and subscript at 2/3 of the size;
+/// - with [hyphenation] (unless the paragraph suppresses it), a word that
+///   does not fit is hyphenated if the line would otherwise leave more
+///   than the hyphenation zone free: at the last place the patterns of
+///   its language allow where the part and a hyphen still fit. Only words
+///   of letters within one run; not after more lines in a row ending with
+///   a hyphen than the limit; not words in capitals if the document says
+///   so;
+/// - with [compressSpaces] (Word 2013 and later, see
+///   `WoFormats.compatibilityMode`), a justified line may take a word that
+///   does not fit if its spaces shrink by at most a quarter and the word
+///   overhangs by at most 0.341 of its width with the space before it; the
+///   spaces then shrink evenly. Measured in Word, which does this only in
+///   compatibility mode 15; it does not change left, centred or right
+///   aligned text.
+///
+/// Drawings ([objects], by their offset in the text) are as wide and high
+/// as given; floating ones take no space on the line (not placed yet).
+///
+/// The [label] of a list item stands at the start of the first line (the
+/// left indent plus the first line indent), aligned there as its level
+/// says (right: it ends there), followed by a tab (to the next tab stop;
+/// a hanging indent counts as one), a space or nothing.
+///
+/// Open: right-to-left text, East Asian line breaking, text wrapping
+/// around floating drawings.
+WoParagraphLayout woLayoutParagraph({
+  required WoParagraphFormat format,
+  required List<WoLayoutRun> runs,
+  required WoRunFormat markFormat,
+  required int width,
+  int defaultTabStop = 720,
+  WoHyphenation? hyphenation,
+  bool compressSpaces = false,
+  Map<int, WoObject> objects = const <int, WoObject>{},
+  WoListLabel? label,
+}) {
+  final _LineBreaker breaker = _LineBreaker(
+      format, markFormat, width, defaultTabStop, format.suppressAutoHyphens ? null : hyphenation,
+      compressSpaces: compressSpaces && (format.alignment == 'both' || format.alignment == 'distribute'));
+  breaker.run(_fragments(runs, objects), label: label);
+  return WoParagraphLayout._(breaker.lines, format, width, label?.text);
+}
+
+// ------------------------------------------------------------------ pieces
+
+// A piece of text that is measured as a whole.
+class _Fragment {
+  _Fragment(this.kind, this.text, this.start, this.length, this.format, this.metrics, this.fontSize,
+      this.shift);
+
+  final WoBoxKind kind;
+  final String text;
+  final int start;
+  final int length;
+  final WoRunFormat format;
+  final WoFontMetrics metrics;
+  final int fontSize;
+  final int shift;
+
+  // A break is allowed after this fragment.
+  bool breakAfter = false;
+
+  // Soft hyphen: zero width, a break opportunity that shows a hyphen.
+  bool softHyphen = false;
+
+  // A line ends after it: 'break' or 'page'.
+  String? lineEnd;
+
+  // The object of an object fragment, if known.
+  WoObject? object;
+
+  late final int width = _measure();
+
+  int _measure() {
+    if (kind == WoBoxKind.tab || softHyphen || lineEnd != null) return 0;
+    if (kind == WoBoxKind.object) {
+      final WoObject? o = object;
+      if (o != null && o.floating) return 0;
+      return o?.width ?? metrics.unitsToTwips(metrics.unitsPerEm, fontSize);
+    }
+    return _width(text, format, metrics, fontSize);
+  }
+
+  WoLayoutBox box() => WoLayoutBox._(
+        kind: kind,
+        text: kind == WoBoxKind.text ? text : '',
+        start: start,
+        length: length,
+        format: format,
+        metrics: metrics,
+        fontSize: fontSize,
+        x: 0,
+        width: width,
+        baselineShift: shift,
+        object: object,
+      );
+}
+
+int _width(String text, WoRunFormat format, WoFontMetrics metrics, int fontSize) {
+  final int units = metrics.widthOf(text, kerning: format.kerning);
+  int twips = metrics.unitsToTwips(units, fontSize);
+  if (format.scale != 100) twips = (twips * format.scale + 50) ~/ 100;
+  return twips + format.characterSpacing * text.runes.length;
+}
+
+bool _isSpace(int c) => c == 0x20 || c == 0x3000;
+
+bool _breaksAfter(int c) => c == 0x2D || c == 0x2013 || c == 0x2014;
+
+// Splits the runs into fragments: text in one font without a break
+// opportunity inside, spaces, tabs, line ends, objects.
+List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects) {
+  final List<_Fragment> result = <_Fragment>[];
+  int offset = 0;
+  for (final WoLayoutRun run in runs) {
+    final WoRunFormat format = run.format;
+    final int runStart = offset;
+    offset += run.text.length;
+    if (format.hidden) continue;
+    final StringBuffer text = StringBuffer();
+    WoBoxKind? kind;
+    WoFontMetrics? metrics;
+    int size = format.fontSize;
+    int start = runStart;
+    int position = runStart;
+
+    void flush() {
+      if (kind == null || text.isEmpty) {
+        kind = null;
+        text.clear();
+        return;
+      }
+      final int shift = _shiftOf(format);
+      result.add(_Fragment(kind!, text.toString(), start, position - start, format, metrics!, size, shift));
+      text.clear();
+      kind = null;
+    }
+
+    for (final int c in run.text.runes) {
+      final int length = c > 0xFFFF ? 2 : 1;
+      if (c == 0x09 || c == 0x0A || c == 0x0C || c == 0xAD || c == 0xFFFC) {
+        flush();
+        final WoFontMetrics m = woLayoutMetrics(format, 0x20);
+        final WoBoxKind k = c == 0xFFFC ? WoBoxKind.object : (c == 0x09 ? WoBoxKind.tab : WoBoxKind.text);
+        final _Fragment f = _Fragment(k, '', position, length, format, m, format.fontSize, _shiftOf(format));
+        if (c == 0xFFFC) f.object = objects[position];
+        if (c == 0x0A) f.lineEnd = 'break';
+        if (c == 0x0C) f.lineEnd = 'page';
+        if (c == 0xAD) {
+          f.softHyphen = true;
+          f.breakAfter = true;
+        }
+        result.add(f);
+        position += length;
+        start = position;
+        continue;
+      }
+      // Capitals: the text is drawn as capitals; small capitals smaller.
+      int shown = c;
+      int shownSize = _sizeOf(format);
+      if (format.caps || format.smallCaps) {
+        final String upper = String.fromCharCode(c).toUpperCase();
+        if (upper.runes.length == 1 && upper.runes.first != c) {
+          shown = upper.runes.first;
+          if (format.smallCaps && !format.caps) shownSize = (shownSize * 4 + 2) ~/ 5;
+        }
+      }
+      final WoBoxKind k = _isSpace(c) ? WoBoxKind.space : WoBoxKind.text;
+      final WoFontMetrics m = woLayoutMetrics(format, shown);
+      if (kind != k || !identical(metrics, m) || size != shownSize) {
+        flush();
+        kind = k;
+        metrics = m;
+        size = shownSize;
+        start = position;
+      }
+      text.writeCharCode(shown);
+      position += length;
+      if (k == WoBoxKind.text && _breaksAfter(c)) {
+        flush();
+        result.last.breakAfter = true;
+        start = position;
+      }
+    }
+    flush();
+  }
+  return result;
+}
+
+int _sizeOf(WoRunFormat format) =>
+    format.verticalAlign == null ? format.fontSize : (format.fontSize * 2 + 1) ~/ 3;
+
+// Superscript raised by a third, subscript lowered by a sixth of the
+// run's size; w:position in half points.
+int _shiftOf(WoRunFormat format) {
+  int shift = format.position * 10;
+  if (format.verticalAlign == 'superscript') shift += format.fontSize * 10 ~/ 3;
+  if (format.verticalAlign == 'subscript') shift -= format.fontSize * 10 ~/ 6;
+  return shift;
+}
+
+// ------------------------------------------------------------ line breaking
+
+class _LineBreaker {
+  _LineBreaker(this.format, this.markFormat, this.width, this.defaultTabStop, this.hyphenation,
+      {required this.compressSpaces});
+
+  final WoParagraphFormat format;
+  final WoRunFormat markFormat;
+  final int width;
+  final int defaultTabStop;
+  final WoHyphenation? hyphenation;
+  final bool compressSpaces;
+
+  // Lines in a row that end with a hyphen.
+  int _hyphenatedLines = 0;
+
+  final List<WoLayoutLine> lines = <WoLayoutLine>[];
+  List<WoLayoutBox> _boxes = <WoLayoutBox>[];
+  int _x = 0;
+
+  // A tab whose alignment (right, center, decimal) waits for the text
+  // after it: the tab box, its stop and the index of the first box after it.
+  ({WoLayoutBox tab, int stop, String alignment, int first})? _pendingTab;
+
+  bool get _firstLine => lines.isEmpty;
+
+  int get _left => format.indentLeft + (_firstLine ? format.indentFirstLine : 0);
+
+  int get _right => width - format.indentRight;
+
+  void run(List<_Fragment> fragments, {WoListLabel? label}) {
+    _x = _left;
+    if (label != null) _placeLabel(label);
+    int i = 0;
+    while (i < fragments.length) {
+      final _Fragment f = fragments[i];
+      if (f.lineEnd != null) {
+        _endLine(f.lineEnd!);
+        i++;
+        continue;
+      }
+      if (f.kind == WoBoxKind.tab) {
+        _tab(f);
+        i++;
+        continue;
+      }
+      // A word: text fragments up to a break opportunity, then spaces.
+      int j = i;
+      int wordWidth = 0;
+      while (j < fragments.length && fragments[j].kind != WoBoxKind.space &&
+          fragments[j].kind != WoBoxKind.tab && fragments[j].lineEnd == null) {
+        wordWidth += fragments[j].width;
+        j++;
+        if (fragments[j - 1].breakAfter || fragments[j - 1].kind == WoBoxKind.object) break;
+      }
+      int k = j;
+      while (k < fragments.length && fragments[k].kind == WoBoxKind.space) {
+        k++;
+      }
+      // Word 2013 and later: a justified line takes the word if its spaces
+      // may shrink enough.
+      final bool compressed = _x + wordWidth > _right &&
+          _boxes.any((WoLayoutBox b) => b.kind != WoBoxKind.space) &&
+          _fitsCompressed(wordWidth);
+      if (_x + wordWidth > _right && _boxes.any((WoLayoutBox b) => b.kind != WoBoxKind.space) && !compressed) {
+        if (j == i + 1 && _hyphenate(fragments, i)) {
+          // The rest of the word is now fragments[i], on the next line.
+          continue;
+        }
+        _endLine('wrap');
+      }
+      if (_x + wordWidth > _right && !compressed) {
+        _placeBroken(fragments.sublist(i, j));
+      } else {
+        for (int n = i; n < j; n++) {
+          _place(fragments[n].box());
+        }
+      }
+      for (int n = j; n < k; n++) {
+        _place(fragments[n].box());
+      }
+      i = k;
+    }
+    _endLine('paragraph');
+    _verticalMetrics();
+  }
+
+  // The label of a list item and what follows it.
+  void _placeLabel(WoListLabel label) {
+    final WoRunFormat format = label.format;
+    final WoFontMetrics spaceMetrics = woLayoutMetrics(format, 0x20);
+    if (label.text.isNotEmpty) {
+      final WoFontMetrics metrics = woLayoutMetrics(format, label.text.runes.first);
+      final int size = _sizeOf(format);
+      final int width = _width(label.text, format, metrics, size);
+      final int x = switch (label.level.alignment) {
+        'right' => _x - width,
+        'center' => _x - width ~/ 2,
+        _ => _x,
+      };
+      _boxes.add(WoLayoutBox._(
+        kind: WoBoxKind.label, text: label.text, start: 0, length: 0, format: format, metrics: metrics,
+        fontSize: size, x: x, width: width, baselineShift: _shiftOf(format),
+      ));
+      _x = x + width;
+    }
+    switch (label.level.suffix) {
+      case 'nothing':
+        break;
+      case 'space':
+        _place(WoLayoutBox._(
+          kind: WoBoxKind.space, text: '', start: 0, length: 0, format: format, metrics: spaceMetrics,
+          fontSize: format.fontSize, x: 0, width: _width(' ', format, spaceMetrics, format.fontSize), baselineShift: 0,
+        ));
+      default:
+        _tab(_Fragment(WoBoxKind.tab, '', 0, 0, format, spaceMetrics, format.fontSize, 0));
+    }
+  }
+
+  void _place(WoLayoutBox box) {
+    box.x = _x;
+    _x += box.width;
+    _boxes.add(box);
+  }
+
+  // Word 2013 and later: whether a word that overhangs the line still fits
+  // if the spaces of the line shrink (measured in Word: by at most a
+  // quarter, and the overhang at most 0.341 of the word with the space
+  // before it).
+  bool _fitsCompressed(int wordWidth) {
+    if (!compressSpaces || _pendingTab != null) return false;
+    final int overhang = _x + wordWidth - _right;
+    int first = 0;
+    for (int i = _boxes.length - 1; i >= 0; i--) {
+      if (_boxes[i].kind == WoBoxKind.tab) {
+        first = i + 1;
+        break;
+      }
+    }
+    int spaces = 0;
+    for (int i = first; i < _boxes.length; i++) {
+      if (_boxes[i].kind == WoBoxKind.space) spaces += _boxes[i].width;
+    }
+    final int spaceBefore = _boxes.isNotEmpty && _boxes.last.kind == WoBoxKind.space ? _boxes.last.width : 0;
+    return overhang * 4 <= spaces && overhang * 1000 <= 341 * (wordWidth + spaceBefore);
+  }
+
+  static final RegExp _letters = RegExp(r'^(\P{L}*)(\p{L}+)(\P{L}*)$', unicode: true);
+
+  // Hyphenates the word fragments[index] at the end of the line if the
+  // rules allow it: places the first part and a hyphen, ends the line and
+  // puts the rest of the word into fragments[index].
+  bool _hyphenate(List<_Fragment> fragments, int index) {
+    final WoHyphenation? settings = hyphenation;
+    if (settings == null) return false;
+    final _Fragment f = fragments[index];
+    if (f.kind != WoBoxKind.text || f.softHyphen || f.lineEnd != null || f.text.length != f.length) return false;
+    if (settings.consecutiveLimit > 0 && _hyphenatedLines >= settings.consecutiveLimit) return false;
+    // Only where wrapping would leave more than the zone free.
+    int contentRight = _left;
+    for (int i = _boxes.length - 1; i >= 0; i--) {
+      if (_boxes[i].kind != WoBoxKind.space) {
+        contentRight = _boxes[i].x + _boxes[i].width;
+        break;
+      }
+    }
+    if (_right - contentRight <= settings.zone) return false;
+    final String? language = f.format.language;
+    if (language == null) return false;
+    final WoHyphenator? hyphenator = settings.hyphenatorFor(language);
+    if (hyphenator == null) return false;
+    final RegExpMatch? match = _letters.firstMatch(f.text);
+    if (match == null) return false;
+    final String word = match.group(2)!;
+    if (!settings.capitals &&
+        (f.format.caps || f.format.smallCaps || (word == word.toUpperCase() && word != word.toLowerCase()))) {
+      return false;
+    }
+    final int offset = match.group(1)!.length;
+    final List<int> positions = hyphenator.positions(word);
+    final int hyphenWidth = _width('-', f.format, f.metrics, f.fontSize);
+    for (int n = positions.length - 1; n >= 0; n--) {
+      final int at = offset + positions[n];
+      final String head = f.text.substring(0, at);
+      final int headWidth = _width(head, f.format, f.metrics, f.fontSize);
+      if (_x + headWidth + hyphenWidth > _right) continue;
+      _place(_Fragment(f.kind, head, f.start, at, f.format, f.metrics, f.fontSize, f.shift).box());
+      _place(WoLayoutBox._(
+        kind: WoBoxKind.hyphen, text: '-', start: f.start + at, length: 0, format: f.format,
+        metrics: f.metrics, fontSize: f.fontSize, x: 0, width: hyphenWidth, baselineShift: f.shift,
+      ));
+      _endLine('wrap');
+      fragments[index] = _Fragment(
+          f.kind, f.text.substring(at), f.start + at, f.length - at, f.format, f.metrics, f.fontSize, f.shift)
+        ..breakAfter = f.breakAfter;
+      return true;
+    }
+    return false;
+  }
+
+  // A word that does not fit on an empty line: break between characters.
+  void _placeBroken(List<_Fragment> word) {
+    for (final _Fragment f in word) {
+      if (f.kind != WoBoxKind.text || f.text.isEmpty) {
+        if (_x + f.width > _right && _boxes.isNotEmpty) _endLine('wrap');
+        _place(f.box());
+        continue;
+      }
+      final StringBuffer part = StringBuffer();
+      int partStart = f.start;
+      int position = f.start;
+      for (final int c in f.text.runes) {
+        final String next = '$part${String.fromCharCode(c)}';
+        final int w = _width(next, f.format, f.metrics, f.fontSize);
+        if (_x + w > _right && (part.isNotEmpty || _boxes.isNotEmpty)) {
+          if (part.isNotEmpty) _placePart(f, part.toString(), partStart, position);
+          _endLine('wrap');
+          part.clear();
+          partStart = position;
+        }
+        part.writeCharCode(c);
+        position += c > 0xFFFF ? 2 : 1;
+      }
+      if (part.isNotEmpty) _placePart(f, part.toString(), partStart, position);
+    }
+  }
+
+  void _placePart(_Fragment f, String text, int start, int end) {
+    final _Fragment part = _Fragment(f.kind, text, start, end - start, f.format, f.metrics, f.fontSize, f.shift);
+    _place(part.box());
+  }
+
+  void _tab(_Fragment f) {
+    _alignPendingTab();
+    // The next custom stop after x, else the next default stop; a hanging
+    // indent counts as a stop on the first line.
+    ({int position, String alignment, String leader})? stop;
+    for (final WoTabStop tab in format.tabs) {
+      if (tab.alignment == 'bar') continue;
+      if (tab.position > _x) {
+        stop = (position: tab.position, alignment: tab.alignment, leader: tab.leader);
+        break;
+      }
+    }
+    if (_firstLine && format.indentFirstLine < 0 && format.indentLeft > _x &&
+        (stop == null || format.indentLeft < stop.position)) {
+      stop = (position: format.indentLeft, alignment: 'left', leader: 'none');
+    }
+    stop ??= (position: (_x ~/ defaultTabStop + 1) * defaultTabStop, alignment: 'left', leader: 'none');
+    if (stop.position > _right && _boxes.isNotEmpty) {
+      _endLine('wrap');
+      _tab(f);
+      return;
+    }
+    final WoLayoutBox box = f.box();
+    if (stop.leader != 'none') box.leader = stop.leader;
+    _place(box);
+    if (stop.alignment == 'left') {
+      box.width = stop.position > _right ? 0 : stop.position - box.x;
+      _x = box.x + box.width;
+    } else {
+      box.width = 0;
+      _pendingTab = (tab: box, stop: stop.position, alignment: stop.alignment, first: _boxes.length);
+    }
+  }
+
+  // Moves the text after a right, center or decimal tab into place.
+  void _alignPendingTab() {
+    final ({WoLayoutBox tab, int stop, String alignment, int first})? pending = _pendingTab;
+    if (pending == null) return;
+    _pendingTab = null;
+    int textWidth = 0;
+    int beforeDecimal = 0;
+    bool decimalFound = false;
+    for (int i = pending.first; i < _boxes.length; i++) {
+      final WoLayoutBox b = _boxes[i];
+      if (pending.alignment == 'decimal' && !decimalFound) {
+        final int dot = b.text.indexOf(RegExp('[.,]'));
+        if (dot >= 0) {
+          beforeDecimal += _width(b.text.substring(0, dot), b.format, b.metrics, b.fontSize);
+          decimalFound = true;
+        } else {
+          beforeDecimal += b.width;
+        }
+      }
+      if (i < _boxes.length - 1 || b.kind != WoBoxKind.space) textWidth += b.width;
+    }
+    final int target = switch (pending.alignment) {
+      'right' => pending.stop - textWidth,
+      'center' => pending.stop - textWidth ~/ 2,
+      'decimal' => pending.stop - beforeDecimal,
+      _ => pending.tab.x,
+    };
+    final int tabWidth = target > pending.tab.x ? target - pending.tab.x : 0;
+    pending.tab.width = tabWidth;
+    for (int i = pending.first; i < _boxes.length; i++) {
+      _boxes[i].x += tabWidth;
+    }
+    _x += tabWidth;
+  }
+
+  void _endLine(String end) {
+    _alignPendingTab();
+    final WoLayoutLine line = WoLayoutLine._(_boxes, end);
+    final bool last = end == 'paragraph';
+    // A soft hyphen where the line wraps shows a hyphen.
+    if (end == 'wrap') {
+      for (int i = _boxes.length - 1; i >= 0; i--) {
+        final WoLayoutBox b = _boxes[i];
+        if (b.kind == WoBoxKind.space) continue;
+        if (b.kind == WoBoxKind.text && b.text.isEmpty && b.length == 1) {
+          final int w = _width('-', b.format, b.metrics, b.fontSize);
+          _boxes[i] = WoLayoutBox._(
+            kind: WoBoxKind.hyphen, text: '-', start: b.start, length: b.length, format: b.format,
+            metrics: b.metrics, fontSize: b.fontSize, x: b.x, width: w, baselineShift: b.baselineShift,
+          );
+        }
+        break;
+      }
+    }
+    WoBoxKind? lastKind;
+    for (int i = _boxes.length - 1; i >= 0; i--) {
+      if (_boxes[i].kind != WoBoxKind.space) {
+        lastKind = _boxes[i].kind;
+        break;
+      }
+    }
+    _hyphenatedLines = end == 'wrap' && lastKind == WoBoxKind.hyphen ? _hyphenatedLines + 1 : 0;
+    _align(line, last);
+    lines.add(line);
+    _boxes = <WoLayoutBox>[];
+    _x = _left;
+  }
+
+  void _align(WoLayoutLine line, bool last) {
+    final List<WoLayoutBox> boxes = line.boxes;
+    if (boxes.isEmpty) return;
+    final int free = _right - line.contentRight;
+    if (free == 0 || (free < 0 && !compressSpaces)) return;
+    // Alignment applies to the text after the last tab.
+    int first = 0;
+    for (int i = boxes.length - 1; i >= 0; i--) {
+      if (boxes[i].kind == WoBoxKind.tab) {
+        first = i + 1;
+        break;
+      }
+    }
+    if (free < 0) {
+      // A compressed justified line, also the last one of the paragraph.
+      _justify(boxes, first, free);
+      return;
+    }
+    switch (format.alignment) {
+      case 'center':
+        _shift(boxes, first, free ~/ 2);
+      case 'right':
+        _shift(boxes, first, free);
+      case 'both' || 'distribute':
+        if (last && format.alignment == 'both') return;
+        _justify(boxes, first, free);
+    }
+  }
+
+  // Distributes [free] (negative to shrink) evenly over the spaces from
+  // [first] on, except trailing ones.
+  void _justify(List<WoLayoutBox> boxes, int first, int free) {
+    int end = boxes.length;
+    while (end > first && boxes[end - 1].kind == WoBoxKind.space) {
+      end--;
+    }
+    final List<WoLayoutBox> spaces = <WoLayoutBox>[
+      for (int i = first; i < end; i++)
+        if (boxes[i].kind == WoBoxKind.space) boxes[i],
+    ];
+    if (spaces.isEmpty) return;
+    final int each = free ~/ spaces.length;
+    int rest = free - each * spaces.length;
+    int added = 0;
+    for (int i = first; i < boxes.length; i++) {
+      final WoLayoutBox b = boxes[i];
+      b.x += added;
+      if (i < end && b.kind == WoBoxKind.space) {
+        final int extra = each + (rest > 0 ? 1 : (rest < 0 ? -1 : 0));
+        if (rest > 0) rest--;
+        if (rest < 0) rest++;
+        b.width += extra;
+        added += extra;
+      }
+    }
+  }
+
+  void _shift(List<WoLayoutBox> boxes, int first, int by) {
+    for (int i = first; i < boxes.length; i++) {
+      boxes[i].x += by;
+    }
+  }
+
+  // Heights and baselines of all lines.
+  void _verticalMetrics() {
+    final WoFontMetrics markMetrics = woLayoutMetrics(markFormat, 0x20);
+    int top = 0;
+    for (final WoLayoutLine line in lines) {
+      int ascent = 0;
+      int descent = 0;
+      // As in Word (measured): the Windows ascent and descent, and above
+      // them the external leading of GDI, the part of the hhea height
+      // (with its line gap) beyond them (Times New Roman, Arial).
+      void measure(WoFontMetrics m, int size) {
+        final int leading = m.hheaAscender - m.hheaDescender + m.hheaLineGap - m.winAscent - m.winDescent;
+        final int a = m.unitsToTwips(m.winAscent + (leading > 0 ? leading : 0), size);
+        final int d = m.unitsToTwips(m.winDescent, size);
+        if (a > ascent) ascent = a;
+        if (d > descent) descent = d;
+      }
+
+      for (final WoLayoutBox b in line.boxes) {
+        measure(b.metrics, b.format.fontSize);
+        // an inline drawing stands on the baseline
+        if (b.objectHeight > ascent) ascent = b.objectHeight;
+      }
+      if (line.boxes.isEmpty) measure(markMetrics, markFormat.fontSize);
+      final int natural = ascent + descent;
+      final int height = switch (format.lineRule) {
+        'exact' => format.lineSpacing,
+        'atLeast' => format.lineSpacing > natural ? format.lineSpacing : natural,
+        _ => (natural * format.lineSpacing + 120) ~/ 240,
+      };
+      line
+        ..ascent = ascent
+        ..descent = descent
+        ..top = top
+        ..height = height
+        ..baseline = height - descent;
+      top += height;
+    }
+  }
+}

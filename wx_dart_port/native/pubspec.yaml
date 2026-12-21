@@ -1,0 +1,10 @@
+name: wx_dart
+description: "wxDart Native from pub.dev (wx_dart_native) under the package name wx_dart, see ../README.md."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  wx_dart_native: ^0.9.39

@@ -1,0 +1,613 @@
+// Positions in the laid out text: caret, hit testing, moving, selections.
+
+import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_fonts/wo_fonts.dart';
+
+import 'page_layout.dart';
+import 'paragraph_layout.dart';
+
+/// A place between two characters of a paragraph: [offset] in UTF-16 code
+/// units of [WoParagraph.text], from 0 to its length.
+///
+/// Where a line wraps, the end of one line and the start of the next are
+/// the same offset; [upstream] says that the caret is shown at the end of
+/// the upper line (after End, or a click right of the line). Two positions
+/// are equal when paragraph and offset are, whatever [upstream] says.
+class WoTextPosition {
+  /// Creates a position.
+  const WoTextPosition(this.paragraph, this.offset, {this.upstream = false});
+
+  /// The paragraph.
+  final WoParagraph paragraph;
+
+  /// The offset in the paragraph's text.
+  final int offset;
+
+  /// Whether the caret is shown at the end of the line above where the
+  /// offset is also the start of the next line.
+  final bool upstream;
+
+  /// The same position with [upstream] set as given.
+  WoTextPosition withUpstream(bool upstream) =>
+      upstream == this.upstream ? this : WoTextPosition(paragraph, offset, upstream: upstream);
+
+  @override
+  bool operator ==(Object other) => other is WoTextPosition && other.paragraph == paragraph && other.offset == offset;
+
+  @override
+  int get hashCode => Object.hash(paragraph, offset);
+
+  @override
+  String toString() => 'WoTextPosition(${paragraph.paraId}, $offset${upstream ? ', upstream' : ''})';
+}
+
+/// Where the caret is drawn: on page [page] (index in the pages), a
+/// vertical line at [x] from [y] down for [height], in twips from the top
+/// left corner of the page.
+typedef WoCaretRect = ({int page, int x, int y, int height});
+
+/// A rectangle of a selection on a page, in twips from the top left
+/// corner of the page.
+typedef WoSelectionRect = ({int x, int y, int width, int height});
+
+/// The caret geometry of laid out pages: where a [WoTextPosition] is
+/// shown, which position is at a point, and where the caret goes with
+/// the arrow keys.
+///
+/// ```dart
+/// final WoTextMap map = WoTextMap(job.pages);
+/// WoTextPosition caret = map.start!;
+/// caret = map.nextCharacter(caret);
+/// final WoCaretRect? rect = map.caretRect(caret);
+/// final WoTextPosition? hit = map.positionAt(0, 2000, 3000);
+/// ```
+///
+/// Only the pages given are known: while a [WoLayoutJob] runs, the text
+/// beyond its last page cannot be reached yet. Call [update] when pages
+/// have been added; a new layout of the same document needs a new map
+/// (positions stay valid, as they name paragraphs, not lines).
+///
+/// Paragraphs are in the order of their first line on the pages; table
+/// cells come row by row, left to right.
+class WoTextMap {
+  /// Creates the map of [pages].
+  WoTextMap(this.pages) {
+    update();
+  }
+
+  /// The pages, as given (the list may grow; see [update]).
+  final List<WoPage> pages;
+
+  final List<WoParagraph> _order = <WoParagraph>[];
+  final Map<WoParagraph, _ParagraphLines> _paragraphs = <WoParagraph, _ParagraphLines>{};
+  // pages indexed so far, and lines indexed of the last of them
+  int _pagesDone = 0;
+  int _linesDone = 0;
+
+  /// Takes in the lines added to [pages] since the last call.
+  void update() {
+    // the last page indexed may have grown
+    int index = _pagesDone > 0 ? _pagesDone - 1 : 0;
+    int linesFrom = _pagesDone > 0 ? _linesDone : 0;
+    for (; index < pages.length; index++) {
+      final List<WoPlacedLine> lines = pages[index].lines;
+      for (int i = linesFrom; i < lines.length; i++) {
+        final WoPlacedLine placed = lines[i];
+        _ParagraphLines? p = _paragraphs[placed.paragraph];
+        if (p == null) {
+          p = _ParagraphLines(_order.length, placed.paragraph, placed.layout);
+          _paragraphs[placed.paragraph] = p;
+          _order.add(placed.paragraph);
+        }
+        p.add(_Line(index, placed));
+      }
+      _linesDone = lines.length;
+      linesFrom = 0;
+    }
+    _pagesDone = pages.length;
+  }
+
+  /// The paragraphs known, in document order.
+  List<WoParagraph> get paragraphs => _order;
+
+  /// Whether [paragraph] has been laid out.
+  bool contains(WoParagraph paragraph) => _paragraphs.containsKey(paragraph);
+
+  /// The index of [paragraph] in [paragraphs], -1 if unknown.
+  int indexOf(WoParagraph paragraph) => _paragraphs[paragraph]?.index ?? -1;
+
+  /// The start of the first paragraph, null without text.
+  WoTextPosition? get start => _order.isEmpty ? null : WoTextPosition(_order.first, 0);
+
+  /// The end of the last paragraph laid out, null without text.
+  WoTextPosition? get end => _order.isEmpty ? null : WoTextPosition(_order.last, _info(_order.last).length);
+
+  /// Negative if [a] comes before [b], 0 if equal, positive if after.
+  /// Unknown paragraphs come first.
+  int compare(WoTextPosition a, WoTextPosition b) {
+    final int pa = indexOf(a.paragraph);
+    final int pb = indexOf(b.paragraph);
+    if (pa != pb) return pa - pb;
+    return a.offset - b.offset;
+  }
+
+  /// [position] moved into the text of its paragraph (offset from 0 to
+  /// the length, not inside a surrogate pair), or the start if its
+  /// paragraph is unknown.
+  WoTextPosition clamp(WoTextPosition position) {
+    final _ParagraphLines? p = _paragraphs[position.paragraph];
+    if (p == null) return start ?? position;
+    int offset = position.offset.clamp(0, p.length);
+    if (offset > 0 && offset < p.length && _isLowSurrogate(p.text.codeUnitAt(offset))) offset--;
+    return offset == position.offset ? position : WoTextPosition(position.paragraph, offset);
+  }
+
+  _ParagraphLines _info(WoParagraph paragraph) => _paragraphs[paragraph]!;
+
+  // ------------------------------------------------------------ geometry
+
+  /// Where the caret is drawn at [position], null if its paragraph has
+  /// not been laid out.
+  WoCaretRect? caretRect(WoTextPosition position) {
+    final _ParagraphLines? p = _paragraphs[position.paragraph];
+    if (p == null) return null;
+    final int i = p.lineOf(position.offset, upstream: position.upstream);
+    final _Line line = p.lines[i];
+    final WoPlacedLine placed = line.placed;
+    final WoLayoutLine l = placed.line;
+    final int x = placed.x + _xOf(p, i, position.offset);
+    int ascent = l.ascent;
+    int descent = l.descent;
+    if (ascent + descent == 0) {
+      ascent = l.baseline;
+      descent = l.height - l.baseline;
+    }
+    return (page: line.page, x: x, y: placed.y + l.baseline - ascent, height: ascent + descent);
+  }
+
+  /// The position nearest to the point ([x], [y]) on page [page] (index),
+  /// in twips from its top left corner; null if the page has no text.
+  ///
+  /// The line is the one at [y] in the column (or table cell) at [x],
+  /// else the nearest; on the line, the nearest boundary between
+  /// characters. Right of a line that wraps the position is [upstream].
+  WoTextPosition? positionAt(int page, int x, int y) {
+    if (page < 0 || page >= pages.length) return null;
+    final List<WoPlacedLine> lines = pages[page].lines;
+    if (lines.isEmpty) return null;
+    // a line in the column (or cell) at x wins, then the nearest one
+    WoPlacedLine? best;
+    (int, int, int)? bestKey;
+    for (final WoPlacedLine placed in lines) {
+      final int top = placed.y;
+      final int bottom = placed.y + placed.line.height;
+      final int dy = y < top ? top - y : (y >= bottom ? y - bottom + 1 : 0);
+      final int dx = _distance(x, placed);
+      final (int, int, int) key = (dx == 0 ? 0 : 1, dy, dx);
+      if (bestKey == null || _less(key, bestKey)) {
+        best = placed;
+        bestKey = key;
+      }
+    }
+    return _positionOnLine(best!, x - best.x);
+  }
+
+  // How far [x] is left or right of the text area of [placed] (0 inside).
+  static int _distance(int x, WoPlacedLine placed) {
+    final int left = placed.x;
+    final int right = placed.x + placed.layout.width;
+    return x < left ? left - x : (x > right ? x - right : 0);
+  }
+
+  static bool _less((int, int, int) a, (int, int, int) b) =>
+      a.$1 != b.$1 ? a.$1 < b.$1 : (a.$2 != b.$2 ? a.$2 < b.$2 : a.$3 < b.$3);
+
+  WoTextPosition _positionOnLine(WoPlacedLine placed, int x) {
+    final _ParagraphLines p = _info(placed.paragraph);
+    final int i = p.indexOf(placed);
+    final ({int start, int end}) range = p.rangeOf(i);
+    int bestOffset = range.start;
+    int bestDistance = -1;
+    for (final (int, int) boundary in _boundaries(p, i)) {
+      final int d = (boundary.$2 - x).abs();
+      if (bestDistance < 0 || d < bestDistance) {
+        bestDistance = d;
+        bestOffset = boundary.$1;
+      }
+    }
+    final bool upstream = bestOffset == range.end && i + 1 < p.lines.length && p.rangeOf(i + 1).start == bestOffset;
+    return WoTextPosition(placed.paragraph, bestOffset, upstream: upstream);
+  }
+
+  /// The selection between [a] and [b] (in any order) on page [page]
+  /// (index): one rectangle per line, as high as the line. A line whose
+  /// paragraph end is selected gets a little more room for the paragraph
+  /// mark, as in Word.
+  List<WoSelectionRect> selectionRects(WoTextPosition a, WoTextPosition b, int page) {
+    final List<WoSelectionRect> result = <WoSelectionRect>[];
+    if (page < 0 || page >= pages.length || a == b) return result;
+    final bool ordered = compare(a, b) <= 0;
+    final WoTextPosition from = ordered ? a : b;
+    final WoTextPosition to = ordered ? b : a;
+    final int first = indexOf(from.paragraph);
+    final int last = indexOf(to.paragraph);
+    if (first < 0 || last < 0) return result;
+    for (final WoPlacedLine placed in pages[page].lines) {
+      final _ParagraphLines p = _info(placed.paragraph);
+      if (p.index < first || p.index > last) continue;
+      final int i = p.indexOf(placed);
+      final ({int start, int end}) range = p.rangeOf(i);
+      final int s = p.index == first && from.offset > range.start ? from.offset : range.start;
+      final int e = p.index == last && to.offset < range.end ? to.offset : range.end;
+      if (s > e) continue;
+      // the paragraph mark, a line break or page break at the end of the
+      // line is selected too
+      final bool continues = p.index < last || to.offset > range.end;
+      final String end = placed.line.end;
+      final bool mark = e == range.end && continues && end != 'wrap';
+      final int x1 = _xOf(p, i, s);
+      final int x2 = _xOf(p, i, e) + (mark ? _markWidth(placed.line) : 0);
+      if (x2 <= x1) continue;
+      result.add((x: placed.x + x1, y: placed.y, width: x2 - x1, height: placed.line.height));
+    }
+    return result;
+  }
+
+  // The width shown for a selected paragraph mark: half the line's font
+  // height, about a space.
+  static int _markWidth(WoLayoutLine line) {
+    final int h = line.ascent + line.descent;
+    return h > 0 ? h ~/ 4 : 60;
+  }
+
+  // ------------------------------------------------------------ moving
+
+  /// One character to the right (to the start of the next paragraph at
+  /// the end of one); unchanged at the end.
+  WoTextPosition nextCharacter(WoTextPosition position) {
+    final _ParagraphLines p = _info(position.paragraph);
+    if (position.offset < p.length) {
+      int offset = position.offset + 1;
+      if (offset < p.length && _isLowSurrogate(p.text.codeUnitAt(offset))) offset++;
+      return WoTextPosition(position.paragraph, offset);
+    }
+    if (p.index + 1 < _order.length) return WoTextPosition(_order[p.index + 1], 0);
+    return position.withUpstream(false);
+  }
+
+  /// One character to the left (to the end of the previous paragraph at
+  /// the start of one); unchanged at the start.
+  WoTextPosition previousCharacter(WoTextPosition position) {
+    final _ParagraphLines p = _info(position.paragraph);
+    if (position.offset > 0) {
+      int offset = position.offset - 1;
+      if (offset > 0 && _isLowSurrogate(p.text.codeUnitAt(offset))) offset--;
+      return WoTextPosition(position.paragraph, offset);
+    }
+    if (p.index > 0) {
+      final WoParagraph previous = _order[p.index - 1];
+      return WoTextPosition(previous, _info(previous).length);
+    }
+    return position.withUpstream(false);
+  }
+
+  /// To the start of the next word (Ctrl+Right on Windows and Linux): over
+  /// the rest of the word or punctuation, then over spaces. At the end of
+  /// a paragraph to the start of the next one.
+  WoTextPosition nextWordStart(WoTextPosition position) {
+    final _ParagraphLines p = _info(position.paragraph);
+    final String text = p.text;
+    int i = position.offset;
+    if (i >= text.length) return nextCharacter(position);
+    final _CharClass c = _classOf(text.codeUnitAt(i));
+    if (c != _CharClass.space) {
+      while (i < text.length && _classOf(text.codeUnitAt(i)) == c) {
+        i++;
+      }
+    }
+    while (i < text.length && _classOf(text.codeUnitAt(i)) == _CharClass.space) {
+      i++;
+    }
+    return WoTextPosition(position.paragraph, i);
+  }
+
+  /// To the end of the word (Option+Right on macOS): over spaces and
+  /// punctuation, then over the word. At the end of a paragraph to the
+  /// start of the next one.
+  WoTextPosition nextWordEnd(WoTextPosition position) {
+    final _ParagraphLines p = _info(position.paragraph);
+    final String text = p.text;
+    int i = position.offset;
+    if (i >= text.length) return nextCharacter(position);
+    while (i < text.length && _classOf(text.codeUnitAt(i)) != _CharClass.word) {
+      i++;
+    }
+    while (i < text.length && _classOf(text.codeUnitAt(i)) == _CharClass.word) {
+      i++;
+    }
+    return WoTextPosition(position.paragraph, i);
+  }
+
+  /// To the start of the word (Ctrl+Left, Option+Left): over spaces, then
+  /// over the word or punctuation before. At the start of a paragraph to
+  /// the end of the previous one.
+  WoTextPosition previousWordStart(WoTextPosition position) {
+    final _ParagraphLines p = _info(position.paragraph);
+    final String text = p.text;
+    int i = position.offset;
+    if (i <= 0) return previousCharacter(position);
+    while (i > 0 && _classOf(text.codeUnitAt(i - 1)) == _CharClass.space) {
+      i--;
+    }
+    if (i > 0) {
+      final _CharClass c = _classOf(text.codeUnitAt(i - 1));
+      while (i > 0 && _classOf(text.codeUnitAt(i - 1)) == c) {
+        i--;
+      }
+    }
+    return WoTextPosition(position.paragraph, i);
+  }
+
+  /// The word at [position] (for a double click): the letters and digits
+  /// around it with the spaces after them, or the run of spaces or
+  /// punctuation there. Returns start and end in the paragraph.
+  ({WoTextPosition start, WoTextPosition end}) wordAt(WoTextPosition position) {
+    final _ParagraphLines p = _info(position.paragraph);
+    final String text = p.text;
+    if (text.isEmpty) return (start: position, end: position);
+    int at = position.offset;
+    if (at >= text.length) at = text.length - 1;
+    final _CharClass c = _classOf(text.codeUnitAt(at));
+    int s = at;
+    while (s > 0 && _classOf(text.codeUnitAt(s - 1)) == c) {
+      s--;
+    }
+    int e = at;
+    while (e < text.length && _classOf(text.codeUnitAt(e)) == c) {
+      e++;
+    }
+    if (c == _CharClass.word) {
+      while (e < text.length && _classOf(text.codeUnitAt(e)) == _CharClass.space) {
+        e++;
+      }
+    }
+    return (start: WoTextPosition(position.paragraph, s), end: WoTextPosition(position.paragraph, e));
+  }
+
+  /// The start of the line of [position] (Home).
+  WoTextPosition lineStart(WoTextPosition position) {
+    final _ParagraphLines p = _info(position.paragraph);
+    final int i = p.lineOf(position.offset, upstream: position.upstream);
+    return WoTextPosition(position.paragraph, p.rangeOf(i).start);
+  }
+
+  /// The end of the line of [position] (End): after the last character of
+  /// the line, before a line break; [WoTextPosition.upstream] where the
+  /// line wraps.
+  WoTextPosition lineEnd(WoTextPosition position) {
+    final _ParagraphLines p = _info(position.paragraph);
+    final int i = p.lineOf(position.offset, upstream: position.upstream);
+    final int end = p.rangeOf(i).end;
+    final bool wraps = i + 1 < p.lines.length && p.rangeOf(i + 1).start == end;
+    return WoTextPosition(position.paragraph, end, upstream: wraps);
+  }
+
+  /// The start of the paragraph of [position], or of the previous one if
+  /// already there (Ctrl+Up).
+  WoTextPosition paragraphStart(WoTextPosition position) {
+    if (position.offset > 0) return WoTextPosition(position.paragraph, 0);
+    final int index = indexOf(position.paragraph);
+    return index > 0 ? WoTextPosition(_order[index - 1], 0) : position;
+  }
+
+  /// The start of the next paragraph, or the end of the last one (Ctrl+Down).
+  WoTextPosition nextParagraphStart(WoTextPosition position) {
+    final int index = indexOf(position.paragraph);
+    if (index + 1 < _order.length) return WoTextPosition(_order[index + 1], 0);
+    return WoTextPosition(position.paragraph, _info(position.paragraph).length);
+  }
+
+  /// The position on the line below [position] nearest to [goalX] (twips
+  /// from the left edge of the page; the x of the caret when the vertical
+  /// movement began). The line below is the nearest one under it on the
+  /// same page in the column at [goalX] (else any column), then on the
+  /// next page. Null on the last line.
+  WoTextPosition? lineBelow(WoTextPosition position, int goalX) => _verticalMove(position, goalX, true);
+
+  /// Like [lineBelow], the line above.
+  WoTextPosition? lineAbove(WoTextPosition position, int goalX) => _verticalMove(position, goalX, false);
+
+  WoTextPosition? _verticalMove(WoTextPosition position, int goalX, bool down) {
+    final _ParagraphLines p = _info(position.paragraph);
+    final _Line current = p.lines[p.lineOf(position.offset, upstream: position.upstream)];
+    final int top = current.placed.y;
+    int page = current.page;
+    bool samePage = true;
+    while (page >= 0 && page < pages.length) {
+      // a line in the column at goalX wins, then the nearest one
+      WoPlacedLine? best;
+      (int, int, int)? bestKey;
+      for (final WoPlacedLine placed in pages[page].lines) {
+        if (samePage && (down ? placed.y <= top : placed.y >= top)) continue;
+        final int dy = samePage ? (placed.y - top).abs() : (down ? placed.y : pages[page].height - placed.y);
+        final int dx = _distance(goalX, placed);
+        final (int, int, int) key = (dx == 0 ? 0 : 1, dy, dx);
+        if (bestKey == null || _less(key, bestKey)) {
+          best = placed;
+          bestKey = key;
+        }
+      }
+      if (best != null) return _positionOnLine(best, goalX - best.x);
+      page += down ? 1 : -1;
+      samePage = false;
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------ lines
+
+  // x of [offset] on line [i] of [p], in twips from the left edge of the
+  // text area of the paragraph.
+  int _xOf(_ParagraphLines p, int i, int offset) {
+    final WoLayoutLine line = p.lines[i].placed.line;
+    int? x;
+    for (final WoLayoutBox box in line.boxes) {
+      if (box.length == 0) continue;
+      if (offset < box.start) return x ?? box.x;
+      if (offset <= box.start + box.length) return box.x + _prefixWidth(box, offset - box.start);
+      x = box.x + box.width;
+    }
+    return x ?? _afterLabel(line) ?? _emptyLineX(p, i);
+  }
+
+  // On a line with only a list label (an empty list item): after the
+  // label and what follows it.
+  static int? _afterLabel(WoLayoutLine line) {
+    if (line.boxes.isEmpty || line.boxes.any((WoLayoutBox b) => b.length > 0)) return null;
+    final WoLayoutBox last = line.boxes.last;
+    return last.x + last.width;
+  }
+
+  // Where the caret stands on a line without boxes.
+  static int _emptyLineX(_ParagraphLines p, int i) {
+    final WoParagraphFormat format = p.layout.format;
+    final int left = format.indentLeft + (i == 0 ? format.indentFirstLine : 0);
+    final int right = p.layout.width - format.indentRight;
+    return switch (format.alignment) {
+      'center' => (left + right) ~/ 2,
+      'right' || 'end' => right,
+      _ => left,
+    };
+  }
+
+  // The boundaries between characters on line [i] of [p]: offset and x.
+  List<(int, int)> _boundaries(_ParagraphLines p, int i) {
+    final ({int start, int end}) range = p.rangeOf(i);
+    final List<(int, int)> result = <(int, int)>[];
+    final WoLayoutLine line = p.lines[i].placed.line;
+    for (final WoLayoutBox box in line.boxes) {
+      if (box.length == 0) continue;
+      for (int k = 0; k <= box.length; k++) {
+        final int offset = box.start + k;
+        if (k > 0 && k < box.length && _isLowSurrogate(p.text.codeUnitAt(offset))) continue;
+        if (k < box.length && box.text.length != box.length && k > 0) continue;
+        result.add((offset, box.x + _prefixWidth(box, k)));
+      }
+    }
+    if (result.isEmpty) result.add((range.start, _afterLabel(line) ?? _emptyLineX(p, i)));
+    return result;
+  }
+
+  // The width of the first [count] code units of [box] as the layout
+  // measures them (justified spaces share their stretched width).
+  static int _prefixWidth(WoLayoutBox box, int count) {
+    if (count <= 0) return 0;
+    if (count >= box.length) return box.width;
+    if (box.kind != WoBoxKind.text || box.text.length != box.length) {
+      return box.width * count ~/ box.length;
+    }
+    final String text = box.text.substring(0, count);
+    final WoRunFormat format = box.format;
+    final WoFontMetrics m = box.metrics;
+    int twips = m.unitsToTwips(m.widthOf(text, kerning: format.kerning), box.fontSize);
+    if (format.scale != 100) twips = (twips * format.scale + 50) ~/ 100;
+    twips += format.characterSpacing * text.runes.length;
+    return twips > box.width ? box.width : twips;
+  }
+}
+
+// A line of a paragraph and the page it is on.
+class _Line {
+  _Line(this.page, this.placed);
+
+  final int page;
+  final WoPlacedLine placed;
+}
+
+// The lines of one paragraph, in order, with their ranges of offsets.
+class _ParagraphLines {
+  _ParagraphLines(this.index, this.paragraph, this.layout) : text = paragraph.text;
+
+  final int index;
+  final WoParagraph paragraph;
+  final WoParagraphLayout layout;
+  final String text;
+  final List<_Line> lines = <_Line>[];
+  List<({int start, int end})>? _ranges;
+
+  int get length => text.length;
+
+  void add(_Line line) {
+    lines.add(line);
+    _ranges = null;
+  }
+
+  int indexOf(WoPlacedLine placed) {
+    for (int i = 0; i < lines.length; i++) {
+      if (identical(lines[i].placed, placed)) return i;
+    }
+    return 0;
+  }
+
+  // The offsets of line [i]: from its first character to after its last
+  // (a line break or page break at its end is not included). The last
+  // line laid out so far reaches to the end of the text if it is the last
+  // line of the paragraph.
+  ({int start, int end}) rangeOf(int i) {
+    List<({int start, int end})>? ranges = _ranges;
+    if (ranges == null) {
+      ranges = <({int start, int end})>[];
+      int next = 0;
+      for (int k = 0; k < lines.length; k++) {
+        final WoLayoutLine line = lines[k].placed.line;
+        final int start = next;
+        int end = next;
+        for (final WoLayoutBox box in line.boxes) {
+          if (box.length > 0 && box.start + box.length > end) end = box.start + box.length;
+        }
+        if (line.end == 'paragraph' && text.length > end) end = text.length;
+        ranges.add((start: start, end: end));
+        next = line.end == 'break' || line.end == 'page' ? end + 1 : end;
+        if (next > text.length) next = text.length;
+      }
+      _ranges = ranges;
+    }
+    return ranges[i];
+  }
+
+  // The line [offset] is on: the last line starting at or before it, or
+  // with [upstream] the line that ends there.
+  int lineOf(int offset, {bool upstream = false}) {
+    int result = 0;
+    for (int i = 0; i < lines.length; i++) {
+      final ({int start, int end}) r = rangeOf(i);
+      if (r.start > offset) break;
+      result = i;
+      if (upstream && r.end == offset) break;
+    }
+    return result;
+  }
+}
+
+enum _CharClass { word, space, other }
+
+_CharClass _classOf(int unit) {
+  if (unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0C || unit == 0xA0 || unit == 0x3000) {
+    return _CharClass.space;
+  }
+  if (unit >= 0x30 && unit <= 0x39 || unit >= 0x41 && unit <= 0x5A || unit >= 0x61 && unit <= 0x7A || unit == 0x5F) {
+    return _CharClass.word;
+  }
+  if (unit < 0x80) return _CharClass.other;
+  // letters of other scripts, also the halves of surrogate pairs; general
+  // punctuation and symbols are not
+  if (unit >= 0x2000 && unit <= 0x2BFF || unit >= 0x3000 && unit <= 0x303F || unit == 0xFFFC || unit == 0xAD) {
+    return _CharClass.other;
+  }
+  if (unit == 0xAB || unit == 0xBB || unit == 0xBF || unit == 0xA1 || unit == 0xB7 || unit == 0xD7 || unit == 0xF7) {
+    return _CharClass.other;
+  }
+  return _CharClass.word;
+}
+
+bool _isLowSurrogate(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;

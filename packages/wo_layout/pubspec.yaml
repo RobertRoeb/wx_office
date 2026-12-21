@@ -1,0 +1,20 @@
+name: wo_layout
+description: "Deterministic layout engine of wxoffice in integer twips (pure Dart, no UI)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  wo_docx:
+    path: ../wo_docx
+  wo_fonts:
+    path: ../wo_fonts
+  wo_hyphen:
+    path: ../wo_hyphen
+
+dev_dependencies:
+  archive: ^4.7.1
+  lints: ^6.0.0
+  test: ^1.25.0

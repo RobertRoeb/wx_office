@@ -1,0 +1,356 @@
+// Fragments: formatted text copied out of a document (paragraphs with
+// their runs and properties) and inserted into one, for the clipboard and
+// drag and drop.
+
+part of '../../wo_docx.dart';
+
+/// Formatted text copied from a document with [WoDocument.copyFragment],
+/// to be inserted with [WoInsertFragment] (copy and paste, drag and drop).
+///
+/// A fragment is a list of paragraphs (`w:p` with their properties and
+/// runs). Inserted, the first one continues the paragraph at the point and
+/// the last one is continued by the text after it, as with text copied in
+/// Word: a fragment of one paragraph is inserted into the line; one of
+/// several splits the paragraph, and the paragraph marks copied come with
+/// it (the first paragraph takes the properties of the first copied one).
+///
+/// Only text and its formatting are kept: runs with text, tabs, breaks,
+/// hyphens and symbols, with character formatting and the properties of
+/// their paragraphs (styles, lists, alignment, …). Hyperlinks, fields,
+/// content controls and revisions give their text; pictures, objects,
+/// notes, bookmarks, comments and tables between the paragraphs are left
+/// out. Styles and lists refer to the document copied from: inserted into
+/// another one, styles are found by name (or dropped), lists are dropped.
+///
+/// ```dart
+/// final WoFragment fragment = document.copyFragment(start, end);
+/// final String xml = fragment.toXml();          // e.g. for the clipboard
+/// other.apply(WoInsertFragment(caret.paragraph, caret.offset, WoFragment.fromXml(xml)));
+/// ```
+final class WoFragment {
+  WoFragment._(this._paragraphs, this._styleNames, this._source);
+
+  /// Reads a fragment written by [toXml]. Throws a [WoDocxException] if
+  /// [xml] is not one.
+  factory WoFragment.fromXml(String xml) {
+    final XmlElement root;
+    try {
+      root = XmlDocument.parse(xml).rootElement;
+    } on XmlException catch (e) {
+      throw WoDocxException('not a fragment: ${e.message}');
+    }
+    if (root.name.local != 'fragment' || root.name.namespaceUri != _nsFragment) {
+      throw const WoDocxException('not a fragment');
+    }
+    final Map<String, String> names = <String, String>{};
+    final List<XmlElement> paragraphs = <XmlElement>[];
+    for (final XmlElement child in root.childElements) {
+      if (child.name.local == 'style' && child.name.namespaceUri == _nsFragment) {
+        final String? key = child.getAttribute('key');
+        final String? name = child.getAttribute('name');
+        if (key != null && name != null) names[key] = name;
+      } else if (_isW(child, 'p')) {
+        paragraphs.add(_detached(child));
+      }
+    }
+    if (paragraphs.isEmpty) throw const WoDocxException('a fragment without paragraphs');
+    return WoFragment._(paragraphs, names, null);
+  }
+
+  // the paragraphs, detached (each the root of its own copy)
+  final List<XmlElement> _paragraphs;
+  // names of the styles referred to: "type:id" -> w:name
+  final Map<String, String> _styleNames;
+  // the document copied from (null when read from XML)
+  final WoDocument? _source;
+
+  /// The number of paragraphs (at least one).
+  int get length => _paragraphs.length;
+
+  /// The text of the fragment: the paragraphs joined with `\n`, as
+  /// [WoParagraph.text] gives them.
+  String get text => <String>[
+        for (final XmlElement p in _paragraphs) WoParagraph._runElements(p).map<String>(WoRun._textOf).join(),
+      ].join('\n');
+
+  /// The fragment as XML (a `fragment` element of its own namespace with
+  /// the paragraphs and the names of the styles they use), for
+  /// [WoFragment.fromXml].
+  String toXml() {
+    final StringBuffer buffer = StringBuffer('<wo:fragment xmlns:wo="$_nsFragment" xmlns:w="$woNsW">');
+    for (final MapEntry<String, String> entry in _styleNames.entries) {
+      final XmlElement style = XmlElement(XmlName('wo:style'), <XmlAttribute>[
+        XmlAttribute(XmlName('key'), entry.key),
+        XmlAttribute(XmlName('name'), entry.value),
+      ]);
+      buffer.write(style.toXmlString());
+    }
+    final XmlElement holder = XmlDocument.parse('<w:x xmlns:w="$woNsW"/>').rootElement;
+    for (final XmlElement p in _paragraphs) {
+      final XmlElement imported = _importW(holder, p);
+      holder.children.add(imported);
+      buffer.write(imported.toXmlString());
+      holder.children.remove(imported);
+    }
+    buffer.write('</wo:fragment>');
+    return buffer.toString();
+  }
+}
+
+const String _nsFragment = 'urn:wxoffice:fragment:1';
+
+/// Inserts [fragment] at [offset] of [paragraph] (see [WoFragment]). The
+/// caret goes after the inserted text; paragraphs inserted get new
+/// paragraph ids.
+final class WoInsertFragment extends WoEdit {
+  /// Creates the edit.
+  const WoInsertFragment(this.paragraph, this.offset, this.fragment);
+
+  /// The paragraph.
+  final WoParagraph paragraph;
+
+  /// Where the fragment goes.
+  final int offset;
+
+  /// The fragment.
+  final WoFragment fragment;
+}
+
+// Children of runs and paragraphs a fragment keeps; wrappers give their
+// content.
+const Set<String> _fragmentRunContent = <String>{
+  'rPr', 't', 'tab', 'ptab', 'br', 'cr', 'noBreakHyphen', 'softHyphen', 'sym', //
+};
+const Set<String> _fragmentUnwrapped = <String>{
+  'hyperlink', 'smartTag', 'ins', 'customXml', 'moveTo', 'dir', 'bdo', 'fldSimple', 'sdt', 'sdtContent', //
+};
+
+/// Copying fragments.
+extension WoDocumentFragments on WoDocument {
+  /// The formatted text from [start] to [end] (in either order, in the same
+  /// container), see [WoFragment]. Ending at the start of a paragraph, the
+  /// fragment ends with an empty paragraph: the paragraph mark before it is
+  /// copied.
+  WoFragment copyFragment(WoTextPoint start, WoTextPoint end) {
+    final (WoTextPoint a, WoTextPoint b) = _orderedEnds(start, end);
+    final XmlElement first = a.paragraph._element;
+    final XmlElement last = b.paragraph._element;
+    final XmlElement container = first.parent! as XmlElement;
+    final List<XmlElement> originals = <XmlElement>[
+      for (final XmlNode node in container.children.sublist(
+          container.children.indexOf(first), container.children.indexOf(last) + 1))
+        if (_isW(node, 'p')) node as XmlElement,
+    ];
+    final Map<String, String> names = <String, String>{};
+    final List<XmlElement> paragraphs = <XmlElement>[];
+    for (final XmlElement original in originals) {
+      final XmlElement p = _detached(original);
+      final int length = _lengthOf(p);
+      final int to = identical(original, last) ? b.offset : length;
+      final int from = identical(original, first) ? a.offset : 0;
+      _deleteIn(p, to, length);
+      _deleteIn(p, 0, from);
+      _cleanFragmentParagraph(p);
+      for (final XmlElement e in p.descendantElements) {
+        final String type = e.name.local == 'pStyle' ? 'paragraph' : 'character';
+        if (!_isW(e, 'pStyle') && !_isW(e, 'rStyle')) continue;
+        final String? id = _attrW(e, 'val');
+        if (id == null) continue;
+        final XmlElement? style = formats._styles['$type:$id'];
+        final String? name = style == null ? null : _childValW(style, 'name');
+        if (name != null) names['$type:$id'] = name;
+      }
+      paragraphs.add(p);
+    }
+    return WoFragment._(paragraphs, names, this);
+  }
+}
+
+// A copy of [element] as the root of a document of its own, so that its
+// prefixes stay resolvable.
+XmlElement _detached(XmlElement element) {
+  final XmlDocument document = XmlDocument.parse('<w:x xmlns:w="$woNsW"/>');
+  final XmlElement imported = _importW(document.rootElement, element);
+  document.rootElement.children.add(imported);
+  return imported;
+}
+
+// Rebuilds [element] for a place under [context]: WordprocessingML
+// elements and attributes with the prefix used there, `xml:space` kept,
+// everything of other namespaces left out.
+XmlElement _importW(XmlElement context, XmlElement element) {
+  final XmlElement copy = _newW(context, element.name.local);
+  for (final XmlAttribute attribute in element.attributes) {
+    if (attribute.name.namespaceUri == woNsW) {
+      copy.attributes.add(_newAttrW(context, attribute.name.local, attribute.value));
+    } else if (attribute.name.qualified == 'xml:space') {
+      copy.attributes.add(XmlAttribute(XmlName('xml:space'), attribute.value));
+    }
+  }
+  for (final XmlNode child in element.children) {
+    if (child is XmlElement) {
+      if (child.name.namespaceUri == woNsW) copy.children.add(_importW(context, child));
+    } else if (child is XmlText || child is XmlCDATA) {
+      copy.children.add(XmlText(child.value ?? ''));
+    }
+  }
+  return copy;
+}
+
+// Keeps of a copied paragraph what a fragment holds (see [WoFragment]).
+void _cleanFragmentParagraph(XmlElement p) {
+  p.attributes.clear();
+  final List<XmlNode> kept = <XmlNode>[];
+  void take(XmlElement parent) {
+    for (final XmlNode node in parent.children) {
+      if (node is! XmlElement) continue;
+      final String local = node.name.local;
+      if (_isW(node, 'r')) {
+        node.attributes.clear();
+        node.children.removeWhere((XmlNode c) => c is! XmlElement || !_isW(c, c.name.local) ||
+            !_fragmentRunContent.contains(c.name.local));
+        final XmlElement? rPr = _childW(node, 'rPr');
+        if (rPr != null) _removeChildrenW(rPr, 'rPrChange');
+        if (node.childElements.any((XmlElement c) => !_isW(c, 'rPr'))) kept.add(node);
+      } else if (_isW(node, local) && _fragmentUnwrapped.contains(local)) {
+        take(node);
+      }
+    }
+  }
+
+  final XmlElement? pPr = _childW(p, 'pPr');
+  take(p);
+  p.children.clear();
+  if (pPr != null) {
+    _removeChildrenW(pPr, 'sectPr');
+    _removeChildrenW(pPr, 'pPrChange');
+    final XmlElement? markRPr = _childW(pPr, 'rPr');
+    if (markRPr != null) {
+      _removeChildrenW(markRPr, 'rPrChange');
+      markRPr.children.removeWhere((XmlNode n) => _isW(n, 'ins') || _isW(n, 'del'));
+    }
+    p.children.add(pPr);
+  }
+  for (final XmlNode node in kept) {
+    node.parent?.children.remove(node);
+    p.children.add(node);
+  }
+}
+
+extension on WoDocument {
+  WoChange _insertFragment(WoInsertFragment edit) {
+    final XmlElement target = edit.paragraph._element;
+    _checkOffset(target, edit.offset);
+    final WoFragment fragment = edit.fragment;
+    final int n = fragment._paragraphs.length;
+    final String? w14 = n > 1 ? _ensureW14(_root) : null;
+    final List<String> ids = <String>[for (int i = 1; i < n; i++) newParaId()];
+    final bool foreign = !identical(fragment._source, this);
+    return _record(edit, target, target, (List<XmlElement> working) {
+      final XmlElement q = working.first;
+      final List<XmlElement> pasted = <XmlElement>[
+        for (final XmlElement p in fragment._paragraphs) _importW(q, p),
+      ];
+      if (foreign) {
+        for (final XmlElement p in pasted) {
+          _adoptReferences(p, fragment._styleNames);
+        }
+      }
+      List<XmlNode> contentOf(XmlElement p) => <XmlNode>[
+            for (final XmlNode node in p.children)
+              if (!_isProperties(node)) node,
+          ];
+      if (n == 1) {
+        final XmlElement tail = _newW(q, 'p');
+        _splitContent(q, edit.offset, tail);
+        final List<XmlNode> content = contentOf(pasted.first);
+        for (final XmlNode node in content) {
+          node.parent!.children.remove(node);
+          q.children.add(node);
+        }
+        for (final XmlNode node in tail.children.toList()) {
+          tail.children.remove(node);
+          q.children.add(node);
+        }
+        _dropEmptyRuns(q);
+        return (working, (0, edit.offset), (0, edit.offset + _textLength(content)));
+      }
+      // split as Enter does: the rest of the paragraph, with its
+      // properties (and section break), goes into the last paragraph
+      final XmlElement second = _newW(q, 'p');
+      final XmlElement? pPr = _childW(q, 'pPr');
+      if (pPr != null) second.children.add(pPr.copy());
+      _splitContent(q, edit.offset, second);
+      // the first paragraph takes the copied paragraph mark
+      q.children.removeWhere((XmlNode node) => _isW(node, 'pPr'));
+      final XmlElement? firstPPr = _childW(pasted.first, 'pPr');
+      if (firstPPr != null) {
+        firstPPr.parent!.children.remove(firstPPr);
+        q.children.insert(0, firstPPr);
+      }
+      for (final XmlNode node in contentOf(pasted.first)) {
+        node.parent!.children.remove(node);
+        q.children.add(node);
+      }
+      final List<XmlNode> lastContent = contentOf(pasted.last);
+      int at = second.children.where(_isProperties).length;
+      for (final XmlNode node in lastContent) {
+        node.parent!.children.remove(node);
+        second.children.insert(at++, node);
+      }
+      final List<XmlElement> result = <XmlElement>[q];
+      for (int i = 1; i < n - 1; i++) {
+        result.add(pasted[i]);
+      }
+      result.add(second);
+      for (int i = 1; i < result.length; i++) {
+        result[i].attributes.add(XmlAttribute(XmlName.parse('$w14:paraId', namespaceUri: woNsW14), ids[i - 1]));
+      }
+      final XmlElement container = q.parent! as XmlElement;
+      container.children.insertAll(container.children.indexOf(q) + 1, result.skip(1));
+      for (final XmlElement p in result) {
+        _dropEmptyRuns(p);
+      }
+      return (result, (0, edit.offset), (n - 1, _textLength(lastContent)));
+    });
+  }
+
+  // Styles of another document are found by name, lists dropped.
+  void _adoptReferences(XmlElement p, Map<String, String> names) {
+    for (final XmlElement e in p.descendantElements.toList()) {
+      if (_isW(e, 'numPr')) {
+        e.parent!.children.remove(e);
+        continue;
+      }
+      final bool paragraph = _isW(e, 'pStyle');
+      if (!paragraph && !_isW(e, 'rStyle')) continue;
+      final String type = paragraph ? 'paragraph' : 'character';
+      final String? name = names['$type:${_attrW(e, 'val')}'];
+      final String? id = name == null ? null : formats._styleIdByName(type, name);
+      if (id == null) {
+        e.parent!.children.remove(e);
+      } else {
+        _setAttrW(e, 'val', id);
+      }
+    }
+  }
+}
+
+int _textLength(List<XmlNode> nodes) => nodes.fold<int>(0, (int sum, XmlNode node) => sum + _lengthOf(node));
+
+// Removes runs without content, but keeps one in a paragraph (for the
+// formatting of what is typed next).
+void _dropEmptyRuns(XmlElement p) {
+  final List<XmlElement> runs = <XmlElement>[
+    for (final XmlNode node in p.children)
+      if (_isW(node, 'r')) node as XmlElement,
+  ];
+  int left = runs.length;
+  for (final XmlElement run in runs) {
+    if (left <= 1) break;
+    if (run.childElements.every(_isProperties)) {
+      p.children.remove(run);
+      left--;
+    }
+  }
+}

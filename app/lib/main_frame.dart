@@ -1,0 +1,908 @@
+// The main window of wxoffice: it shows one document at a time.
+
+import 'dart:async';
+
+import 'package:wo_core/wo_core.dart';
+import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_layout/wo_layout.dart' show WoTextPosition;
+import 'package:wx_dart/wx_dart.dart';
+
+import 'art/art.dart';
+import 'commands/editor_state.dart';
+import 'commands/main_commands.dart';
+import 'commands/text_edits.dart';
+import 'ribbon/main_ribbon.dart';
+import 'ribbon/ribbon_content.dart';
+import 'view/document_view.dart';
+import 'window/document_session.dart';
+import 'window/status_bar.dart';
+import 'window/window_model.dart';
+
+/// A top level window showing one document, its [document].
+///
+/// From top to bottom: ribbon (File opens the backstage),
+/// the document area ([WxDocumentView]) and the own status bar. Nothing is
+/// placed in or below the title bar: Save and Print are in the backstage,
+/// Undo and Redo in the Clipboard group of the ribbon. Every action
+/// is a command of [commands].
+///
+/// The window may show another document later ([setDocument]): New, Open
+/// and Close follow the [woWindowModel] (on a phone there is only one
+/// window, and New replaces the document in it).
+class WxMainFrame extends WxFrame implements WoMainCommandHost {
+  /// Creates a main window with a new, empty document.
+  WxMainFrame() : this.withDocument(WoDocumentSession.newEmpty());
+
+  /// Creates a main window showing [document].
+  WxMainFrame.withDocument(WoDocumentSession document)
+      : _session = document,
+        super(null, -1, '', size: const WxSize(1200, 800)) {
+    setTitle(_frameTitle());
+    // On a touch device (a phone, a tablet) pages are shown at the width of
+    // the view; the zoom can be changed afterwards.
+    if (wxTheApp.isTouch()) state.zoomFit = WoZoomFit.width;
+    commands.addAll(woCreateMainCommands(this));
+
+    _ribbon = WxMainRibbon(this, commands, woMainRibbonTabs(state), onError: showMessage, onClicked: _onRibbonClicked);
+    _buildBackstage();
+    _document = WxDocumentView(this,
+        onPagesChanged: _onPagesChanged,
+        onResized: _onViewResized,
+        onCommand: _executeFromView,
+        onSelectionChanged: _onSelectionChanged);
+    _statusBar = WxOfficeStatusBar(this, commands, state);
+    _ribbon.addIconMaker(_statusBar.makeIcons);
+    // after the status bar, which shows the pages
+    _document.setDocument(_session.document);
+    _session.history.addListener(_onHistoryChanged);
+
+    final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
+    sizer.add(_ribbon.bar, flag: wxEXPAND);
+    sizer.add(_document, proportion: 1, flag: wxEXPAND);
+    sizer.add(_statusBar, flag: wxEXPAND);
+    setSizer(sizer);
+
+    _ribbon.realize();
+    _showDocumentInfo();
+    bindCharHookEvent(_onCharHook);
+    _openFrames.add(this);
+    bindCloseWindowEvent(_onClose);
+    layout();
+    // the caret is shown at the start of the document
+    _document.setFocus();
+  }
+
+  /// The commands of this window, used by the ribbon, the shortcuts and
+  /// (later) the MCP server.
+  final WoCommandRegistry commands = WoCommandRegistry();
+
+  @override
+  final WoEditorState state = WoEditorState();
+
+  WoDocumentSession _session;
+  late final WxMainRibbon _ribbon;
+  late final WxDocumentView _document;
+  late final WxOfficeStatusBar _statusBar;
+
+  // the labels of the document information that show the document
+  late final WxStaticText _infoTitle;
+  late final WxStaticText _infoLocation;
+  late final List<WxStaticText> _infoStatistics;
+
+  /// The document shown in this window.
+  WoDocumentSession get document => _session;
+
+  /// Shows [document] in this window in place of the current one, which
+  /// must have been closed with [_closeCurrentDocument] before.
+  void setDocument(WoDocumentSession document) {
+    _session.history.removeListener(_onHistoryChanged);
+    _session = document;
+    _session.history.addListener(_onHistoryChanged);
+    _document.setDocument(document.document);
+    showMessage('');
+    _showDocumentInfo();
+    state.resetFormatting();
+    _ribbon.update();
+    _statusBar.updateState();
+    layout();
+    // fit width or whole page for the pages of this document
+    _onViewResized();
+    _document.setFocus();
+  }
+
+  /// Ends the work with the current document, then calls [then]: at once
+  /// if it has no unsaved changes, otherwise after asking whether to save
+  /// them (Save, Don't save, Cancel) and, after Save, once it is written.
+  /// After Cancel, or when saving fails or no file is chosen, [then] is
+  /// not called and nothing changes. Every way of closing or replacing a
+  /// document goes through here.
+  void _closeCurrentDocument(void Function() then) {
+    final WoDocumentSession session = _session;
+    if (!session.isModified) {
+      then();
+      return;
+    }
+    if (_askingToSave) {
+      return;
+    }
+    _askingToSave = true;
+    final WxMessageDialog dialog = WxMessageDialog(
+        this, woTr('Do you want to save the changes to {name}?', args: <String, String>{'name': session.name}),
+        caption: 'wxoffice', style: wxYES_NO | wxCANCEL | wxICON_WARNING);
+    dialog.setExtendedMessage(woTr("Your changes will be lost if you don't save them."));
+    dialog.setYesNoCancelLabels(woTr('Save'), woTr("Don't save"), woTr('Cancel'));
+    dialog.showModal((int ret, Object? _) {
+      _askingToSave = false;
+      if (ret == wxID_YES) {
+        _save(session).then((bool saved) {
+          if (saved) {
+            then();
+          }
+        });
+      } else if (ret == wxID_NO) {
+        then();
+      }
+    });
+  }
+
+  // the question of [_closeCurrentDocument] is shown (a second close
+  // request waits for its answer)
+  bool _askingToSave = false;
+
+  // the document information, the word count and the title
+  void _showDocumentInfo() {
+    _infoTitle.setLabel(_session.name);
+    _infoLocation.setLabel(_session.location ?? woTr('Not saved yet'));
+    final WoDocumentStatistics statistics = _session.statistics;
+    final List<int> values = <int>[state.pageCount, statistics.paragraphs, statistics.words, statistics.characters];
+    for (int i = 0; i < values.length; i++) {
+      _infoStatistics[i].setLabel('${values[i]}');
+    }
+    _statusBar.setWordCount(statistics.words);
+    setTitle(_frameTitle());
+  }
+
+  // ---- Editing ----
+
+  // A command from the editing keys and the text input of the view.
+  void _executeFromView(String id, [Map<String, Object?> params = const <String, Object?>{}]) {
+    commands.executeById(id, params);
+  }
+
+  // Undo, Redo and the modified state follow the history.
+  void _onHistoryChanged() {
+    commands.notifyStateChanged();
+  }
+
+  @override
+  bool get canUndo => _session.history.canUndo;
+
+  @override
+  bool get canRedo => _session.history.canRedo;
+
+  @override
+  void undo() {
+    final WoTextSelection? selection = _session.history.undo();
+    if (selection != null) _showChange(selection);
+  }
+
+  @override
+  void redo() {
+    final WoTextSelection? selection = _session.history.redo();
+    if (selection != null) _showChange(selection);
+  }
+
+  @override
+  void deleteBackward() => _edit(woDeleteBackward);
+
+  @override
+  void deleteForward() => _edit(woDeleteForward);
+
+  @override
+  void newParagraph() => _edit(woNewParagraph);
+
+  @override
+  void deleteWordBackward() => _edit(woDeleteWordBackward);
+
+  @override
+  void deleteWordForward() => _edit((WoHistory history, WoViewSelection selection) =>
+      // macOS: to the end of the word, as Option+Right moves
+      woDeleteWordForward(history, selection, toWordEnd: wxTheApp.usesCommandKey()));
+
+  @override
+  void insertText(String text) => _edit((WoHistory history, WoViewSelection selection) =>
+      woInsertText(history, selection, text, format: _typingFormat));
+
+  @override
+  bool get hasSelection {
+    final WoViewSelection? selection = _document.selection;
+    return selection != null && selection.anchor != selection.caret;
+  }
+
+  @override
+  void cut() {
+    if (!_copySelection()) return;
+    _edit(woDeleteBackward);
+  }
+
+  @override
+  void copy() => _copySelection();
+
+  // The formatted text copied last (by any window) with the plain text
+  // put on the clipboard with it: pasted while the clipboard still holds
+  // that text. Kept here until wxDart has custom clipboard formats
+  // (WxCustomDataObject), which would also carry it to other programs.
+  static ({String text, WoFragment fragment})? _copied;
+
+  // Puts the selected text on the clipboard; false if there was none.
+  bool _copySelection() {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null || selection.anchor == selection.caret) return false;
+    final WxClipboard clipboard = wxGetClipboard();
+    if (!clipboard.open()) return false;
+    final String text = woSelectedText(selection);
+    final bool ok = clipboard.setData(WxTextDataObject(text));
+    clipboard.close();
+    final WoFragment? fragment = ok ? woSelectedFragment(_session.document, selection) : null;
+    _copied = fragment == null ? null : (text: text, fragment: fragment);
+    return ok;
+  }
+
+  @override
+  void paste() => unawaited(_paste());
+
+  Future<void> _paste() async {
+    final WxClipboard clipboard = wxGetClipboard();
+    if (!clipboard.open()) return;
+    final WxTextDataObject data = WxTextDataObject('');
+    final bool ok = await clipboard.getDataAsync(data);
+    clipboard.close();
+    if (!ok) {
+      showMessage(woTr('The clipboard has no text.'));
+      return;
+    }
+    final String text = data.getText();
+    final ({String text, WoFragment fragment})? copied = _copied;
+    // (some systems give the line ends as \r\n)
+    if (copied != null && copied.text == text.replaceAll('\r\n', '\n')) {
+      _edit((WoHistory history, WoViewSelection selection) => woPasteFragment(history, selection, copied.fragment));
+      return;
+    }
+    _edit((WoHistory history, WoViewSelection selection) => woPasteText(history, selection, text));
+  }
+
+  @override
+  void formatCharacters(WoCharacterFormat format) {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null) return;
+    if (selection.anchor == selection.caret) {
+      // nothing selected: for the text typed next, as in Word
+      _typingFormat = (_typingFormat ?? const WoCharacterFormat()).merge(format);
+      _updateFormatState();
+      return;
+    }
+    _edit((WoHistory history, WoViewSelection selection) => woFormatText(history, selection, format));
+  }
+
+  @override
+  void dropText({required bool copy}) {
+    final WoTextPosition? to = _document.dropTarget;
+    if (to == null) return;
+    _edit((WoHistory history, WoViewSelection selection) => woDropText(history, selection, to, copy: copy));
+  }
+
+  @override
+  void setParagraphStyle(String name) =>
+      _edit((WoHistory history, WoViewSelection selection) => woSetParagraphStyle(history, selection, name));
+
+  @override
+  void toggleList(WoListKind kind) =>
+      _edit((WoHistory history, WoViewSelection selection) => woToggleList(history, selection, kind));
+
+  @override
+  void formatParagraphs(WoParagraphSettings settings) =>
+      _edit((WoHistory history, WoViewSelection selection) => woFormatParagraphs(history, selection, settings));
+
+  // Formatting chosen with nothing selected, for the text typed next; it
+  // goes when the caret moves.
+  WoCharacterFormat? _typingFormat;
+  // the selection the formatting in the ribbon belongs to
+  (WoTextPosition?, WoTextPosition?) _selectionShown = (null, null);
+
+  void _onSelectionChanged() {
+    final WoViewSelection? selection = _document.selection;
+    final (WoTextPosition?, WoTextPosition?) now = (selection?.anchor, selection?.caret);
+    if (now != _selectionShown) {
+      _selectionShown = now;
+      _typingFormat = null;
+    }
+    _updateFormatState();
+  }
+
+  // The character formatting of the selection (and of the text typed
+  // next) in the ribbon.
+  void _updateFormatState() {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null) return;
+    WoCharacterFormat format = woFormatOf(_session.document, selection);
+    final WoCharacterFormat? typing = _typingFormat;
+    if (typing != null) format = format.merge(typing);
+    state.bold = format.bold ?? false;
+    state.italic = format.italic ?? false;
+    state.underline = format.underline != null && format.underline != 'none';
+    state.strikethrough = format.strike ?? false;
+    state.superscript = format.verticalAlign == 'superscript';
+    state.subscript = format.verticalAlign == 'subscript';
+    // empty where the selection is mixed
+    state.fontName = format.font ?? '';
+    state.fontSize = (format.fontSize ?? 0) / 2;
+    final WoParagraphSettings paragraph = woParagraphFormatOf(_session.document, selection);
+    state.alignment = switch (paragraph.alignment) {
+      'left' => WoAlignment.left,
+      'center' => WoAlignment.center,
+      'right' => WoAlignment.right,
+      'both' || 'distribute' => WoAlignment.justify,
+      _ => null,
+    };
+    // where the paragraphs differ, the spin buttons show the first one
+    final WoParagraphFormat first =
+        _session.document.formats.paragraphFormat(selection.anchor.paragraph);
+    state.indentLeft = paragraph.indentLeft ?? first.indentLeft;
+    state.indentRight = paragraph.indentRight ?? first.indentRight;
+    state.spaceBefore = paragraph.spaceBefore ?? first.spaceBefore;
+    state.spaceAfter = paragraph.spaceAfter ?? first.spaceAfter;
+    final int? line = paragraph.lineSpacing;
+    state.lineSpacing = line != null && paragraph.lineRule == 'auto' ? line / 240 : 0;
+    final WoListKind? list = woListKindOfSelection(_session.document, selection);
+    // the style gallery marks a style of its own (by name, case ignored)
+    final String? style = woParagraphStyleOf(_session.document, selection)?.toLowerCase();
+    state.style = woGalleryStyles
+            .map(((String, String) s) => s.$1)
+            .where((String name) => name.toLowerCase() == style)
+            .firstOrNull ??
+        '';
+    state.bullets = list == WoListKind.bullet;
+    state.numbering = list == WoListKind.number;
+    // the ribbon is updated only when something changed (not on every key)
+    final Object shown = _formatShown();
+    if (shown != _lastShown) {
+      _lastShown = shown;
+      commands.notifyStateChanged();
+    }
+  }
+
+  // What the ribbon shows of the selection, as last notified.
+  Object? _lastShown;
+
+  Object _formatShown() => (
+        hasSelection, // Cut and Copy
+        state.bullets,
+        state.numbering,
+        state.style,
+        state.bold,
+        state.italic,
+        state.underline,
+        state.strikethrough,
+        state.superscript,
+        state.subscript,
+        state.fontName,
+        state.fontSize,
+        state.alignment,
+        state.indentLeft,
+        state.indentRight,
+        state.spaceBefore,
+        state.spaceAfter,
+        state.lineSpacing,
+      );
+
+  // Applies an edit to the selection of the view.
+  void _edit(WoTextSelection? Function(WoHistory history, WoViewSelection selection) edit) {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null) return;
+    final WoTextSelection? after;
+    try {
+      after = edit(_session.history, selection);
+    } on WoDocxException {
+      // e.g. a selection from the body into a table
+      showMessage(woTr('This cannot be edited yet.'));
+      return;
+    }
+    if (after != null) _showChange(after);
+  }
+
+  // The document has changed: the view now, the counts and the title a
+  // moment after the last change (counting the words of a long document
+  // after every key would slow typing down).
+  void _showChange(WoTextSelection selection) {
+    showMessage('');
+    _document.showChange(selection);
+    _infoTimer?.cancel();
+    _infoTimer = Timer(const Duration(milliseconds: 400), () {
+      _infoTimer = null;
+      _showDocumentInfo();
+    });
+  }
+
+  Timer? _infoTimer;
+
+  String _frameTitle() => woTr('{document} – wxoffice', args: <String, String>{'document': _session.name});
+
+  // ---- Backstage (File tab) ----
+
+  void _buildBackstage() {
+    final WxRibbonBackstage backstage = WxRibbonBackstage(_ribbon.bar);
+    int id = 5800;
+
+    // New: blank document and templates
+    final int newListId = id++;
+    final WxRibbonBackstageList newList = WxRibbonBackstageList(backstage, id: newListId, title: woTr('New document'));
+    final List<(String?, String, String)> templates = <(String?, String, String)>[
+      (null, woTr('Blank document'), woTr('An empty A4 page')),
+      ('letter', woTr('Letter'), woTr('A letter with sender, address and date')),
+      ('report', woTr('Report'), woTr('Title page, table of contents and chapters')),
+    ];
+    for (final (String? _, String title, String subtitle) in templates) {
+      newList.addEntry(title, subtitle: subtitle, icon: wxArtBitmap('file.template', 32));
+    }
+    _ribbon.addIconMaker(() {
+      for (final WxRibbonBackstageListEntry entry in newList.getEntries()) {
+        entry.icon = wxArtBitmap('file.template', 32);
+      }
+      newList.refresh();
+    });
+    newList.bindRibbonBackstageListClickedEvent((WxRibbonBackstageEvent event) {
+      final int index = event.getIndex();
+      backstage.hideBackstage();
+      final String? template = index >= 0 && index < templates.length ? templates[index].$1 : null;
+      if (template == null) {
+        commands.executeById('file.new');
+      } else {
+        commands.executeById('file.new_from_template', <String, Object?>{'template': template});
+      }
+    }, newListId);
+
+    // Open and Save as: the file chooser of the system, or other places
+    WxRibbonBackstageList placesList(String title, String browse, String browseText, String otherCommand,
+        String otherText, String browseCommand) {
+      final int listId = id++;
+      final WxRibbonBackstageList list = WxRibbonBackstageList(backstage, id: listId, title: title);
+      list.addEntry(browse, subtitle: browseText, icon: wxArtBitmap('file.open', 32));
+      list.addEntry(woTr(commands.find(otherCommand)!.label), subtitle: otherText, icon: wxArtBitmap('file.open', 32));
+      _ribbon.addIconMaker(() {
+        for (final WxRibbonBackstageListEntry entry in list.getEntries()) {
+          entry.icon = wxArtBitmap('file.open', 32);
+        }
+        list.refresh();
+      });
+      list.bindRibbonBackstageListClickedEvent((WxRibbonBackstageEvent event) {
+        backstage.hideBackstage();
+        commands.executeById(event.getIndex() == 1 ? otherCommand : browseCommand);
+      }, listId);
+      return list;
+    }
+
+    final String otherPlaces = wxIsWeb()
+        ? woTr('The storage of this browser, or a cloud service')
+        : woTr('The documents folder, or a cloud service');
+    final WxRibbonBackstageList openList = placesList(woTr('Open'), woTr('Browse'),
+        wxIsWeb() ? woTr('A file on this device') : woTr('A file on this computer'), 'file.open_other_places',
+        otherPlaces, 'file.open');
+    final WxRibbonBackstageList saveAsList = placesList(woTr('Save as'), woTr('Browse'),
+        wxIsWeb() ? woTr('Download the document') : woTr('A file on this computer'), 'file.save_other_places',
+        otherPlaces, 'file.save_as');
+
+    // Open recent: empty until it is implemented
+    final int recentId = id++;
+    final WxRibbonBackstageList recent =
+        WxRibbonBackstageList(backstage, id: recentId, title: woTr('Recently opened documents'));
+    recent.addEntry(woTr('No documents yet'));
+
+    // Document information
+    final WxPanel info = _buildInfoPage(backstage);
+
+    final int infoItem = id++;
+    final List<(int, String)> sidebarIcons = <(int, String)>[];
+    void addItem(int item, String label, String icon, {WxWindow? page}) {
+      backstage.addItem(item, label, icon: wxArtBitmap(icon, 24), page: page);
+      sidebarIcons.add((item, icon));
+    }
+
+    void addCommand(String commandId, {WxWindow? page, int? itemId}) {
+      final WoCommand<Object> command = commands.find(commandId)!;
+      final int item = itemId ?? id++;
+      addItem(item, woTr(command.label), command.icon ?? '', page: page);
+      if (page == null) {
+        bindRibbonBackstageItemClickedEvent((_) => commands.executeById(commandId), item);
+      }
+    }
+
+    final int backId = id++;
+    addItem(backId, woTr('Back'), 'file.back');
+    bindRibbonBackstageItemClickedEvent((_) {}, backId);
+    backstage.addSeparator();
+    addCommand('file.new', page: newList);
+    addCommand('file.open', page: openList);
+    final int recentItem = id++;
+    addItem(recentItem, woTr('Open recent'), 'file.recent', page: recent);
+    backstage.addSeparator();
+    addCommand('file.save');
+    addCommand('file.save_as', page: saveAsList);
+    addCommand('file.print');
+    backstage.addSeparator();
+    addItem(infoItem, woTr('Document information'), 'file.info', page: info);
+    backstage.addSeparator();
+    addCommand('file.close');
+    backstage.selectItem(infoItem);
+    // the icons of the sidebar, made again when the appearance changes
+    _ribbon.addIconMaker(() {
+      for (final (int item, String icon) in sidebarIcons) {
+        backstage.getItem(item)?.icon = wxArtBitmap(icon, 24);
+      }
+      backstage.refresh();
+    });
+
+    _ribbon.bar.setBackstage(backstage, label: woTr('File'));
+  }
+
+  WxPanel _buildInfoPage(WxWindow parent) {
+    final WxPanel page = WxPanel(parent, -1);
+    final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
+    final WxStaticText heading = WxStaticText(page, -1, woTr('Document information'));
+    heading.setFont(WxFont(16, family: wxFONTFAMILY_SWISS));
+    sizer.add(heading, flag: wxALL, border: 16);
+
+    // returns the labels of the values
+    List<WxStaticText> section(String title, List<(String, String)> rows) {
+      final WxStaticText label = WxStaticText(page, -1, title);
+      label.setFont(WxFont(12, family: wxFONTFAMILY_SWISS, weight: wxFONTWEIGHT_BOLD));
+      sizer.add(label, flag: wxLEFT | wxRIGHT | wxTOP, border: 16);
+      final WxFlexGridSizer grid = WxFlexGridSizer(2, vgap: 4, hgap: 24);
+      final List<WxStaticText> values = <WxStaticText>[];
+      for (final (String key, String value) in rows) {
+        grid.add(WxStaticText(page, -1, key));
+        final WxStaticText text = WxStaticText(page, -1, value);
+        grid.add(text);
+        values.add(text);
+      }
+      sizer.addSizer(grid, flag: wxALL, border: 16);
+      return values;
+    }
+
+    final List<WxStaticText> general = section(woTr('General'), <(String, String)>[
+      (woTr('Title'), _session.name),
+      (woTr('Location'), woTr('Not saved yet')),
+    ]);
+    _infoTitle = general[0];
+    _infoLocation = general[1];
+    _infoStatistics = section(woTr('Statistics'), <(String, String)>[
+      (woTr('Pages'), '1'),
+      (woTr('Paragraphs'), '0'),
+      (woTr('Words'), '0'),
+      (woTr('Characters'), '0'),
+    ]);
+    page.setSizer(sizer);
+    return page;
+  }
+
+  // ---- Keyboard shortcuts ----
+
+  static final Map<int, String> _namedKeyCodes = <int, String>{
+    WXK_F1: 'F1', WXK_F2: 'F2', WXK_F3: 'F3', WXK_F4: 'F4', WXK_F5: 'F5', WXK_F6: 'F6',
+    WXK_F7: 'F7', WXK_F8: 'F8', WXK_F9: 'F9', WXK_F10: 'F10', WXK_F11: 'F11', WXK_F12: 'F12',
+    WXK_RETURN: 'Enter', WXK_TAB: 'Tab', WXK_SPACE: 'Space', WXK_BACK: 'Backspace',
+    WXK_DELETE: 'Delete', WXK_INSERT: 'Insert', WXK_ESCAPE: 'Escape', WXK_HOME: 'Home',
+    WXK_END: 'End', WXK_PAGEUP: 'PageUp', WXK_PAGEDOWN: 'PageDown', WXK_LEFT: 'Left',
+    WXK_RIGHT: 'Right', WXK_UP: 'Up', WXK_DOWN: 'Down',
+    43: 'Plus', 61: 'Plus', WXK_ADD: 'Plus', WXK_NUMPAD_ADD: 'Plus',
+    45: 'Minus', WXK_SUBTRACT: 'Minus', WXK_NUMPAD_SUBTRACT: 'Minus',
+    44: 'Comma', 46: 'Period',
+  };
+
+  /// Shortcuts that text fields (combo boxes, spin controls) handle
+  /// themselves.
+  static const Set<String> _textFieldKeys = <String>{'A', 'C', 'V', 'X', 'Y', 'Z'};
+
+  void _onCharHook(WxKeyEvent event) {
+    final int code = event.getKeyCode();
+    final String? key = (code >= 65 && code <= 90) || (code >= 48 && code <= 57)
+        ? String.fromCharCode(code)
+        : _namedKeyCodes[code];
+    if (key == null) {
+      event.skip();
+      return;
+    }
+    // cmdDown() is the Command key on macOS and Ctrl elsewhere, like
+    // WoShortcut.primary.
+    final WoShortcut shortcut = WoShortcut(key, primary: event.cmdDown(), shift: event.shiftDown(), alt: event.altDown());
+    final WoCommand<Object>? command = commands.findByShortcut(shortcut);
+    final Object? target = event.getEventObject();
+    final bool inTextField = target is WxComboBox || target is WxTextCtrl || target is WxSpinCtrlDouble;
+    if (command == null || (inTextField && shortcut.primary && _textFieldKeys.contains(key))) {
+      event.skip();
+      return;
+    }
+    try {
+      commands.executeById(command.id);
+    } on WoCommandException {
+      // A command with parameters cannot be called by a shortcut.
+      event.skip();
+    }
+  }
+
+  /// The main windows that are open, in the order they were opened.
+  static final List<WxMainFrame> _openFrames = <WxMainFrame>[];
+
+  /// The end of the session, bound to the app: Quit on macOS, logging
+  /// off, and in wxDart Web leaving the page (reload, the tab closed).
+  /// When documents have unsaved changes, it is vetoed and their windows
+  /// ask whether to save them (in wxDart Web the browser asks first
+  /// whether to leave). Otherwise the session may end; the windows are
+  /// then closed without a question.
+  static void onQueryEndSession(WxCloseEvent event) {
+    final List<WxMainFrame> modified = <WxMainFrame>[
+      for (final WxMainFrame frame in _openFrames)
+        if (frame._session.isModified) frame,
+    ];
+    if (modified.isEmpty || !event.canVeto()) {
+      return;
+    }
+    event.veto(true);
+    for (final WxMainFrame frame in modified) {
+      frame.close();
+    }
+  }
+
+  void _onClose(WxCloseEvent event) {
+    if (!event.canVeto()) {
+      _destroyFrame();
+      return;
+    }
+    // the question whether to save comes later than the answer to this
+    // event: the window goes (or stays) in the callback
+    event.veto(true);
+    _closeCurrentDocument(() {
+      // A web page or a phone app does not end like an application on
+      // the desktop: when the last document is closed, a new empty one
+      // takes its place in this window.
+      if (woWindowModel.closeReplacesDocument && _openFrames.length == 1) {
+        setDocument(WoDocumentSession.newEmpty());
+      } else {
+        _destroyFrame();
+      }
+    });
+  }
+
+  void _destroyFrame() {
+    _openFrames.remove(this);
+    destroy();
+  }
+
+  // ---- WoMainCommandHost ----
+
+  @override
+  void showMessage(String text) => _statusBar.showMessage(text);
+
+  /// Shows a new empty document, as the [woWindowModel] says: a new frame
+  /// on the desktop (in wxDart Flutter a page above this one, until it has
+  /// several windows), a new tab of the browser in wxDart Web (another
+  /// instance of wxoffice; the browser allows this because it follows a
+  /// click), or in place of the current document on a phone.
+  @override
+  void newDocument() {
+    switch (woWindowModel) {
+      case WoWindowModel.browserTabs:
+        final Uri page = Uri.base.replace(queryParameters: <String, String>{
+          ...Uri.base.queryParameters,
+          'doc': '${WoDocumentSession.takeNumber()}',
+        });
+        wxLaunchDefaultBrowser(page.toString());
+      case WoWindowModel.single:
+        _closeCurrentDocument(() => setDocument(WoDocumentSession.newEmpty()));
+      case WoWindowModel.windows:
+      case WoWindowModel.pages:
+        WxMainFrame().show();
+    }
+  }
+
+  /// Closes the document; the close handler decides with the
+  /// [woWindowModel] whether the window goes or shows a new document.
+  @override
+  void closeDocument() => close();
+
+  // ---- Opening and saving ----
+
+  static const String _wildcard = 'Word documents (*.docx)|*.docx';
+
+  @override
+  void openDocument({bool otherPlaces = false}) {
+    if (otherPlaces) {
+      final WxFileStoreDialog dialog = WxFileStoreDialog(this, woTr('Open document'), wildcard: _wildcard);
+      dialog.showModal((int ret, Object? _) {
+        final WxFileStoreFile? file = dialog.getFile();
+        if (ret == wxID_OK && file != null) {
+          _readDocument(file);
+        }
+      });
+      return;
+    }
+    final WxFileDialog dialog =
+        WxFileDialog(this, woTr('Open document'), defaultWildCard: _wildcard, style: wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+    dialog.showModal((int ret, Object? _) {
+      // the file must be taken in the callback (wxDart Native destroys the
+      // dialog after it)
+      final WxFileStoreFile? file = ret == wxID_OK ? dialog.getStoreFile() : null;
+      if (file != null) {
+        _readDocument(file);
+      }
+    });
+  }
+
+  Future<void> _readDocument(WxFileStoreFile file) async {
+    showMessage(woTr('Opening {name} ...', args: <String, String>{'name': file.name}));
+    final WoDocument document;
+    try {
+      document = WoDocument.read(await file.read());
+    } on Object catch (e) {
+      showMessage('');
+      _showError(woTr('{name} could not be opened.', args: <String, String>{'name': file.name}), e);
+      return;
+    }
+    _showOpened(WoDocumentSession.opened(document, file));
+    showMessage(woTr('Opened {name}', args: <String, String>{'name': file.name}));
+  }
+
+  /// Shows an opened document: in place of an untouched new document,
+  /// otherwise as the [woWindowModel] says (a new window or page; on a
+  /// phone and in a browser tab in place of the current document, which
+  /// is closed first).
+  void _showOpened(WoDocumentSession session) {
+    if (_session.isUntouchedNew) {
+      setDocument(session);
+      return;
+    }
+    switch (woWindowModel) {
+      case WoWindowModel.windows:
+      case WoWindowModel.pages:
+        WxMainFrame.withDocument(session).show();
+      case WoWindowModel.browserTabs:
+      case WoWindowModel.single:
+        _closeCurrentDocument(() => setDocument(session));
+    }
+  }
+
+  @override
+  void saveDocument() => _save(_session);
+
+  @override
+  void saveDocumentAs({bool otherPlaces = false}) => _save(_session, askForFile: true, otherPlaces: otherPlaces);
+
+  /// Saves [session] into its file, or into one the user chooses when it
+  /// has none or [askForFile] is true ([otherPlaces]: in a file store of
+  /// wxDart). Completes with true once it is written; false when no file
+  /// was chosen or writing failed (the user has been told).
+  Future<bool> _save(WoDocumentSession session, {bool askForFile = false, bool otherPlaces = false}) async {
+    final WxFileStoreFile? known = askForFile ? null : session.file;
+    if (known != null) {
+      return _writeDocument(session, known);
+    }
+    final WxFileStoreFile? chosen = await _chooseFileToSave(session, otherPlaces: otherPlaces);
+    if (chosen == null) {
+      return false;
+    }
+    return _writeDocument(session, _withExtension(chosen), newFile: true);
+  }
+
+  Future<WxFileStoreFile?> _chooseFileToSave(WoDocumentSession session, {required bool otherPlaces}) {
+    final Completer<WxFileStoreFile?> chosen = Completer<WxFileStoreFile?>();
+    if (otherPlaces) {
+      final WxFileStoreDialog dialog = WxFileStoreDialog(this, woTr('Save document'),
+          wildcard: _wildcard, defaultFile: session.fileName, style: wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+      dialog.showModal((int ret, Object? _) {
+        final WxFileStoreFile? file = dialog.getFile();
+        chosen.complete(ret == wxID_OK ? file : null);
+      });
+    } else {
+      final WxFileDialog dialog = WxFileDialog(this, woTr('Save document'),
+          defaultFile: session.fileName, defaultWildCard: _wildcard, style: wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+      dialog.showModal((int ret, Object? _) {
+        // taken in the callback: wxDart Native destroys the dialog after it
+        chosen.complete(ret == wxID_OK ? dialog.getStoreFile() : null);
+      });
+    }
+    return chosen.future;
+  }
+
+  // a name typed without .docx gets it
+  static WxFileStoreFile _withExtension(WxFileStoreFile file) =>
+      file.name.toLowerCase().endsWith('.docx') ? file : WxFileStoreFile(file.store, '${file.path}.docx');
+
+  Future<bool> _writeDocument(WoDocumentSession session, WxFileStoreFile file, {bool newFile = false}) async {
+    showMessage(woTr('Saving {name} ...', args: <String, String>{'name': file.name}));
+    // the state the bytes are made of: the document may change while they
+    // are written
+    final int version = session.history.version;
+    try {
+      await file.write(session.document.save());
+    } on Object catch (e) {
+      showMessage('');
+      _showError(woTr('{name} could not be saved.', args: <String, String>{'name': file.name}), e);
+      return false;
+    }
+    session.history.markSaved(version);
+    if (newFile) {
+      session.file = file;
+      if (identical(session, _session)) {
+        _showDocumentInfo();
+      }
+    }
+    showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
+    return true;
+  }
+
+  void _showError(String message, Object error) {
+    final WxMessageDialog dialog =
+        WxMessageDialog(this, message, caption: 'wxoffice', style: wxOK | wxICON_ERROR);
+    dialog.setExtendedMessage('$error');
+    dialog.showModal(null);
+  }
+
+  @override
+  void setTheme(String mode) {
+    final int appearance = switch (mode) {
+      'light' => wxAPPEARANCE_LIGHT,
+      'dark' => wxAPPEARANCE_DARK,
+      _ => wxAPPEARANCE_SYSTEM,
+    };
+    wxTheApp.setAppearance(appearance);
+  }
+
+  @override
+  void applyView() {
+    _statusBar.show(show: state.statusBar);
+    _ribbon.bar.showPanels(state.alwaysShowToolbar);
+    layout();
+    _document.setZoom(state.zoom);
+  }
+
+  @override
+  int fitZoom(WoZoomFit fit) => _document.fitZoom(fit);
+
+  // After a button of the ribbon: back to the document after commands
+  // that change the text or its formatting, as in Word, so that typing
+  // and the arrow keys go on there. (Not after the others: they may open
+  // a dialog or the backstage, which keep the focus.)
+  void _onRibbonClicked(String command) {
+    final bool editing = command.startsWith('edit.') || command.startsWith('format.') || command.startsWith('para.');
+    if (editing && command != 'edit.find' && command != 'edit.replace') _document.setFocus();
+  }
+
+  @override
+  void selectAll() {
+    _document.selectAll();
+    _document.setFocus();
+  }
+
+  // The current page or the number of pages of the view has changed.
+  void _onPagesChanged() {
+    if (state.currentPage == _document.currentPage &&
+        state.pageCount == _document.pageCount &&
+        state.layoutDone == _document.isLayoutDone) {
+      return;
+    }
+    state.currentPage = _document.currentPage;
+    state.pageCount = _document.pageCount;
+    state.layoutDone = _document.isLayoutDone;
+    _statusBar.updateState();
+    _infoStatistics[0].setLabel('${state.pageCount}');
+  }
+
+  // Fit width and whole page follow the size of the view.
+  void _onViewResized() {
+    if (state.zoomFit == WoZoomFit.none) return;
+    final int zoom = _document.fitZoom(state.zoomFit).clamp(woZoomMin, woZoomMax);
+    if (zoom == state.zoom) return;
+    state.zoom = zoom;
+    _document.setZoom(zoom);
+    commands.notifyStateChanged();
+  }
+}

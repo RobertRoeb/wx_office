@@ -1,0 +1,11 @@
+name: wo_core
+description: "Platform independent core of wxoffice: the command layer and translatable strings (pure Dart, no UI)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

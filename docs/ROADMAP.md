@@ -1,0 +1,1799 @@
+# Roadmap
+
+Status: ☐ open · ◐ in progress · ☑ done. Update at the end of every session:
+what was done, what is open, decisions taken (with a short reason).
+
+M0 to M3 together form the proof of concept: open, show and save real Word
+documents without losing anything, with identical layout in all three ports.
+
+# IMMEDIATE TODOs or bugs to fix:
+- (none open; the scroll bar bug and WxClipboard were done on 2026-12-20,
+  see M5.5)
+
+## M0 — Foundation ☑
+- Repository with the pure Dart packages and the app, builds for wxDart Web, Flutter and Native
+- Empty main window: ribbon with File/Home/Insert/Layout/View tabs (structure in [RIBBON.md](RIBBON.md)), own status bar, one document per window
+- Command layer: every action is a named command with typed parameters (used by ribbon, shortcuts, undo, MCP, tests)
+- Translatable strings from the start: every user-visible string goes through one function (returns the string unchanged for now)
+- Test corpus of .docx files (simple → complex), provided by the user
+
+### Steps (one per session)
+
+State at the start (2026-12-17): `packages/wo_docx`, `wo_fonts`, `wo_layout`,
+`app/` and `art/` are empty folders. The corpus has 8 documents (`Doc_01` …
+`Doc_08`, 2–16 paragraphs each; numbering in 04 and 08, images in 06,
+header and footnotes in 07).
+
+- ☑ **M0.1 Skeleton** (2026-12-17). Packages with pubspec, shared
+  `analysis_options.yaml` and first tests (`woCmToTwips` & co., `woIsValidParaId`,
+  `woMetricCompatibleFont`); `app/` (Flutter project, all six platforms, org
+  `de.wxdart`) with `WxOfficeApp` and an empty `WxMainFrame`; `web_build.sh`.
+  Tested on macOS: Web (Chrome engine of the app's browser pane), Flutter and
+  Native show the empty window. Not tested: Linux, Windows, mobile.
+  - wxDart fixes (development setup, not API): `ports/*/lib/common_web` link
+    was missing (Web build failed on `WxFileStoreFile`); `ports/flutter`
+    lacked the `material_ui` dependency.
+  - macOS runner hides the Flutter window when `libwxdart.dylib` is in the
+    bundle, so one runner serves wxDart Flutter and Native.
+  - wxDart Web fills the page (1024×768 in the test).
+  - Deferred until Flutter supports multiple windows (in progress in
+    Flutter): wxDart Flutter ignores the frame size (800×632 instead of
+    1200×800) and does not set the window title (macOS shows "wxoffice"
+    instead of "Document 1 – wxoffice"). Both become possible with Flutter's
+    multi-window support; until then this is not a task for M0.5. Web and
+    Native show size and title.
+- ☑ **M0.2 Command layer and strings** (2026-12-17). New package `wo_core`:
+  `WoCommand<P>` with typed parameters `P` (usually a record) and a
+  `WoParamCodec<P>` to and from JSON (`WoParamSpec` describes the parameters
+  for MCP), `WoSimpleCommand` without parameters, `WoShortcut` (primary =
+  Cmd on macOS, Ctrl elsewhere), `WoCommandRegistry` (one per window: add,
+  find by id or shortcut, execute typed or by id with JSON, state and execute
+  listeners); `woTr()` with context and `{placeholders}`, `woTrMark()` for
+  stored strings. 12 tests, passing in the VM and in Chrome. The window title
+  goes through `woTr()`; `WxMainFrame` owns a registry. Built and started on
+  macOS in Web, Flutter and Native.
+  - Decisions: a separate package `wo_core` rather than in `wo_docx`, because
+    many commands (view, window, file) do not touch the document model.
+    Command labels are stored untranslated and marked with `woTrMark()`, so
+    that a later extraction tool finds them and the language can change at
+    run time. Undo is not part of the command layer: it will work on model
+    operations (M4); the execute listener is the hook for recording.
+- ☑ **M0.3 Main window** (2026-12-17). `WxMainFrame` (implements
+  `WoMainCommandHost`) stacks the ribbon, an empty document area and an own status bar (page, words, language, messages, zoom out/in). The ribbon is
+  described as data (`lib/ribbon/ribbon_spec.dart`, content in
+  `ribbon_content.dart`: Home, Insert, Layout, View; File opens a backstage
+  with New (blank document and templates), Open, Open recent, Save, Save as,
+  Print, Document information, Close) and built by `WxMainRibbon`
+  (`main_ribbon.dart`): tool bars with toggle, hybrid and dropdown buttons,
+  button bars, font and size combo boxes, cm spin controls, check boxes, the
+  styles gallery (previews drawn with `WxMemoryDC`), colour split buttons
+  whose bar shows the chosen colour. About 110 commands in
+  `lib/commands/main_commands.dart` act on a placeholder `WoEditorState`
+  (formatting, zoom, view options); the ribbon follows their state; unfinished
+  commands report "Not implemented yet" in the status bar. Shortcuts go through
+  the registry (char hook; Cmd on macOS). 89 SVG icons in `art/` (file, edit,
+  font, paragraph, insert, layout, view), compiled to `lib/art/icons.g.dart` by
+  `tool/gen_icons.dart`. Built and checked in Web (browser), Flutter and Native
+  (macOS): tabs, formatting toggles, colour menu, gallery, zoom, status bar on
+  and off, backstage, new window. Not tested: Linux, Windows, mobile.
+  - wxDart fixes (for a wxDart PR): `ports/*/lib/common_web` links;
+    `material_ui` dependency of `ports/flutter`; `cmdDown()` in Web and Flutter
+    now means the Command key on Apple platforms (was always Ctrl; Web asks
+    the browser through `wxc.commandIsMeta()`); `WxBoxSizer.addSpacer()` in
+    Web only takes room in the sizer's direction, as in wxWidgets (was a
+    square); `WxTopLevelWindow.close()` in Flutter and Native has
+    `force` optional (`[bool force = false]`, as in wxWidgets and Web); `WxDC.setBackground()`, `getBackground()` and
+    `clear()` removed from Web, the only port that had them (no callers); `WxTopLevelWindow.close()` returns
+    `bool` in all ports (Web and Flutter returned nothing): true if the close
+    event was handled and not vetoed, as `wxWindow::Close()`.
+  - wxDart gaps left open: `WxRibbonPanel` cannot size itself from a sizer
+    with several controls (the app places them itself in `_ControlsPanel`);
+gallery item labels show only as tooltips.
+  - Decision (2026-12-17): nothing in or below the title bar. The quick
+    access bar of Euro Office was dropped: Save and Print are in the
+    backstage, Undo and Redo in the Clipboard group of every tab.
+  - For M0.5: icons are rendered once and do not follow a change of the
+    interface theme (View → Interface theme). (Done in M0.5, 2026-12-19.)
+- ☑ **M0.4 WxRibbon in wxDart.** (done 2026-12-19) The ribbon library (`lib/ribbon/` of
+  wxDart, ported from wxWidgets, shared by all three ports) is new and was
+  first used in M0.3. Fix its problems in wxDart itself, so that wxoffice
+  needs no workarounds; test with wxoffice in all three ports (a separate
+  small ribbon sample was dropped on 2026-12-19). Known so far:
+  - ☑ (2026-12-18) Panels with several controls. A `WxRibbonPanel` with
+    several children and no sizer now takes the size of its content from the
+    rectangle around the children (as `wxWindowBase::DoGetBestSize` for a
+    window without sizer) and `layout()` moves them into the client area as a
+    block, centred; hidden children count too (a minimised panel hides them).
+    Sizers stay possible only with `setFixedClientSize`. wxoffice's
+    `_ControlsPanel` now only places the controls relative to each other
+    (`arrange()`); `setFixedClientSize`, its size handler and
+    `getPanelClientSize` are gone. Checked in Web (wide, narrow, minimised
+    Font group with popup), Flutter and Native (Home, Layout, View).
+    - wxDart fix (for a wxDart PR): `WxWindow.getPosition()` in wxDart
+      Flutter returned -1,-1 until the window was built; it now returns the
+      position set with `setPosition()` & co., as in wxWidgets.
+    - wxDart fix (for a wxDart PR): in wxDart Flutter a control knows its
+      size only after it was built, so `getSize()`/`getMinSize()` were -1
+      before and `arrange()` placed combo boxes with height 0 (they
+      overlapped the next row) and check boxes and labels with size 0 (the
+      Show group was missing). wxDart Flutter now has `getBestSize()` and
+      `getEffectiveMinSize()` (not to be overridden; Web had them already,
+      Native got them from the generator on 2026-12-18).
+      Controls with a predictable size return an estimate from their font in
+      `getBestSize()` (`WxWindow._doGetBestSize()`, measured against the
+      built widgets on macOS): one-line `WxTextCtrl`, `WxComboBox`,
+      `WxSpinCtrl`, `WxSpinCtrlDouble`, `WxSearchCtrl` text height + 14,
+      `WxChoice` text height + 8, one-line `WxStaticText` (width + 1) ×
+      (height + 4), `WxCheckBox` and `WxRadioButton` 18 + 4 + text width + 1
+      × text height + 4 (19 px); desktop only (touch: -1). `getMinSize()`
+      returns only the size set, as before, and the Flutter sizers use only
+      `getMinSize()` (deviation from wxWidgets: the estimate is not forced on
+      the widget, a text one pixel too narrow would wrap), so sizer layouts
+      are unchanged. `WxRibbonPanel` and wxoffice's `arrange()` use
+      `getEffectiveMinSize()` for controls that are not ribbon controls.
+      wxoffice's `arrange()` sets only the position of ordinary controls.
+    - Re-arranging in a size handler of the panel is not possible:
+      `bindSizeEvent` has one slot in Web and Flutter and would replace the
+      panel's own handler (the old `_ControlsPanel` did that and so switched
+      off minimising of its panels).
+    - wxDart change (for a wxDart PR): check boxes and radio buttons in
+      wxDart Flutter have the size of the native macOS controls on the
+      desktop: the Material control (`shrinkWrap`, minimum visual density)
+      is scaled to a 14 px box and a 16 px circle in an 18 px square, 4 px
+      before the label (`_wxCompactToggle` in `check_box.dart`); touch
+      devices keep the big Material size. Before, they were 40/32 px high
+      and the Show group (View) made the Flutter ribbon about 50 px higher.
+      Comparison: `../samples/child_panel/screenshots/checkbox_compare.png`
+      (`lib/compare.dart`).
+    - Sample `../samples/child_panel` (not a ribbon): a custom window that
+      takes its size from a child `WxPanel` with `setSizerAndFit()`. Web and
+      Native: panel min size 181×61 (Native 183×53), works. Flutter: a child
+      window without size and without sizer is not built at all (it has no
+      natural size); wxDart fix (for a wxDart PR, 2026-12-18): a child with
+      a sizer is now built in its natural size (`Positioned` without width
+      and height) in both places of `window.dart` (`(child._sizer == null)`),
+      so it reports its size (179×66) after the first build; the parent has
+      to arrange again then (in the sample: Report). `getMinSize()` of the
+      panel stays -1 (`WxSizer.getMinSize()` in Flutter since 2026-12-19).
+      Dropped on 2026-12-19 (not needed by the ribbon): re-arranging
+      automatically (idle event), checking sizers with `proportion`/`wxEXPAND`
+      (probably a Flutter layout error in the free direction) and
+      grid/wrap sizers.
+  - ☑ (2026-12-18) Seen in Web: when the page started narrow (480 px), the
+    ribbon became about twice as high. Cause: below 700 px wxDart is in
+    touch mode, where a small button is 48 px high, and the Editing button
+    bar stacked three of them. wxDart fixes (for a wxDart PR):
+    - `WxRibbonButtonBar` stacks at most 2 small/medium buttons in touch
+      mode (3 on the desktop; deviation from C++, commented), as high as a
+      tool bar with 2 rows.
+    - `WxRibbonBar.realize()` recalculates the sizes of all button bars,
+      tool bars and galleries if the touch mode changed since the last
+      realize; the bar checks this in its size handler and in
+      `WxSysColourChangedEvent` and then realizes and lays out its parent.
+      Before, starting wide and narrowing kept the desktop layout with
+      touch drawing.
+    - wxDart Web: `wxc.isTouch()` is no longer cached (the cache was reset
+      by the browser's resize event only after the windows got their size
+      events); when the touch mode changes, all windows get a
+      `WxSysColourChangedEvent`, as in wxDart Flutter; a change of the
+      pointer type (mouse attached) triggers the idle check.
+    - wxoffice: `WxMainRibbon` arranges its control panels again and
+      realizes when the touch mode changes (in the `WxSysColourChangedEvent`
+      of the frame, and once more at the next idle); `_sizeOf()` prefers the
+      best size, which follows the touch mode.
+    Checked in Web: narrow start, wide → narrow → wide (Home, View).
+    Still open (new item below): touch mode in wxDart Flutter.
+  - ☑ (2026-12-18) Touch mode of wxoffice in wxDart Flutter (window
+    narrower than 700 px, also at start): groups were missing or overlapped.
+    wxDart fixes (for a wxDart PR):
+    - wxDart Flutter: `getSize()` of a window that was not built yet (e.g.
+      on a hidden ribbon page) returns the size set with `setSize()` /
+      `setPositionAndSize()`, as in wxWidgets, instead of -1; before,
+      `WxRibbonPage.layout()` placed the panels of hidden pages with -1.
+    - wxDart Flutter: the top level window itself gets the
+      `WxSysColourChangedEvent` of a touch or theme change, not only its
+      children (as in Web and wxWidgets); wxoffice binds it to the frame.
+    - wxDart Flutter: best size estimates in touch mode too, and exact on
+      the desktop (measured against the built widgets on macOS): check box,
+      radio button (Material sizes 40 / 32 and the label in the text style
+      of the theme), static text without own font (theme text style),
+      text field, combo box, search field, choice (48), spin controls (44).
+    - Ribbon: an open popup of a minimised panel closes when the touch mode
+      changes, and its controls are shown again when the panel is no longer
+      minimised after closing the popup (C++ keeps them hidden in that case;
+      seen in all ports after widening with the Font popup open).
+    Checked: Flutter (narrow start, Home/Insert/Layout/View, Font popup,
+    narrow → wide), Web (narrow, Font popup, wide), Native (narrow, Font
+    popup, wide; Native has no touch mode, the popup stays open there until
+    a click outside).
+  - ☑ (2026-12-18) At about 600 px all groups of Home were minimised
+    although space was left. wxDart fixes (for a wxDart PR), both
+    deviations from C++ and commented:
+    - `WxRibbonPage`: collapsing the largest panel often frees much more
+      space than needed (C++ leaves it empty); the rest now goes to panels
+      that fit in it again (`_expandPanels`), and `_expandPanels` tries the
+      next panel when the smallest one does not fit (C++ stops).
+    - `WxRibbonButtonBar`: a smaller layout collapses only whole columns of
+      buttons. It could start below the top of a column; the new column then
+      covered the buttons above it (Editing in touch mode: Replace over Find;
+      the same bug is in C++, but hardly reachable with 3 rows).
+    Checked: Web (480, 600, 640, 680, 800, 1000 px; Home, Insert, Layout,
+    View), Flutter (600, 762 px), Native (562, 750 px).
+  - ☑ (2026-12-18) The status bar of wxDart Flutter showed an overflow of
+    6 px at its zoom buttons (also on the desktop): `WxButton` with a bitmap
+    always left 8 px for a label; now only when there is a label (wxDart fix).
+  - ☑ (2026-12-18) Combo boxes with a fixed width (font size 58, zoom 80 in
+    `ribbon_content.dart`) were too narrow in touch mode (Web: the font size
+    showed only "1"; Flutter: "100" without %), as the drop-down button is
+    larger there. wxDart change (for a wxDart PR): new
+    `WxControl.getSizeFromTextSize(xlen, {ylen})` and `getSizeFromText(text)`
+    as in wxWidgets (`wxControl`), in all three ports (Native from the
+    generator); Web and Flutter know the decoration (touch-aware)
+    of `WxTextCtrl`, `WxComboBox`, `WxChoice`, `WxSpinCtrl`,
+    `WxSpinCtrlDouble` and `WxSearchCtrl`; other controls return
+    `wxDefaultSize`. wxoffice: `WoRibbonCombo` has `sizeText` (the longest
+    text shown in full: "Times New Roman", "10.5", "500 %") instead of
+    `width`; `WxMainRibbon` sets the size again on a change of the touch
+    mode. Second wxDart fix (Flutter, for the PR): `getPosition()` returned
+    the position of the last layout after `setPosition()` or `reparent()`
+    of a window that was not built again yet (the controls of a minimised
+    panel, moved into its popup, overlapped there after desktop → touch);
+    now the position set until the next build, as in wxWidgets.
+    Checked: Web (desktop, touch, change at runtime), Flutter (desktop,
+    touch, desktop → touch), Native (desktop: Home and View).
+  - ☑ (2026-12-18) wxDart Flutter: after touch → desktop (narrow → wide
+    window) the style gallery kept the width of one or two previews although
+    there was space, and the other panels were wider than needed; at a
+    narrow start in touch mode the gallery took three columns and
+    Clipboard and Editing stayed minimised (Web: the other way round).
+    Three wxDart fixes (for a wxDart PR):
+    - Flutter: `getMinSize()` returned the size last set with `setSize()` /
+      `setPositionAndSize()` (one field for both), so the gallery's minimum
+      grew with the size its panel gave it and it could not grow again in
+      desktop mode. Now a minimum size set with `setMinSize()` is kept
+      apart, as in wxWidgets; without one, the old behaviour.
+    - Flutter: `getSize()` returned the size of the last Flutter layout
+      until the window was built again, not the size just set (the ribbon
+      page read the old height of the desktop ribbon). Now the size set,
+      until the next build, as in wxWidgets.
+    - Ribbon (all ports): `WxRibbonPage.layout()` starts from the current
+      panel sizes, as in C++; if the height of the page changed (touch
+      mode), those are no valid start (whether a minimised panel can expand
+      depends on the height), so it starts from the minimum sizes as
+      `realize()` does. Deviation commented.
+    Checked: Flutter (narrow start, wide → narrow → wide, Font popup),
+    Web (600 → 1300 → 600 px), Native (wide, 560 px).
+  - ☑ (2026-12-18) Escape did not close the popup of a minimised panel in
+    wxDart Flutter. wxDart fix: `WxPopupTransientWindow` of wxDart Flutter is
+    dismissed by Escape while shown (with the dismiss event, which can veto),
+    as in wxDart Web. Checked in Flutter.
+  - ☑ (2026-12-18) With a device pixel ratio of 2 (Web; seen when it changed
+    while running), the style previews of the gallery took twice the space.
+    Cause: `WxBitmapBundle.getDefaultSize()` returned the size in pixels of a
+    bitmap with a scale factor (wxoffice draws the previews with the scale
+    of the screen); wxWidgets returns the size at 100 %. wxDart fix in Web
+    and Flutter (Flutter always has a DPI scale factor of 1 so far). Checked
+    in Web: start at DPR 2, change to 1. The previews were not drawn again
+    after a change of the DPR (blurry after 1 → 2); fixed on 2026-12-19:
+    wxDart Web now sends `WxDPIChangedEvent` to all windows when the DPR
+    changes (wxc.js watches `matchMedia('(resolution: …dppx)')`; DPI = 96 ×
+    DPR), wxDart Flutter too (`didChangeMetrics()`, e.g. a window moved to
+    another monitor), Native gets it from wxWidgets (macOS, GTK3 and
+    Windows all send it). `getDPIScaleFactor()` in wxDart Flutter now
+    returns the DPR instead of 1, as wxWidgets on macOS/GTK3 and wxDart Web
+    do (so the previews are sharp on Retina screens in Flutter as well);
+    `WxBitmapBundle.getBitmapFor()` in Flutter uses it alone (before:
+    DPI × content scale factor). `WxMainRibbon` binds it and fills the gallery again with new
+    previews (keeping the selection). Checked in Web (1 → 2, edges as sharp
+    as at a start with DPR 2); Flutter only started at DPR 1 (no second
+    monitor here, no Retina screen); not tested in Native.
+  - ☑ (2026-12-18) The art provider reached pages, panels and controls only
+    through `WxRibbonBar.setArtProvider()`. wxDart fix (for a wxDart PR):
+    every `WxRibbonControl` takes the art provider of its nearest ribbon
+    ancestor when it is created, also through ordinary windows in between
+    (C++ only looks at the direct parent), and `setArtProvider()` of page,
+    panel and backstage passes it on through ordinary windows too
+    (`_ribbonSetArtInChildren`). Setting it before `realize()` is still
+    needed, as in wxWidgets (sizes change). Checked only indirectly
+    (wxoffice still draws with the MSO provider in all ports); no test with
+    a control created after `realize()` or nested in a `WxPanel`.
+  - ☑ (2026-12-18) Light/dark. Found: wxDart Flutter treated
+    wxAPPEARANCE_SYSTEM as light and neither Web nor Flutter followed a
+    change of the system setting. wxDart fixes (for a wxDart PR):
+    `WxApp.setAppearance(wxAPPEARANCE_SYSTEM)` follows the system in Web
+    (`prefers-color-scheme` listener in wxc.js) and Flutter (platform
+    brightness, `didChangePlatformBrightness`), also when it changes later;
+    the default stays light as before (wxWidgets and Native follow the
+    system by default: open question). The ribbon controls repaint after
+    `WxSysColourChangedEvent`. Checked: Web (light/dark/system, system
+    switched with the browser emulation), Flutter (light/dark/system;
+    a change of the macOS setting not tried, it would change the user's
+    system), Native (light/dark/system, also the hidden Home page).
+    Icons of wxoffice follow the theme since M0.5 (2026-12-19).
+  - Gallery items: the label is only a tool tip (Word shows it under the
+    preview); wxoffice draws the style name into the preview bitmap.
+  - ☑ (2026-12-19) Disabled icons. `WxBitmapBundle.makeDisabled()` returned
+    the bundle itself in Web and Flutter, so disabled ribbon buttons kept
+    their colours there. wxDart fix (for a wxDart PR): it now returns a bundle
+    of greyed copies (greyscale by luminance, alpha kept, as
+    wxBitmapBundle::MakeDisabled), made once the source bitmap is loaded:
+    Web in wxc.js (`disabledImage`), Flutter with a colour matrix and
+    `Picture.toImageSync()` (meant for icons). Disabled minimised panels draw
+    their icon greyed (MSO art). Checked: Web, Flutter (desktop and touch,
+    Arrange group of Layout), Native (unchanged, same look). The path of a
+    disabled minimised panel is not reachable in wxoffice and untested.
+  - ☑ (2026-12-19) MSO art: a thin line (colour of the button column's
+    outline) separates the gallery items from the scroll/extension buttons.
+    The arrows of the gallery were about 1.5 px off centre and too large in
+    Web (16 instead of 13 px): wxDart fix (for a wxDart PR) in Web and
+    Flutter: a scale factor set with `WxBitmap.setScaleFactor()` on a scaled
+    copy that is still waiting for its source is kept (Web overwrote it;
+    Flutter kept it but then computed the pixel size from it). Checked by
+    pixels in Web (desktop DPR 1, touch DPR 2), by eye in Flutter (desktop,
+    touch) and Native.
+  - ☑ (2026-12-19) Touch mode, MSO art: the chevron in its own line below a
+    label (large dropdown buttons, minimised panels) is larger (up to 24 px
+    instead of 13) and centred in the room between the label and the bottom
+    of the button; on the desktop unchanged, the chevron at the end of a
+    wrapped label too. Checked: Web (600 px, Home/Insert/Layout; 1300 px
+    unchanged), Flutter (561 px). Native has no touch mode (not built).
+    Large buttons have little room below the label, so their chevron stays
+    smaller than that of minimised panels.
+  - ☑ Seen on 2026-12-19 in Web: a page that starts at 600 px gets a different
+    layout than one narrowed from the desktop width: Find and Replace (Home)
+    lose their labels, and Insert does not fit (scroll button) although it
+    does after narrowing. Not a bug: the browser pane emulates a phone below
+    768 px (coarse pointer, touch points), and wxDart Web chooses the larger
+    finger font (15/13, class `wxc-touch-font` in wxc.js) once at start-up
+    for such devices; panels become 3 px higher and labels wider, so the
+    ribbon collapses earlier. A narrow desktop browser (fine pointer) keeps
+    the normal font. Narrowing after the start keeps the font, by design
+    (the Dart side caches the CSS of fonts).
+  - ☑ (2026-12-19) `WxSizer.getMinSize()` in wxDart Flutter (was missing,
+    API rule): an estimate before the widgets are built, from
+    `getEffectiveMinSize()` of the windows, borders and grid gaps; a wrap
+    sizer counts as one line, the frame of a static box sizer is not
+    included (documented). Analysed only; nothing in wxoffice uses it yet.
+  - Port differences seen in M0.3:
+    - ☑ in Native the Page setup panel of Layout was drawn with small
+      buttons; since 2026-12-18 (getBestSize/getEffectiveMinSize) it looks
+      like in Web and Flutter.
+    - ☑ in Flutter the first click on File after activating the window
+      only activated it. Not reproducible on 2026-12-18 (macOS, Flutter
+      3.50.2): a real click on File in an inactive window, and after
+      activating it through the title bar, opens the backstage at once.
+    - combo boxes in the ribbon look different in Flutter (Material style):
+      nothing to do, Material always differs from native controls.
+  - Later (not in M0.4): keytips and keyboard navigation, accessibility;
+    deferred page destruction (see the PORT STATUS comments).
+  - Every change to wxDart Native goes into `../NATIVE_CHANGES.md`.
+- ☑ **M0.5 Check in all ports.** (done 2026-12-19) Main window in Web, Flutter and Native side
+  by side; fix differences; open/close windows (one document per window).
+  Small visual differences between the platforms are expected and fine;
+  look for missing functions, wrong behaviour and layout errors. The
+  backstage (File) may have other entries in the web ports (Web, Flutter
+  Web) than on the desktop (e.g. download instead of a file on disk).
+  Adaptations to mobile come later (see Later).
+  - ☑ (2026-12-19) First comparison (Web 1200×800 and 800×600, Flutter
+    800×632, Native 1200×800; all tabs, backstage, New document, Close).
+    The ribbon looks the same in all ports at the same width; panels
+    collapse a little differently because the fonts measure differently.
+    Fixed:
+    - wxDart Flutter: a second top level window without a parent (the new
+      document) was never shown. Now every top level window except the
+      main window is shown as a page above it, as in wxDart Web
+      (`toplevel_window.dart`: `show()`, `destroy()`).
+    - wxDart Web: the title of the browser tab stayed that of the first
+      frame; it now follows the frame in front (`wxc.js`:
+      `updateDocumentTitle()`).
+    - wxoffice: `web_build.sh` adds a version to the URLs of `wxc.js`,
+      `wxc.css` and `main.dart.js`, so that the browser does not keep an
+      older copy after a new build (seen while testing).
+    Open:
+    - Deferred to multi-window support in Flutter itself (decided
+      2026-12-19, see Later): in wxDart Flutter the title of the desktop
+      window stays "wxoffice" and the size from the frame's constructor
+      (1200×800) is ignored (the window is 800×632). Also: closing the
+      first document while a second one is shown ends the application
+      (the first one is the Flutter window itself).
+    - ☑ Numbers follow the locale of the system (decided 2026-12-19:
+      "2,00" on a German system, "2.00" in English/US). New in wxDart:
+      `WxUILocale` / `wxGetUILocale()` as `wxUILocale` in wxWidgets
+      (useDefault, getInfo(wxLOCALE_DECIMAL_POINT), getLocaleTag, …);
+      no `WxNumberFormatter` (decided 2026-12-19: not needed for now).
+      wxoffice calls `useDefault()` in `onInit`. Web: language of the
+      browser and `Intl.NumberFormat`, the spin field is a text field
+      (`inputmode=decimal`); Flutter: locale of Flutter plus a table of
+      separators. `WxSpinCtrlDouble` shows and reads the separator.
+      Native: generated `wxUILocale` (2026-12-19). Checked: Web, Flutter
+      and Native show "0,00"; the arrows give "0,10"; typed "1,25" works
+      (tried in Web).
+    - ☑ wxoffice Web: closing the only document (File → Close) left an
+      empty page; now a new empty document takes its place (decided
+      2026-12-19). Needed a wxDart Web fix: when the main frame was
+      destroyed while other frames were open, the application ended
+      (`onExit()`); now, as in wxWidgets, it ends with the last top level
+      window and another frame becomes the main window (without back
+      arrow).
+    - ☑ A new document opens a new window wherever possible (decided
+      2026-12-19). Native: a new frame. Web: a new browser tab with
+      another instance of wxoffice (`wxLaunchDefaultBrowser()` with the
+      page's own URL from `Uri.base` and the query `doc=N` for the number
+      of the document; the browser switches between documents). Closing
+      the last document of a tab still replaces it in that tab. Flutter
+      desktop: a page above the first window until multi-window support.
+      Checked in the browser pane of the Claude app (which loads the new
+      page in the same tab) and by the user in Safari (new tab). Known: the
+      numbers are counted per tab, so two tabs may both open
+      "Document 3"; data shared between tabs (recent files, an opened
+      file) will need `localStorage`/IndexedDB later.
+    - ☑ Icons follow the appearance (light/dark, 2026-12-19). wxoffice
+      draws its SVG icons in the line colour of the appearance at the time
+      (`wxArtForeground()` in `art/art.dart`). `WxMainRibbon` now makes
+      them again after a `WxSysColourChangedEvent` when that colour has
+      changed: tool and button bars (`setToolNormalBitmap` /
+      `setToolDisabledBitmap`, `setButtonIcon`), minimised panels, the icons
+      next to the spin controls; the backstage and the status bar register
+      their own makers with `addIconMaker()`. The style previews stay white
+      like paper (as in Word). Checked in Web (dark and back to light;
+      ribbon, minimised panel, backstage sidebar and New document list,
+      status bar), Flutter (dark: ribbon, status bar, backstage) and
+      Native (dark: ribbon, spin icons, status bar).
+      - wxDart change (for a wxDart PR): `WxRibbonPanel.setMinimisedIcon()`
+        (not in wxWidgets, where the icon is only given to the
+        constructor), shared ribbon code, so all ports.
+      - wxDart Native: `WxStaticBitmap.setBitmap()` generated by the user
+        (2026-12-19).
+    - ☑ (2026-12-19) The zoom buttons of the status bar had a frame in
+      Web and Flutter. wxDart change (for a wxDart PR): `wxBORDER_NONE` on
+      buttons now gives a flat button in Web (CSS class
+      `wxc-button-flat`) and Flutter (no border, no elevation), with a
+      highlight under the mouse, as wxWidgets (macOS: borderless
+      `NSButton`; GTK: `GTK_RELIEF_NONE`; MSW: flat). Native passes the
+      style to wxWidgets already. Checked in Web (hover), Flutter (click
+      zooms) and Native (no frame).
+    Accepted differences: the File button and selections use the system
+    accent colour in Native (macOS blue), the app's accent colour in Web
+    and Flutter; combo boxes in Flutter (Material); in Native a new document
+    is a real window placed exactly over the first one, in Web and Flutter a
+    page with a back arrow (Web) above it.
+  - ☑ (2026-12-19) One document at a time where needed (decided
+    2026-12-19, see DESIGN.md): on phones New, Open and Close replace the
+    document in the only window. New: `WoWindowModel` (`window/
+    window_model.dart`: windows, browserTabs, pages, single; chosen per
+    platform, or with `--dart-define=WXOFFICE_WINDOWS=single`, in Web
+    `./web_build.sh -O2 -DWXOFFICE_WINDOWS=single`) and
+    `WoDocumentSession` (`window/document_session.dart`: name and number
+    so far; model, file, undo and modified flag come with M1/M4).
+    `WxMainFrame` shows a replaceable session (`setDocument`, resets the
+    formatting state, title and document information); New and Close go
+    through `_closeCurrentDocument()`, the place for "Save the changes?".
+    Web: Close of the last document now replaces it in place (no new
+    frame). Checked: Web (browserTabs: Close in place, New opens
+    `?doc=N`; single: New and Close replace, Bold reset), Flutter macOS
+    with single (New and Close replace), Native (New opens a window,
+    Close closes it). Not tried again: Flutter desktop default (pages,
+    unchanged code path), a real phone.
+- ☑ Test corpus provided (extend for M1 with tables, styles, sections).
+
+## M1 — DOCX model and lossless round trip ☑
+Decisions (2026-12-19):
+- Parts that were not changed are written back byte for byte. A changed XML
+  part only has to be equal as XML (same elements, attributes, namespaces
+  and text): the `xml` package writes `<a/>` for `<a />` and LF for the CRLF
+  after the declaration; byte identity would need splicing into the source
+  text. Checked: all 94 XML parts of the corpus are equal after parsing and
+  writing apart from these two differences.
+- The document model is a thin view over the `XmlDocument` tree (sections,
+  paragraphs, runs, tables wrap their `XmlElement`s), not a copy: unknown
+  content simply stays in place. To be checked again for collaboration
+  (CRDT).
+- The user will add documents with tables, several sections and styles,
+  saved by Word, to the corpus later (still open; M1 was closed without
+  them on 2026-12-19, decided by the user: they are added and checked
+  with the round trip tool when they come). Microsoft Word is
+  installed on this Mac since 2026-12-19 (used for the proof in M1.5).
+
+Steps:
+- ☑ M1.1 Package layer (2026-12-19). `wo_docx` depends on `archive` 4.7
+  and `xml` 7.2. `WoDocxPackage` (`src/package.dart`): `read`, `partNames`
+  (archive order), `hasPart`, `bytesOf`, `setBytes`, `isChanged`, `save`;
+  every entry keeps its bytes, order, compression, mode and time.
+  `WoContentTypes` (`src/content_types.dart`, defaults and overrides, part
+  names without case), `WoRelationship` (`src/relationships.dart`,
+  `relationshipsOf(source)`, internal targets resolved to part names,
+  external ones kept), `mainDocumentPart`, `woRelationshipsPartOf`,
+  `woResolvePartName`, `WoDocxException`. Tests: `package_test.dart` (a
+  package built in memory; VM and Chrome) and `corpus_package_test.dart`
+  (VM only: every corpus file has its main part, content types for every
+  part, existing relationship targets, and is written back with the same
+  parts, order and bytes). Checked by hand: `unzip -t` of all written
+  files, and LibreOffice 24.8 (headless, convert to text) reads the same text
+  from written and original files.
+- ☑ M1.2 XML parts (2026-12-19). `WoDocxPackage.xmlOf(name)` parses a
+  part when first asked for and keeps the tree; `markXmlChanged(name)`
+  makes `save()` write it from the tree, every other part keeps its bytes
+  (`src/xml_part.dart`). The UTF-8 byte order mark that Word writes before
+  most parts (78 of 94 in the corpus) is kept; UTF-16 parts are refused. A
+  changed `.rels` part updates the relationships. `partOfType(source,
+  type)`, `stylesPart`, `numberingPart`, `settingsPart` (relationship types
+  `woRelStyles`, `woRelNumbering`, `woRelSettings`). The XML classes are not
+  exported by `wo_docx`: only the model (M1.3) works on the tree. Tests (44,
+  11 of them also in Chrome): every XML part of every corpus file rewritten
+  from its tree is equal as XML and keeps its byte order mark, all other
+  parts byte for byte. Checked by hand with LibreOffice 24.8: all XML parts
+  rewritten and the first `w:t` changed, the text of every file is the
+  original apart from that change.
+- ☑ M1.3 Document model (2026-12-19), `src/model/`. `WoDocument`
+  (`read`, `fromPackage`, `body`, `sections`, `paragraphs`, `text`,
+  `isModified`, `save`) is a view over the tree of the main part: every
+  model object wraps its element, is created on each access and equal to
+  another one for the same element; unknown content stays in the tree.
+  Blocks (sealed `WoBlock`): `WoParagraph`, `WoTable` (`WoTableRow`,
+  `WoTableCell` with blocks, grid, gridSpan, vMerge, widths),
+  `WoContentControl` (`w:sdt`, e.g. the table of contents), `WoOtherBlock`.
+  `WoSection` with `WoSectionProperties` (page size, margins, columns,
+  header and footer parts). Inlines (sealed `WoInline`): `WoRun`,
+  `WoHyperlink` (url, anchor), `WoOtherInline`. `WoParagraph.runs` also
+  finds runs in hyperlinks, fields, smart tags, insertions and content
+  controls, not in deletions. `WoRun.text`: tab `\t`, line break `\n`,
+  page break `\f`, objects U+FFFC, no field codes. Direct formatting:
+  `WoRunProperties` (bold/italic also set the complex script variant,
+  strike, caps, underline, size in half points, colour, highlight, font,
+  character style, vertical align) and `WoParagraphProperties` (style,
+  alignment, numbering, indents, spacing, keep, page break before, bidi,
+  ends section); null means not set, setting null removes it. Changes
+  only through the setters (`WoRun.text` refuses runs with other content);
+  new elements go to the place the schema order requires (`_rPrOrder`,
+  `_pPrOrder`). Elements and attributes are matched by namespace URI (Word
+  writes `w14:paraId` and `wp14:paraId`). Note: the xml package fixes the
+  namespace URI of a name when it is created, so new nodes are created with
+  it. Tests (59 in the VM, 17 also in Chrome): reading and changing a
+  document built in memory, expected content of every corpus file, bold on
+  every run of every corpus file saved and read again with the same text
+  and all other parts byte for byte. Checked with LibreOffice 24.8 (HTML):
+  changed text with tab, bold, 20 pt, red, Courier New and centering of the
+  first paragraph of every corpus file are shown; images, tables and the
+  table of contents are kept. Not yet: inserting, splitting and deleting
+  paragraphs and runs (with the editing operations), styles, numbering
+  definitions, headers and footers as models.
+- ☑ M1.4 Paragraph ids (2026-12-19), `src/model/para_ids.dart`.
+  `WoDocument.ensureParaIds()` gives every paragraph and table row (Word
+  writes `w14:paraId` on `w:p` and `w:tr`) in all story parts (main part,
+  headers, footers, footnotes, endnotes, comments: `storyParts`) a valid id
+  that is unique in the whole document; existing ids stay, of equal ids the
+  first stays, invalid ones are replaced. Content in `mc:Fallback` is
+  skipped (it repeats its `mc:Choice`). Where ids are added, the part
+  declares the w14 namespace (its own prefix if it has one; another prefix
+  if `w14` is taken) and lists it in `mc:Ignorable`. `newParaId()` for new
+  paragraphs; `save()` calls `ensureParaIds()` for a changed document, an
+  unchanged one is saved as read. Ids come from `Random.secure()` (fewer
+  collisions when several people edit), a seeded `Random` for tests
+  (`WoDocument.read(bytes, random: ...)`). `w14:textId` is not touched.
+  `para_id.dart` is now a part of the library. New corpus folder
+  `test/corpus/libreoffice/` with two corpus files saved by LibreOffice
+  24.8 (no paragraph ids at all; LibreOffice binds `wp14` to another
+  namespace than Word does). Tests (65 in the VM, 21 also in Chrome): the
+  Word files keep all their ids; the LibreOffice files get unique ids in
+  all 8 story parts and keep their text; LibreOffice reads them with the
+  same text. Word accepts them (proof in Word, M1.5).
+- ☑ M1.5 Corpus tests and a round trip tool (2026-12-19). Tool
+  `dart run wo_docx:roundtrip [--mode copy|xml|edit|all] [--out DIR] FILE|DIR ...`
+  (`bin/roundtrip.dart`): `copy` reads and saves (every part byte for
+  byte), `xml` rewrites every XML part from its tree (equal as XML, same
+  byte order mark), `edit` goes through the model (every run bold, the text
+  of every text-only run set again, paragraph ids added): same body text,
+  every run bold, all ids valid and unique, all parts the model did not
+  change byte for byte. `--out` keeps the written files. New in the
+  library: `woComparePackages(original, written, changedXml:)` (differences
+  as lines: missing/new parts, order, bytes, first XML difference) and
+  `woIsXmlPartName`. Tests (102 in the VM, 27 also in Chrome): compare
+  (`compare_test.dart`), the corpus with all subfolders in the three modes
+  (`corpus_roundtrip_test.dart`, uses the tool's `roundTrip()`).
+  - Found and fixed: the setter `WoRun.text` wrote `\f` (page break) as a
+    control character into `w:t` (invalid XML) and U+2011/U+00AD as
+    characters; it is now the reverse of the getter (`w:br w:type="page"`,
+    `w:noBreakHyphen`, `w:softHyphen`) and refuses characters XML 1.0 does
+    not allow, `\r` and U+FFFC (nothing changed then).
+  - Checked with LibreOffice 24.8 (headless, convert to text): all 30
+    written files (10 corpus files × 3 modes) give the same text as their
+    originals.
+  - Proof in Word (Microsoft Word for Mac, now installed; opened by
+    AppleScript from Word's own documents folder, so no access dialog): all
+    10 originals and 30 written files open without a repair message, and
+    every written file gives the same text (`content of text object`) and
+    paragraph count as its original. This includes the LibreOffice files
+    with the paragraph ids added by `ensureParaIds()` (open question of
+    M1.4). Not checked in Word: formatting (bold) of the edit files beyond
+    the text; LibreOffice and the tool's own check cover it.
+- ☑ M1.6 File → Open and Save in the app, all ports (2026-12-19).
+  Decision (user, 2026-12-19): both ways, the file chooser of the system
+  and the "other places" of `WxFileStoreDialog` (documents folder, browser
+  storage, cloud). Backstage: Open and Save as are pages with "Browse"
+  and "Open from other places" / "Save to other places". Commands
+  `file.open` (Cmd+O), `file.open_other_places`, `file.save` (Cmd+S; Save
+  as if the document has no file), `file.save_as` (Cmd+Shift+S),
+  `file.save_other_places`; a name without `.docx` gets it.
+  `WoDocumentSession` holds the `WoDocument` (a new document is
+  `WoDocument.blank()`) and its file as a `WxFileStoreFile`; title, status
+  bar (words) and document information (location, paragraphs, words,
+  characters) show it. An opened document takes the place of an untouched
+  new one, otherwise: windows/pages model a new window, browser tabs and
+  single model in place of the current document (a new browser tab cannot
+  receive the file). Errors are shown in a message box.
+  - wo_docx: `WoDocument.blank()` (smallest package Word opens: content
+    types, package relationships, `word/document.xml` with one empty
+    paragraph with id, A4, margins 1 inch); opened by Word and LibreOffice.
+    The `xml` constraint is now `^7.0.0` (wxDart Flutter's `flutter_svg`
+    allows at most 7.0.1); names with a namespace URI are created with
+    `XmlName.parse(name, namespaceUri:)`, the same in 7.0.1 and 7.2.0
+    (`XmlName(name, namespaceUri:)` exists only from 7.2). Tests pass with
+    both versions (103 VM, 28 Chrome).
+  - wxDart (for a wxDart PR): `WxFileDialog.getStoreFile()` and
+    `getStoreFiles()` in all ports: the chosen file as a `WxFileStoreFile`
+    (Web: reads the picked file, writes as a download, store name "This
+    device"; Flutter and Native: the local file), so that both dialogs give
+    the same type. New `WxLocalFileStore.fileOf(path)` (throws in a
+    browser). wxDart Flutter's `WxFileDialog` had an empty `getPath()`:
+    now `getPath`, `getPaths`, `getFilename`, `getFilenames`,
+    `getDirectory`, `getWildcard` as in Web, filters in the form
+    "Description|*.docx", bytes when compiled for the web, and an error of
+    the file picker is logged and reported as wxID_CANCEL (before: an
+    unhandled exception, no callback). Native: `getStoreFile(s)` by hand
+    (NATIVE_CHANGES.md).
+  - wxDart fix (for a wxDart PR): wxDart Flutter never sent
+    wxEVT_CHAR_HOOK, so the shortcuts of wxoffice did not work in Flutter.
+    Now a `HardwareKeyboard` handler (installed by `WxApp`) sends it before
+    the key down event to the top level window of the focused window, or
+    of the window in front if nothing has the focus (as in Web); a handled
+    event is ignored by the focus handlers of the windows.
+  - wxDart Native fix: shortcuts failed with "Handle does not exist in
+    wxKeyEventHandlerList" when a child had the focus; the bridge passed
+    the event object instead of the bound handler. First a Dart
+    workaround; on 2026-12-19 fixed in the generator (key events bind with
+    `wxTargetEventHandlerHolder`, see NATIVE_CHANGES.md, Done) and the
+    workaround removed. Checked in Native: Cmd+O (also after closing the
+    Open dialog), Cmd+O/Cmd+B/Cmd+A and typing with focus in the font box.
+  - wxoffice macOS: entitlement `com.apple.security.files.user-selected.read-write`
+    (needed by `file_picker` in wxDart Flutter, also without sandbox).
+  - Checked: Web (Open by Cmd+O and Browse, Save as download with all
+    parts equal to the original by CRC, Save as with a name without
+    `.docx`, Save to / Open from the browser storage, Close), Native and
+    Flutter on macOS (Open through the system panel, Save as with the
+    overwrite question, Save by Cmd+S, parts equal; Flutter: Cmd+B once,
+    typing in the font box). Not checked: cloud stores, "other places" on
+    the desktop (documents folder), Linux, Windows, mobile, wxDart Flutter
+    compiled for the web (writing is not supported there yet).
+  - Open: Open recent (needs a place to keep the list); the modified flag
+    after saving (with editing, M4).
+
+Goals:
+- Open the ZIP (`archive`) and parse `word/document.xml`, styles, numbering, settings (`xml`)
+- Document model: sections, paragraphs, runs, tables; everything unknown kept as opaque nodes
+- Paragraph IDs: use/assign `w14:paraId` (8 hex digits, unique in the document)
+- Save: unchanged parts and nodes stay XML-identical; tests over the whole corpus
+- Proof: saved files open in Microsoft Word without repair messages
+
+## M2 — Fonts and deterministic layout ☑
+- Tool that extracts compact metric tables (advance widths, kerning) from Liberation, Carlito, Caladea
+- Layout engine in twips: runs → words → lines → pages; paper sizes (A4, Letter, Legal, …), margins
+- Paragraph properties: alignment, indents, spacing, line spacing, keep-with-next basics
+- Hyphenation with existing pattern files (Liang)
+- Golden tests: layout results as text/JSON, identical on all platforms
+
+### Steps (one per session)
+
+- ☑ **M2.1 Font metrics** (2026-12-19). `wo_fonts`:
+  - `WoTrueTypeFont` (`src/truetype.dart`, pure Dart): reads names,
+    `head`, `hhea`, `OS/2`, `post`, `hmtx`, `cmap` (format 4 and 12) and
+    pair kerning of the `kern` feature of `GPOS` (pair positioning format 1
+    and 2, also inside extension lookups; first subtable per lookup wins,
+    lookups add up), or the old `kern` table. Also meant for M9 (local
+    fonts).
+  - `WoFontMetrics` (`src/metrics.dart`): advances per character, kerning
+    per character pair, win/hhea/typo vertical metrics, x and cap height,
+    underline and strikeout; `widthOf(text, kerning:)` in font units,
+    `unitsToTwips(units, halfPoints)` (integer, halves away from zero).
+    Compact binary form (LEB128, zigzag; advances in runs of code points;
+    kerning as left/right character classes of equal rows/columns plus a
+    sparse matrix). Carlito has about 130 000 kerned character pairs, as
+    classes 12–16 KB per style.
+  - `tool/extract_metrics.dart` writes `lib/src/metrics.g.dart` (base64,
+    142 KB binary, 215 KB source) for Liberation Sans/Serif/Mono, Carlito,
+    Caladea in four styles from LibreOffice's fonts, and checks every
+    advance and every kerned pair after decoding. `woFontMetrics(family,
+    bold:, italic:)` resolves Microsoft names (Calibri → Carlito) and
+    decodes on first use.
+  - Licenses (from the fonts' name tables): Liberation and Carlito SIL OFL
+    1.1 (Carlito with Reserved Font Name "Carlito": web subsets in M3 need
+    another name), Caladea Apache 2.0. The tables hold only measurements;
+    the notice is in the generated file.
+  - Tests: 11 in the VM (with the font files: bundled tables up to date),
+    8 in Chrome. Values checked against the known metrics of Arial
+    (A = 1366, space = 569, AV = −152) and Courier New (1229).
+  - Note for M2.2: Word kerns only when `w:kern` is set (font size
+    threshold in half points); recent Word templates set it in the
+    document defaults.
+- ☑ **M2.2 Lines** (2026-12-19).
+  - `wo_docx` `WoDocument.formats` (`WoFormats`, `src/model/format.dart`):
+    effective `WoParagraphFormat` and `WoRunFormat` from document defaults,
+    the paragraph style chain (`basedOn`, default style), the character
+    style chain and direct formatting; theme fonts (`minorHAnsi` → the
+    theme's latin font), `w:family` of the font table, `defaultTabStop` and
+    `autoHyphenation` of the settings. Toggles (bold, italic, caps, …):
+    paragraph style XOR character style, direct formatting wins. `w:ind`
+    taken as a whole per level for first line/hanging; tabs merged from
+    the lowest level up, `clear` removes. Without styles part: Word's
+    defaults (Times New Roman 10 pt, single spacing, widow control).
+  - `wo_layout` (now depends on `wo_docx` and `wo_fonts`):
+    `woLayoutParagraph` / `woLayoutDocumentParagraph` → `WoParagraphLayout`
+    of `WoLayoutLine`s of `WoLayoutBox`es (kind, text, offset in the
+    paragraph text, format, metrics, size, x, width, baseline shift);
+    `describe()` gives a text form for tests. Greedy breaking after
+    spaces, `-`, `–`, `—` and soft hyphens (shown as `-` where the line
+    breaks); trailing spaces hang; over-long words broken between
+    characters; tabs left/right/center/decimal, default stops, the
+    hanging indent as a stop, a tab beyond the right edge starts a new
+    line; alignment left/center/right/both/distribute (spaces after the
+    last tab); line spacing auto (extra space above the text), exact,
+    atLeast; single = win ascent + descent; capitals, small capitals (4/5),
+    super/subscript (2/3, shifted), hidden text skipped, character
+    spacing, scale, kerning when `w:kern` ≤ size. Widths: font units of a
+    fragment converted to twips once (rounded), then spacing and scale.
+  - Fonts without metrics (Aptos in the whole corpus) are measured with
+    Liberation Sans/Serif/Mono by the font table's kind; the viewer must
+    draw with the same font.
+  - Tests: wo_docx 108 VM / 33 Chrome (5 new on formats), wo_layout 27 VM
+    / 17 Chrome (15 rules with hand-computed values, every corpus
+    paragraph lays out within the width).
+  - Assumptions to check in M2.5 against Word: extra space of multiple
+    line spacing above the text; where a tab beyond the right edge goes;
+    soft hyphen width not counted when deciding the break; per fragment
+    rounding.
+  - Not yet: paragraph spacing between paragraphs (M2.3), numbering
+    (indents, tabs and labels of list levels), tables, drawings (object =
+    one em), right-to-left and East Asian text, `w:position` in line
+    height.
+- ☑ **M2.3 Pages** (2026-12-19). `wo_layout` `woLayoutDocument(document)`
+  → `WoDocumentLayout` of `WoPage`s (number, section, size, margins,
+  `WoPlacedLine`s with page position, `WoPlacedCell`s); `describe()` for
+  tests. `WoSectionProperties.startType` new in `wo_docx`.
+  - Sections: `nextPage`, `oddPage`/`evenPage` (empty page in between
+    where needed), `continuous` (same page; new left/right margins at
+    once, page size and bottom margin with the next page). Without
+    section properties: Letter with margins of one inch (Word's defaults).
+  - Paragraph spacing: after + before added (Word); contextual spacing
+    between paragraphs of the same style; the space before kept on the
+    first page and after a page or section break, dropped where text
+    flowed onto a new page; the space after the last paragraph on a page
+    does not push anything.
+  - Breaks: a line fits if its bottom is inside the text area; at least
+    one line per page; widow control (two lines at least on each side),
+    keep lines, keep with next (chains, plus the first lines of the next
+    paragraph), page break before, `\f` in the text. Keeps that cannot be
+    met on an empty page are dropped.
+  - Tables (simple, for M3; M7 does them properly): rows one after
+    another, not split; widths from the grid; text 108 twips inside the
+    cell (Word's default cell margin), the table 108 twips left of the
+    text; row height = highest cell or `w:trHeight`; cells of vertical
+    merges (`continue`) empty.
+  - Tests: wo_layout 38 VM / 28 Chrome (11 new on pages with built
+    documents: page filling, orphans, widows, keep lines, keep with next
+    incl. chains and impossible keeps, page breaks, spacing, sections,
+    even page, tables, describe; the corpus: Doc_03 two pages, the others
+    one, every line inside the text area).
+  - Not yet: headers and footers (text starts at the top margin),
+    text columns, footnotes, floating objects, splitting table rows, cell
+    margins/table indents of the file, `w:position`.
+- ☑ **M2.4 Hyphenation** (2026-12-19), after the user chose among
+  proposals (source, languages, loading, Word's rules).
+  - New package `wo_hyphen`: `WoHyphenator` (Liang's algorithm,
+    patterns and exceptions in TeX notation, `leftMin`/`rightMin`,
+    offsets in UTF-16), `woHyphenationPatternsFor(language)` (`de-*` →
+    de-1996, `en`/`en-US` → en-us, other `en-*` → en-gb, `fr-*` → fr).
+  - Patterns of hyph-utf8 (GitHub tex-hyphen, taken 2026-12-19), one file
+    per language in `data/hyph-<id>.woh` (text: the original licence
+    header word for word, `wo-hyphen 1`, id, hyphen minimums, patterns,
+    exceptions), made by `tool/build_patterns.dart DIR`; sources and
+    licences in `data/README.md`. Sizes (gzip): de-1996 36 709 patterns,
+    274 KB (122 KB), en-gb 59 KB (30 KB), en-us 34 KB (18 KB), fr 13 KB
+    (6 KB). Text instead of the binary form of the proposal: as small
+    once the server compresses it, and readable; parsing German takes
+    about 30 ms in the VM.
+  - `wo_docx`: `WoRunFormat.language` (`w:lang/@w:val` through styles and
+    defaults), `WoParagraphFormat.suppressAutoHyphens`, `WoFormats`
+    `hyphenationZone` (360), `consecutiveHyphenLimit`,
+    `doNotHyphenateCaps`.
+  - `wo_layout`: `WoHyphenation` (hyphenator per language, zone, limit,
+    capitals; `WoHyphenation.of(document, lookup)` is null without
+    `w:autoHyphenation`), parameter of `woLayoutParagraph`,
+    `woLayoutDocumentParagraph` and `woLayoutDocument`. A word that does
+    not fit is hyphenated at the last allowed place where the part and a
+    hyphen fit, if wrapping would leave more than the zone free; only
+    words of letters (leading/trailing punctuation allowed) in one run;
+    hyphen box of kind `hyphen` with length 0.
+  - Tests: wo_hyphen 9 VM / 6 Chrome (Liang's example, minimums,
+    exceptions, file format, languages, real words in four languages),
+    wo_layout 46 VM / 35 Chrome (zone, limit, capitals, punctuation,
+    offsets, a German justified paragraph with the real patterns).
+  - Not yet: loading the files in the app (web: on demand, Flutter and
+    Native: assets) — with M3, when the app lays out; words across runs;
+    hyphenating a first word that is longer than the line (it is broken
+    between characters); documents without `w:lang` (Word would use the
+    editing language) are not hyphenated. Results can differ from Word,
+    whose dictionaries are not open.
+- ☑ **M2.5 Golden tests and comparison with Word** (2026-12-19).
+  - Golden tests: `tool/golden.dart` lays out every corpus document and
+    writes `test/golden/<name>.txt` (`describe(boxes: true)`: per line
+    top, left, height, text, baseline and every box as `x+width`) and
+    `test/golden/corpus.g.dart` (documents in base64 and the expected
+    text), so that `test/golden_test.dart` runs in the VM and in Chrome;
+    `golden_files_test.dart` (VM) checks that both are up to date with
+    the corpus. After a deliberate layout change: run the tool and read
+    the diff of the .txt files.
+  - Comparison with Word (Word for Mac, export as PDF by AppleScript):
+    `tool/word_compare.dart make OUT.docx` writes a test document (Calibri,
+    Cambria, Arial, Times; left, justified, centred, right; kerning; 1.5,
+    double and exact spacing; indents; tabs of all kinds; 30 paragraphs
+    for page breaks), `swift tool/pdf_lines.swift FILE.pdf` reads the
+    lines of the PDF (PDFKit, by character positions),
+    `tool/word_compare.dart compare DOC LINES` reports differing line and
+    page breaks and the vertical offsets. Result after the fixes: all 225
+    lines and 6 pages as in Word, line tops within 0–34 twips (the PDF
+    gives glyph boxes, not line tops).
+  - Found and fixed with measurements in Word:
+    - Line height: win ascent + win descent + GDI's external leading
+      (hhea ascender − descender + line gap beyond the win height, above
+      the text): Times New Roman 10 pt 230 instead of 221, Arial 230
+      instead of 223; Calibri and Cambria unchanged.
+    - Between paragraphs Word takes the larger of space after and space
+      before, not the sum (in compatibility modes 15, 14, 12 and without
+      one). M2.3 had the sum.
+    - Justified text in compatibility mode 15 (Word 2013 and later): a
+      word that does not fit stays on the line if the spaces shrink by at
+      most a quarter and the word overhangs by at most 0.341 of its width
+      with the space before it (fits 401 of 402 measured breaks, 3 twips
+      off in the other); the spaces then shrink evenly. Not in mode 14,
+      12 or without mode, nor for other alignments.
+      `WoFormats.compatibilityMode`, `woLayoutParagraph(compressSpaces:)`.
+  - Confirmed: extra space of multiple spacing above the text, per
+    fragment rounding (no line differs), kerning with `w:kern`.
+  - Corpus against Word: the line breaks of plain paragraphs agree;
+    differences only where layout is not done yet: list labels (Doc_04),
+    header and footnotes (Doc_07, LO_07), tab leaders (Doc_08), tables
+    (the comparison reads table rows as lines), and Aptos (Doc_03, the
+    default font of current Word), for which there is no metric
+    compatible free font; it falls back to Liberation Sans, which is
+    wider.
+  - Not done: comparison with LibreOffice (Word is the reference);
+    soft hyphen width and a tab beyond the right edge are still
+    unchecked; Aptos stays on the fallback font (see Decisions).
+  - Tests: wo_layout 60 VM / 48 Chrome, wo_docx 108 VM / 33 Chrome,
+    wo_hyphen 9 VM.
+
+## M3 — Viewer ☑
+- Pages in a WxScrolledWindow, word-wise drawing with WxGraphicsContext, zoom, smooth scrolling
+- Fonts in the web loaded lazily (`@font-face` with `unicode-range` subsets), never whole fonts at start
+- Tables drawn simply; content that is not supported yet shown as a placeholder box
+- Same documents look identical in all three ports
+
+### Steps (one per session)
+
+- ☑ **M3.1 Page view** (2026-12-19).
+  - `app/lib/view/document_view.dart`: `WxDocumentView`, a
+    `WxScrolledWindow` in place of the empty document panel of the main
+    window. Lays out the document with `woLayoutDocument` when it is
+    shown (`setDocument`, also after Open and New), puts the pages one
+    below the other, centred, 20 px apart, with a shadow; draws only the
+    pages in view. Every text box is drawn on its own with
+    `WxGraphicsContext.drawText` at its position in twips / 15 (96 px per
+    inch at 100 %), the top of the text at the baseline minus the ascent
+    the port measures (`getTextExtentEx`). Font: the face of the metrics
+    (Carlito for Calibri, Liberation Sans for Arial and Aptos, …) with
+    the generic family as fallback, size in pixels, bold, italic, text
+    colour.
+  - wxDart change (for a wxDart PR): `WxFont` gets a face name as in
+    wxWidgets — `faceName` in the constructors, `getFaceName()`,
+    `setFaceName()` — in Web (first in the CSS font list) and Flutter
+    (font family, the generic family as fallback); Native generated by
+    the user (`NATIVE_CHANGES.md`: two remarks open, UTF-8 in the
+    constructor and `setFaceName` returning `void`).
+  - Tested: Web (Doc_03 on two pages, scrolling, bold, italic, colour,
+    centring; the compare document of M2.5), Flutter and Native on macOS
+    (the compare document). Not tested: Windows, Linux.
+  - Seen: in the browser neither Carlito nor Calibri is available, so the
+    fallback is wider and words run into each other (M3.2); Flutter on
+    this Mac finds Calibri. Platform kerning and ligatures inside a word
+    are not those of the layout yet (M3.5).
+  - Not yet: status bar page count, zoom, decorations, tables.
+  - wxDart Native fix (for a wxDart PR, bridge `core.cpp`): Quit (Cmd+Q,
+    Dock) crashed every wxDart Native app on macOS; now it closes the
+    windows as their close buttons do (details in `NATIVE_CHANGES.md`).
+- ☑ **M3.2 Fonts** (2026-12-19).
+  - The 20 font files (Liberation Sans/Serif/Mono, Carlito, Caladea, each
+    regular, bold, italic, bold italic; 7.1 MB) in `app/lib/assets/fonts`,
+    unchanged from LibreOffice 24.8.4.2, the files `wo_fonts` measured;
+    licences `OFL.txt` and `Apache-2.0.txt`, sources in `README.md`. The
+    hyphenation patterns as `app/lib/assets/hyphen`, a link to
+    `packages/wo_hyphen/data` (one copy; Flutter and `web_build.sh`, with
+    `cp -RL`, follow it). Assets in `pubspec.yaml`; `web_build.sh` copies
+    `lib/assets` to `build/html/assets`.
+  - `app/lib/view/resources.dart`: `WxBundledResources` — the font file of
+    a metric family and style, `loadFont()`, `hyphenatorFor(language,
+    onLoaded)`. Each file is loaded once for the app, only when a document
+    needs it. `WxDocumentView` loads the fonts of the boxes after the
+    layout and drops its fonts and ascents measured with the fallback when
+    they have arrived; it passes `WoHyphenation.of` to the layout and lays
+    the document out again when patterns arrive (`_layoutDocument`).
+  - wxDart change (for a wxDart PR): `WxFont.addPrivateFont(filename)` as
+    in wxWidgets, and `WxFont.loadPrivateFont(filename)` (a Future: Web
+    and Flutter load in the background and refresh all windows when the
+    font can be used). A relative name is in the assets. Web: download,
+    `FontFace` with family, weight and style read from the file
+    (`common_non_native/gdi/font_file.dart`), `wxc.js` `fetchBytes`,
+    `addFont`. Flutter: `rootBundle`/file, `FontLoader`. Native: bridge
+    `core.cpp` `wxFontAddPrivateFont` — Core Text on macOS, because
+    wxWidgets only takes files from `Contents/Resources/Fonts` there;
+    `wxFont::AddPrivateFont` elsewhere (`NATIVE_CHANGES.md`).
+  - Tested on macOS in all three ports: the compare document of M2.5 and a
+    copy with `w:autoHyphenation` (en-US patterns loaded, lines laid out
+    again, "jus-tified", "typog-raphy"). Web loads only the five files the
+    document uses. Not tested: Windows, Linux (Native there uses
+    `wxFont::AddPrivateFont`).
+  - Not done: smaller files for the web (WOFF2, `unicode-range` subsets;
+    needs fonttools, not installed) — Carlito is 0.6–0.8 MB per style;
+    Aptos still falls back to Liberation Sans.
+- ☑ **M3.3 Zoom and navigation** (2026-12-20).
+  - Zoom: `WxDocumentView.setZoom(percent)` keeps the text at the top of
+    the view in place (page and offset on it in twips). View tab: combo,
+    zoom in/out, 100 %, fit page and fit width (toggles; they follow the
+    size of the view until another zoom is chosen, `WoZoomFit` in
+    `WoEditorState`). Status bar: zoom out, a slider as in Word (100 % in
+    the middle, 10–100 % left, 100–500 % right), zoom in, percentage.
+    Range 10–500 % (`woZoomMin`, `woZoomMax`); zoom out goes below the
+    first step to 10 %.
+  - Status bar: "Page n of m" (the page in the middle of the view, from
+    scroll events and every scroll of the view itself; "m…" while the
+    layout runs); the page count also in the document information.
+  - Keys (the view takes the focus when clicked): Page Up/Down by the
+    height of the view, Up/Down by 20 px, Home/End to the top or bottom
+    of the current page, Cmd/Ctrl+Home/End to the start or end of the
+    document. Handled by the view itself (M4 replaces them with caret
+    movement).
+  - Layout in the background: `WoLayoutJob` in `wo_layout`
+    (`step(blocks)`, `pages`, `isDone`; `woLayoutDocument` runs a job to
+    the end), with paragraph layouts made when first needed, so the
+    result is identical (test `layout_job_test.dart` on the corpus, in
+    steps of one block). The view lays out in slices of 12 ms from a
+    timer, shows the pages as they come and loads their fonts.
+  - Measured on macOS with 1001 pages (Doc_03 a thousand times, 1.2 MB),
+    release builds:
+
+    | Port | first page | layout in all | slices | longest slice | reading the file |
+    | ---- | ---------- | ------------- | ------ | ------------- | ---------------- |
+    | Web (-O2) | 15 ms | 724 ms (1118 ms until done) | 60 | 15 ms | one block of 4.5 s (reading and everything before the layout) |
+    | Flutter | 12 ms | 507 ms (594 ms) | 42 | 15 ms | 1691 ms |
+    | Native | 16 ms | 469 ms (578 ms) | 39 | 16 ms | 1629 ms |
+
+    The layout never blocks the window for more than about 16 ms. What
+    blocks is `WoDocument.read` (Dart VM: 1.6 s read, 0.3 s layout):
+    open, to be looked at with the document model (M4 at the latest).
+  - wxDart fix (for a wxDart PR), wxDart Flutter `WxScrolledWindow`:
+    `getViewStartPixels()` threw before the window had been built (no
+    scroll position attached); now it returns the position set so far,
+    and `scroll()`/`scrollPixels()` before the first build are applied
+    after it (wxWidgets allows both at any time).
+  - Tested on macOS with a document of 101 pages (Doc_03 a hundred
+    times) in Web, Flutter and Native: page count, Page Down, fit page,
+    fit width, slider, zoom keeping the page; Web also resizing with fit
+    width and Cmd+Home/End. Not tested: Cmd+Home/End in Flutter and
+    Native (the test tool sent the keys without the Command key), Windows,
+    Linux.
+- ☑ **M3.4 Decorations and objects** (2026-12-20): underline (kinds), strike,
+  highlight, shading, tab leaders, table cell borders and backgrounds,
+  placeholder boxes for images and drawings, list labels as far as the
+  layout has them.
+  - Model (wo_docx): `WoRunFormat.underlineColor` and `.shading`,
+    `WoParagraphFormat.shading` (`w:shd`: fill, or the colour of a solid
+    pattern); `WoBorder`/`WoBorders` records, `woBorderVisible`;
+    `WoFormats.tableBorders(table)` (direct `w:tblBorders`, then the table
+    style chain); `WoTableCell.borders` (`w:tcBorders`, `start`/`end` as
+    left/right) and `.shading`; `WoRun.objects`: one `WoObject` (kind,
+    width, height in twips, floating) per U+FFFC, sizes from `wp:extent`
+    (635 EMU = 1 twip) or the VML style (`width:72pt`). Tests in
+    `test/decoration_test.dart`.
+  - Layout (wo_layout): inline drawings are as wide as given and raise the
+    line's ascent to their height (`WoLayoutBox.object`, `.objectHeight`);
+    floating drawings take no space (not placed yet); objects without a
+    size stay one em. Tab boxes carry the leader of their stop
+    (`WoLayoutBox.leader`). `WoPlacedCell.borders`: per cell the cell's own
+    edges, else the table's outer edge or `insideH`/`insideV`. Golden of
+    Doc_06 changed deliberately (two 3000×2250 twip images: line height
+    from 321 to 2675 twips). Tests in `test/decoration_layout_test.dart`.
+  - View: backgrounds first (cells, paragraphs from indent to indent, text
+    shading and highlight over ascent+descent of the font), then text, tab
+    leaders, object placeholders (grey box with a cross, the size of the
+    drawing), underline and strike, cell borders last. Lines are filled
+    rectangles (wxPen has integer widths only), at least 1 px; underline
+    position and thickness, strike position and size from the font's
+    metrics; neighbouring boxes with the same underline are joined so
+    patterns run on; `words` leaves out spaces, trailing spaces are not
+    decorated. Leader dots and hyphens are small rectangles at the advance
+    of `.`/`-`/`·` from the metrics (Flutter drew `·` narrower than the
+    metrics say, and whole-pixel text extents made dots drift).
+  - Fixed on the way: the ascent for drawing text is now height − descent −
+    externalLeading. wxWidgets on macOS (wxDart Native) includes the
+    leading in the height, so Native drew all text a few pixels too high;
+    Web and Flutter report 0 leading and are unchanged. Not a wxDart bug
+    (wxWidgets behaves that way).
+  - Open: images themselves, floating drawings and text wrap, paragraph
+    borders, conditional table style formatting (first row, banding),
+    conflicts between neighbouring cell borders (both are drawn; Word picks
+    one), list labels (the layout has no numbering yet).
+  - Tested with a generated document (all underline kinds, strike, double
+    strike, highlight, text and paragraph shading, four leaders, an inline
+    image, a table with style-less borders, a cell with own red dotted
+    borders and shaded cells) in Web, Flutter and Native on macOS. Not
+    tested: Windows, Linux.
+- ☑ **M3.5 The same in all ports** (2026-12-20): screenshots of the corpus in Web,
+  Flutter and Native compared; text drawn glyph by glyph where the
+  platform's kerning or ligatures differ from the layout; touch devices
+  (wxDart Web enlarges fonts there); Windows and Linux.
+  - Cause of the differences, measured in the browser: with
+    `fontKerning = 'none'` the canvas gives exactly the widths of the
+    layout (must 30.06 / 30.1 px, To 14.87 / 14.9, Tokyo 35.91 / 35.9);
+    the ports kern by default, the layout only where the run has
+    `w:kern`. Ligatures (ff, fi) change a word by about 0.4 px.
+  - `WxDocumentView._drawBox`: a word is drawn whole unless
+    `_drawnAsLaidOut` says no — character spacing or scaling (`w:spacing`,
+    `w:w`, which drawText cannot do), or no kerning in the layout while
+    the font's kerning pairs in the word add up to half a pixel or more at
+    the current zoom. Then each character is drawn at its position from
+    the metrics (advance, kerning if the run kerns, scale, spacing).
+    Decided from text and metrics only, not from extents measured by the
+    port (whole pixels, Web truncates 29.89 to 29), so all ports decide
+    alike: the compare document of M2.5 draws 483 words whole and 49 one
+    character at a time (To, AV, Tokyo, Wa, …) in Web, Flutter and Native.
+  - Compared: the compare document and the decoration document of M3.4 in
+    all three ports on macOS: same line breaks, the first line 572–573 px
+    long in each; Doc_03 in Web.
+  - Touch devices: the page text keeps the size of the layout because
+    wxDart no longer enlarges text drawn with `WxDC`/`WxGraphicsContext`
+    (see the wxDart change below). On a
+    touch device the window starts with fit width (`WoZoomFit.width` in
+    the `WxMainFrame` constructor; `setDocument` refits for the pages of
+    the new document). The status bar hides language, word count and then
+    the zoom slider when it is too narrow (phone). Tested in Web with the
+    mobile viewport (375×812).
+  - wxDart change (for a wxDart PR): text scaling alike in Web and
+    Flutter. Controls enlarge their text, text drawn with `WxDC` and
+    `WxGraphicsContext` keeps the size of its font. Web: the touch
+    enlargement (15/13) applies only to DOM controls (`WxFont._css`), the
+    canvas uses `_canvasCss` without it. Flutter: `Text` widgets follow
+    the text size of the system as before; the size estimates of controls
+    (`WxWindow.getTextExtent`, `_wxThemeTextSize`) now include it. New
+    `double WxApp.getTextScale()` in all ports, like `isTouch()`/`isDark()`:
+    Web 15/13 on finger devices or 1, Flutter the system's text scaler,
+    Native 1. The controls of wxDart that draw their labels with a DC
+    (ribbon, `WxHeaderCtrl`, data view renderers and tile list, the menu
+    bar of wxDart Flutter) scale their fonts with it (`_wxControlFont`,
+    `lib/common/control_font.dart`). Not part of wxWidgets (there the
+    system does it). Tested on macOS in Web (desktop and mobile viewport),
+    Flutter and Native; a large system text size in Flutter on iOS or
+    Android was not tested.
+  - Not tested: Windows and Linux (no such machine in this session) — see
+    the open item below.
+  - Found, not done:
+    - wxDart: `WxGraphicsContext.getTextExtent` returns an integer
+      `WxSize`; wxWidgets gives doubles (`GetTextExtent(text, &w, &h,
+      &descent, &leading)`, `GetPartialTextExtents` with `wxArrayDouble`).
+      Native is generated (generator change). Not needed by wxoffice now.
+    - wxDart: `WxSizer.show(window)` exists only in Web; Flutter and
+      Native lack it (the API is not identical). wxoffice uses
+      `WxWindow.show` instead.
+    - wxoffice on a phone: the File tab (backstage) is cut off on the
+      right.
+
+## M4 — Editing ☑
+- Caret, selection with mouse and keyboard, typing with WxTextInputClient (IME, on-screen keyboards)
+- Split/merge paragraphs, delete; all through model operations
+- Undo/redo on the same operation units that will later become CRDT updates
+- Save edited documents: only edited nodes change
+
+### Steps (one per session)
+
+- ☑ **M4.5 Saving edited documents, asking on close** (2026-12-20).
+  M4 is complete; cut, copy and paste come with M5 (clipboard).
+  - Proof that only edited paragraphs change:
+    `wo_docx/test/corpus_save_test.dart` types (character by character,
+    through `WoHistory`) into every third paragraph of every corpus file,
+    splits every second of them, saves and compares the zip:
+    - every part that is not a story part keeps its bytes;
+    - every other story part is equal apart from the paragraph ids that
+      saving adds (decision of M1.4);
+    - in the main part every block that was not edited is equal and in
+      order, root attributes and existing paragraph ids are kept;
+    - the edited paragraphs read back with the typed text.
+  - Word (Microsoft Word for Mac, AppleScript): all 10 written files open
+    without a repair message. Without the typed markers their text equals
+    the original's, and the paragraph count is the original's plus the
+    splits.
+  - Asking on close:
+    - `_closeCurrentDocument(then)` asks "Do you want to save the changes
+      to …?" with Save, Don't save, Cancel; `then` runs only after Don't
+      save or a successful save.
+    - Saving waits for the file dialog and the write (`_save` returns
+      whether it was written). Cancel in the file dialog, or a failed
+      write, keeps the document.
+    - Every way of closing goes through it: the close button, Close in
+      the File tab, Cmd/Ctrl+W, a new or opened document in place of the
+      current one (phones, browser tabs).
+  - Quitting:
+    - The app binds `wxEVT_QUERY_END_SESSION`: Quit on macOS, logging off,
+      and in wxDart Web leaving the page (reload, tab closed).
+    - With unsaved changes it vetoes, and every window with changes asks
+      as above. In the browser, the browser asks first whether to leave;
+      after "Stay" the question of wxoffice is waiting.
+    - Without changes nothing is vetoed. In wxDart Web this also fixes a
+      bug: before, leaving the page with an untouched document made the
+      browser ask, because closing replaced the document and vetoed.
+  - Found and fixed in wxDart:
+    - Web, Flutter: `bindQueryEndSessionEvent()`/`bindEndSessionEvent()`
+      were missing (only the event types existed).
+    - Web: leaving the page now sends `wxEVT_QUERY_END_SESSION` to the app;
+      without a handler the main window gets a close event as before (as
+      `wxApp::OnQueryEndSession` does). Flutter does not send it yet.
+    - Web, Flutter: the No button of a `WxMessageDialog` with Yes, No and
+      Cancel did nothing; now it ends the dialog with `wxID_NO`, as
+      `wxGenericMessageDialog`.
+    - Flutter: `setYesNoCancelLabels()` and the other label setters of
+      `WxMessageDialog` did not change the buttons.
+    - My first attempt reported leaving the page through
+      `WxCloseEvent.getLoggingOff()`; wxWidgets asserts on that call for a
+      close event (only end-session events have it), so it was replaced
+      by the end-session event.
+  - Found in wxoffice: `uses-material-design: false` in the pubspec left
+    the Flutter build without the Material icon font, so the dialog icons
+    of wxDart Flutter were "?" boxes; it is true now.
+  - Tested on macOS:
+    - Web (Chrome): the question; Cancel; Don't save (new empty
+      document); Save then Cancel in the file dialog; leaving the page
+      with and without changes, simulated with a `beforeunload` event.
+    - Flutter: the question with icon and labels; Save into a new file,
+      then the window closes; Don't save.
+    - Native: the question as a macOS sheet; Cancel; Cmd+S then Cmd+W
+      without a question; Quit with changes asks, then the app ends.
+  - Not tested:
+    - Saving in Web (a download; only Cancel was tried).
+    - Several windows with changes at Quit (all of them are asked to
+      close at once).
+    - Quit in wxDart Flutter.
+    - Windows, Linux, phones.
+  - Limits:
+    - wxDart Flutter sends no end-session event, so Quit (Cmd+Q) will
+      not ask there (not tried).
+    - After the questions at Quit, windows without changes stay open;
+      Quit again ends the app.
+
+- ☑ **M4.4 Typing** (2026-12-20).
+  - Layout: `WoLayoutJob(document, reuse: oldJob, changed: paragraphs)`
+    takes the lines of every paragraph from the old job that is not in
+    `changed` (cache by paragraph and width, also in table cells); edits
+    put new paragraphs in place of changed ones, so after an edit only
+    they are broken into lines and the pages re-paginated. Style or
+    hyphenation changes must lay out without reuse. Test in
+    `layout_job_test.dart`: edits and undo on every corpus file, each
+    result equal to a fresh layout. 3000 paragraphs (173 pages), one typed
+    character: 5 ms instead of 135 ms (Dart VM).
+  - Command `edit.insert_text` (parameter `text`), executed by the char
+    events of the view; typing replaces the selection. Typing undoes as
+    one step as long as the caret stays where the last character left it
+    (moving it, or a save, starts a new step); a page break is a step of
+    its own. Keys: Shift+Enter line break, Cmd/Ctrl+Enter page break, Tab
+    a tab (the view has `wxWANTS_CHARS`, without it wxWidgets moves the
+    focus in Native), Option/Ctrl+Backspace and +Delete delete words
+    (commands `edit.delete_word_backward`/`_forward`; forward to the word
+    end on Apple, to the next word start elsewhere, as in Word).
+  - `WxDocumentView` implements `WxTextInputClient`: the text the input
+    method sees is the caret paragraph; the composition is drawn over the
+    page (white box, underlined, generic font, not part of the layout)
+    and confirmed text arrives as char events. A click during a
+    composition ends it. The statistics in the status bar are counted
+    400 ms after the last change, not on every key.
+  - Tested on macOS: Web (Chrome: typing, umlauts, emoji, Tab, Shift+Enter,
+    Cmd+Enter, word delete, typing over a selection, merged undo, a
+    composition simulated with DOM events), Native and Flutter (typing,
+    Tab, dead keys, Option+Backspace, undo/redo). Not tested: a real IME
+    (Japanese, Chinese), Windows, Linux, touch and on-screen keyboards.
+  - Limits: Native gets no compositions (only char events, wxDart Native
+    has no text input client yet); the composition is not laid out with
+    the text, so the text after it does not move aside.
+
+- ☑ **M4.3 Undo, redo and the first editing keys** (2026-12-20).
+  - `WoHistory` (`wo_docx/lib/src/model/history.dart`): `transact(label,
+    body, selection:, mergeKey:)` runs edits applied with
+    `history.apply(edit)` as one `WoTransaction` (the unit that will be
+    sent to other editors, M8); a transaction that throws is undone at
+    once. `undo()` returns the selection before the transaction (as the
+    caller gave it), `redo()` the caret after it. Transactions with the
+    same merge key that follow each other merge (Backspace pressed again
+    and again undoes as one, as in Word; typing will use it in M4.4), but
+    never across a save. `version` names the state; `isModified` is
+    `version != saved version`, so undoing everything since the save
+    makes the document unmodified again; `markSaved(version)` takes the
+    version from before the asynchronous write. Listeners for every
+    change of the history.
+  - App: `WoDocumentSession.history`; `isModified` comes from it (the
+    question on closing is M4.5). Commands `edit.undo` (Cmd/Ctrl+Z) and
+    `edit.redo` (Cmd/Ctrl+Y), enabled only when there is something to
+    undo or redo; the ribbon follows the history through
+    `notifyStateChanged`. The editing keys of the view execute commands
+    (Backspace `edit.delete_backward`, Delete `edit.delete_forward`, Enter
+    `edit.new_paragraph`; no shortcuts, which would take these keys from
+    the text fields of the ribbon); `commands/text_edits.dart` turns the
+    selection of the view into transactions (a selection is deleted, at a
+    paragraph boundary the paragraphs are joined, Enter deletes the
+    selection and splits). Where the model refuses (a selection from the
+    body into a table cell) the status bar says so and nothing changes.
+    `WxDocumentView.showChange(selection)` lays the document out again,
+    300 ms at once so that the view does not jump, then in slices; the
+    whole document for now (M4.4: only from the changed paragraph).
+  - Found and fixed: disabled small tools of the ribbon looked enabled.
+    `WxBitmapBundle.makeDisabled` only takes the colours away (as
+    `wxBitmap::MakeDisabled` in wxWidgets, `ConvertToGreyscale`), and the
+    lines of our icons are grey anyway. `wxArtBitmap(disabled: true)`
+    draws the lines lighter (darker in dark mode); the ribbon sets it as
+    the disabled bitmap of every tool. Not a wxDart bug: the ports do what
+    wxWidgets does.
+  - Tests: `history_test.dart` (6, also in Chrome): transactions of
+    several edits, rollback on an exception, merging and the saved state,
+    redo dropped by a new edit, listeners, no nesting; all 143 tests of
+    wo_docx pass. Tested in wxDart Web (Chrome), Flutter and Native on
+    macOS with Doc_03: Enter, Backspace across the paragraph end and
+    within text, Delete of a word selection and of a character, undo of
+    each step with the selection restored, redo; Undo/Redo greyed out and
+    enabled as they should be (in Native also checked by the missing
+    hover highlight of the disabled tool). Not tested: Windows, Linux,
+    touch, long documents (the whole layout after every key), dark mode
+    icons.
+  - Not yet: "Undo Typing" style labels in a tooltip or menu, an undo
+    limit, the modified state shown in the window (macOS: the dot in the
+    close button; there is no wxDart call for it yet), Cmd+Shift+Z as
+    Redo on macOS (the registry knows one shortcut per command).
+
+- ☑ **M4.2 Model operations** (2026-12-20), `wo_docx/lib/src/model/edit.dart`.
+  - `WoDocument.apply(WoEdit)` with `WoInsertText` (formatting of the
+    run of the character before; of the first run at the start; in a
+    paragraph without runs a new run with the formatting of the paragraph
+    mark, without its revision marks; `\t \n \f` U+2011 U+00AD as with
+    `WoRun.text`), `WoDeleteText` (within a paragraph, or across
+    paragraphs of the same container: everything between them, tables
+    too, goes, the paragraphs are merged; the merged paragraph keeps the
+    properties of the first, the section break of the last) and
+    `WoSplitParagraph` (new paragraph after it with a new `w14:paraId`
+    and a copy of the properties; a section break moves to the new
+    paragraph; runs and wrappers (hyperlink, smart tag, inserted
+    revision, custom XML) are split, a simple field or content control
+    stays whole in the first part; bookmarks and other content without
+    text at the point stay in the first paragraph). Merging is
+    `WoDeleteText` from the end of one paragraph to the start of the
+    next. `WoTextPoint` = (paragraph, offset), the offset as in
+    `WoParagraph.text` (and `WoTextPosition` of `wo_layout`).
+  - Edits work at the level of the children of runs: `w:t` is cut or
+    split, a tab, break or drawing is one character; neighbouring `w:t`
+    are joined, `xml:space="preserve"` added where needed. A run that
+    loses all its text goes (with a hyperlink that loses all its runs),
+    but a paragraph keeps its last run, for the formatting of what is
+    typed next. Wrong offsets, text that cannot be run text and
+    deletions across containers throw `WoDocxException` before anything
+    changes.
+  - Undo: `WoChange` (returned by `apply`) keeps the nodes of the changed
+    paragraphs before the edit and the nodes after it, and swaps them on
+    `undo()`/`redo()`: the XML is restored exactly (the edit itself works
+    on copies). `caret` gives the caret position in the current state,
+    `paragraphs` the changed paragraphs (to lay them out again). Changes
+    are undone in reverse order (an undo stack, M4.3). Decision: the
+    inverse is a snapshot of the paragraphs, not an inverse operation;
+    exact and simple, and paragraphs are small. For the collaboration
+    (M8) the edits themselves are the operations sent; undo of remote
+    changes is to be designed then.
+  - Fixed on the way: `WoDocument.newParaId()` gave every paragraph
+    without an id one (it called `ensureParaIds()`), a change outside the
+    edit; it now only collects the ids in use, and `save()` gives the
+    missing ones as before. A split still declares the w14 namespace on
+    the root of the part where needed (stays after an undo; harmless).
+  - Tests (137 in the VM, `edit_test.dart` also in Chrome): insert,
+    delete, split, merge in many cases (formatting, tabs, breaks, empty
+    paragraph, drawings, hyperlinks, bookmarks, tables between, section
+    breaks, refused input), undo and redo to the exact XML;
+    `corpus_edit_test.dart`: in every paragraph of every corpus file
+    insert, split, merge, delete, then undo everything (body XML equal to
+    the original), redo, save and read again (same text). Round trip tool
+    unchanged (30 passed).
+  - Checked with LibreOffice 24.8: all 10 corpus files with an insertion
+    and a split in every paragraph, saved and converted to text, give the
+    expected paragraphs (apart from how LibreOffice writes bullets, table
+    cells and footnote references). Not checked in Word yet (M4.5).
+  - Not yet: next style after a split at the end of a heading (Word's
+    `w:next`, with M5 styles), numbering of split list paragraphs is kept
+    as copied properties (as in Word), edits in headers, footers and
+    footnotes (the model covers the body only).
+- wxDart Flutter fix found with M4.1 (2026-12-20, `lib/flutter/windows/window.dart`,
+  for the wxDart PR): two clicks within 500 ms anywhere in a window gave a
+  LeftDClick (now only near the first click, 4 px with a mouse, with the
+  same button); the release of the right or middle button was reported as
+  LeftUp (Flutter gives no buttons on release; now the pressed ones);
+  captureMouse()/releaseMouse() rebuilt the whole app on every click (now
+  only the flag; Flutter sends the events of a drag to the window anyway).
+  The rebuild did not lose drag events in a test; the false double click
+  was the cause of the drag ending early in M4.1. Tested in Flutter macOS
+  (drag, double click, two quick clicks at different places); the header
+  control and drag source, the other users of captureMouse, not tested.
+
+- ☑ **M4.1 Caret and selection** (2026-12-20).
+  - wo_layout, `src/caret.dart`: `WoTextPosition` (paragraph and UTF-16
+    offset in `WoParagraph.text`; `upstream` for the end of a wrapped
+    line, ignored by `==`), `WoTextMap` over the pages of a layout (grows
+    with a `WoLayoutJob` through `update()`; paragraphs in the order of
+    their first line, table cells row by row): `caretRect` (page, x, top
+    and height of the line's fonts), `positionAt` (hit test: the line in
+    the column or cell at x first, then the nearest; the nearest boundary
+    on it, x from the shared metrics of the box, justified spaces share
+    their width), `selectionRects` per page (paragraph marks and line
+    breaks get a quarter of the line height), moving by character
+    (surrogate pairs as one), word (start of the next word, end of the
+    word as on macOS, start of the word), line start and end, paragraph,
+    `lineAbove`/`lineBelow` with a goal x (next line in the column at the
+    goal, also across pages), `wordAt` for double clicks. Lines without
+    boxes (empty paragraphs) have the caret at the indent or the centre
+    or right edge as aligned. 12 tests (`test/caret_test.dart`), also in
+    Chrome.
+  - App, `WxDocumentView`: caret at the start of a new or opened document
+    (the view gets the focus); blinks every 530 ms while focused; a line
+    of one pixel (more from 200 %). Selection light blue behind the text,
+    grey without focus. Click, Shift+click, drag (also above and below
+    the view, which scrolls), double click (word with its spaces). Keys:
+    Left/Right, word with Ctrl or Option, line with Cmd (macOS), Up/Down
+    keeping the column, paragraph with Ctrl/Option+Up/Down, document with
+    Cmd+Up/Down, Home/End and Ctrl/Cmd+Home/End, Page Up/Down (the view
+    scrolls by its height and the caret keeps its place in the view); with
+    Shift they extend the selection, without it Left/Right collapse a
+    selection. The modifiers are read from the keys (Cmd is `metaDown`),
+    not from the platform, because `wxIsMac()` is false in wxDart Web on a
+    Mac. The caret is scrolled into view. Command `edit.select_all`
+    (Cmd+A, ribbon) selects the text laid out so far. A new layout of the
+    same document (patterns loaded) keeps caret and selection.
+  - Tested on macOS with Doc_03 in Web, Flutter and Native: click,
+    Shift+End, double click, drag across paragraphs, Up/Down, word moves,
+    Cmd+A, Cmd+End onto page 2, blinking. Not tested: Windows, Linux,
+    touch devices (a tap places the caret; dragging on touch scrolls or
+    selects as the port sends it), tables beyond the unit tests, long
+    documents while the layout still runs.
+  - Fixed on the way: wxDart Flutter may not send the last motion before
+    the button is released, so the release also sets the end of a drag;
+    a double click ends the drag of its first click.
+  - wxDart change (for a wxDart PR): `WxApp.usesCommandKey()` in all
+    ports (user's decision: a method of `WxApp`, not a global function;
+    `wxIsMac()` stays false in a browser): whether shortcuts use the
+    Command key. Web: the platform of the browser (Mac, iPhone, iPad);
+    Flutter: macOS and iOS, also in a browser; Native: macOS and iOS
+    (`NATIVE_CHANGES.md`). The ribbon tooltips use it: in wxDart Web on a
+    Mac they showed "Ctrl+B" for Cmd+B, now "⌘B" (checked in Web; Flutter
+    and Native analyzed only, they gave the same as `wxIsMac()` before).
+  - Found, not done (wxDart): `WxWindow.refreshRect` is missing in wxDart
+    Flutter (Web has it as a full refresh). The caret blink repaints the
+    visible pages; fine so far, `refreshRect` would limit it in Native.
+
+## M5 — Formatting ◐
+- Character and paragraph formatting from the ribbon, styles gallery, page setup
+- Clipboard and drag & drop of plain UTF-8 text (later RTF and the own format)
+
+### Steps (one per session)
+
+Proposed 2026-12-20 (may change as the work shows):
+- ☑ M5.1 Character formatting (2026-12-20)
+  - Model (`wo_docx`, `format_edit.dart`): `WoCharacterFormat` (bold,
+    italic, strike, underline, verticalAlign, font, fontSize in half
+    points, color `RRGGBB`/`auto`, highlight name; null = unchanged) and
+    the edit `WoFormatText(start, end, format)`. It splits the runs at the
+    ends, formats the runs in between (also in hyperlinks and other
+    wrappers, in tables between the ends) and the paragraph marks inside
+    the range, and joins neighbouring runs with equal properties again
+    (only runs of plain text, tabs and breaks; field runs stay apart).
+    Values describe the result: direct formatting is written only where
+    the styles do not give the value already (bold in a heading writes
+    nothing; not bold there writes `w:b w:val="0"`; back to the style's
+    value removes it). Toggles write both `w:b`/`w:bCs` etc., sizes
+    `w:sz`/`w:szCs`, a font all four `w:rFonts` attributes (theme fonts
+    removed), a colour drops theme attributes. Elements are inserted in
+    schema order. Invalid values throw `WoDocxException` before a change.
+  - App: the commands of the Font group (font, size, grow/shrink in Word's
+    steps, B/I/U, strikethrough, super/subscript, highlight with Word's 16
+    highlight colours, font colour, clear formatting) call
+    `formatCharacters()` of the window; one undo step "Format" per command
+    (`woFormatText` in `text_edits.dart`). With nothing selected the format
+    is kept for the text typed next (in the typing transaction, as Word);
+    it goes when the caret moves. Typed text otherwise takes the
+    formatting of the run before it (unchanged from M4.4).
+  - The ribbon shows the formatting of the selection (`woFormatOf`): a
+    toggle is pressed where all selected text has it; font name and size
+    are empty where the selection is mixed; with nothing selected the
+    formatting of the character before the caret (in an empty paragraph,
+    of the paragraph mark). `WxDocumentView.onSelectionChanged` reports
+    caret moves; the ribbon is updated only when the shown values change.
+  - Clear formatting takes away bold, italic, underline, strikethrough,
+    super/subscript, colour and highlight; font and size stay (Word also
+    removes the rest of the direct run formatting and character styles).
+  - Tests: `format_edit_test.dart` (11: split and join, schema order, style
+    values, theme colour, font/size/highlight/superscript, across
+    paragraphs with marks, tables between, hyperlinks and fields, refused
+    values, typing after formatted text); `corpus_edit_test.dart` formats
+    every corpus document as a whole and a third of every paragraph, undoes
+    to the exact XML, redoes, saves and reads back. wo_docx 175 tests (also
+    in Chrome for the edit tests), analyze clean in all packages and the
+    app (Web, Flutter, Native).
+  - Checked by hand in Web, Flutter and Native (macOS): Cmd+B while typing,
+    italic/underline/strikethrough of a selection, font colour, highlight,
+    grow font, undo/redo and the ribbon state at the caret. Not tested:
+    Windows, Linux, phones; the paragraph formatting commands still only
+    change placeholder state (M5.2).
+  - Limits: change case is not implemented yet; colours other than the
+    menu's, character styles, complex script and East Asian fonts apart
+    from setting all four font attributes; no font dialog yet.
+- ☑ M5.2 Paragraph formatting (2026-12-20)
+  - Bullets and numbering were taken out of this step: the layout draws
+    no list labels and does not know the indents of list levels yet, and
+    switching a list on needs a numbering part; they are now M5.3.
+  - Model (`wo_docx`, `paragraph_edit.dart`): `WoParagraphSettings`
+    (alignment, indentLeft/Right, indentFirstLine (negative: hanging),
+    indentSteps, spaceBefore/After, lineSpacing with lineRule, shading;
+    null = unchanged) and the edit `WoFormatParagraphs(start, end,
+    settings)`. It formats every paragraph of the range (in tables between
+    too; the paragraph of the caret for an empty range). A range that ends
+    at the start of a later, non-empty paragraph leaves it out, as Word
+    (an empty last paragraph is in: Select all ends there). As with
+    characters, values describe the result: direct formatting only where
+    the style gives another value, removed where it gives the same.
+    Setting a value removes what would win over it in Word (`leftChars`,
+    `firstLineChars`/`hangingChars`, `beforeLines`, `beforeAutospacing`,
+    …); firstLine and hanging exclude each other; theme attributes of a
+    shading go; an emptied `w:ind`/`w:spacing`/`w:pPr` goes. Increase and
+    Decrease indent (`indentSteps`) move each paragraph's own left indent
+    to the next multiple of the default tab stop, not below 0.
+    `_paragraphsFromTo()` and `_orderedEnds()` are shared with
+    `WoFormatText`.
+  - App: alignment (Ctrl/Cmd+L/E/R/J; a second Cmd+E/R/J goes back to
+    left, as Word), Increase/Decrease indent, line spacing menu (in lines,
+    rule auto), shading, and the four spin buttons of the Layout tab
+    (indents, spacing before/after) format the paragraphs of the selection;
+    one undo step "Paragraph". The ribbon shows the alignment where all
+    paragraphs agree (no button pressed otherwise); the spin buttons show
+    the values, those of the first paragraph where they differ
+    (`woParagraphFormatOf`).
+  - Formatting that changes nothing makes no undo step (character and
+    paragraph formatting; the spin button sent its value twice, once on
+    typing and once on Enter). Selections of more than 5000 runs or
+    paragraphs count as mixed in the ribbon.
+  - Tests: `paragraph_edit_test.dart` (9: alignment with undo/redo, style
+    values, indents and hanging in schema order, indent steps per
+    paragraph with the left-out last paragraph, spacing that wins over
+    twips, empty last paragraph, shading, tables between, refused values);
+    the corpus test formats all paragraphs of every corpus document too.
+    wo_docx 184 tests (the edit tests also in Chrome); analyze clean in all
+    packages and in the app for Web, Flutter and Native.
+  - Checked by hand in Web, Flutter and Native (macOS): centre and Cmd+E
+    twice, increase indent of two paragraphs, shading, line spacing 2,
+    spacing after from the spin button, undo. Not tested: Windows, Linux,
+    phones.
+  - Limits: no paragraph dialog yet (first line indent, exact line
+    spacing, keep options have no control); borders are not implemented;
+    shading of neighbouring paragraphs is drawn per paragraph.
+- M5.3 Lists: bullets and numbering on/off (numbering part, abstract and
+  concrete numberings), list labels and level indents in the layout,
+  numbering of the list levels
+  - ☑ Done (2026-12-20).
+    - wo_docx: `WoDocxPackage.addPart()` and `addRelationship()` (fixed
+      the same day: the cached relationships of the source were not
+      renewed, so a part added in the same session was not found).
+      `numbering.dart`: `WoListLevel`, `WoListLabel`, `WoFormats.listOf()`,
+      `WoDocument.listLabel()`. Labels are counted over the body and kept
+      until the next change; formats decimal, letters, roman, decimalZero,
+      circled, bullet, none; start overrides, restart of deeper levels,
+      shared abstract numberings continue; Symbol/Wingdings bullets mapped
+      to Unicode. The level's `w:pPr` (indents, tabs) is part of
+      `paragraphFormat` (style < level < direct).
+    - wo_docx: `list_edit.dart` with the edit `WoSetList(start, end, kind)`
+      (`WoListKind.bullet`, `number`, null for off) and `woListKindOf()`.
+      On: continues the list of the paragraph before (same kind) or of the
+      first paragraph, otherwise defines a new list (abstractNum with nine
+      levels as Word: bullets Symbol •, Courier New o, Wingdings ▪; numbers
+      `%n.` decimal, lowerLetter, lowerRoman; indents 720·(n+1), hanging
+      360), making `numbering.xml` with its relationship and content type
+      where there is none (`WoDocument.blank()`). Keeps a paragraph's
+      level, removes direct left and first line indents. Off: removes
+      `w:numPr`, or `numId` 0 where the style gives a list.
+    - wo_layout: the label as `WoBoxKind.label` at the start of the first
+      line (lvlJc, then tab, space or nothing); caret after the label in an
+      empty item; a paragraph layout is reused only with the same label;
+      golden of Doc_04 regenerated (bullet at 360, text at 720). The view
+      draws the label.
+    - App: `para.bullets` and `para.numbering` (on, or off where all
+      paragraphs of the selection are in a list of that kind; checked
+      state from the selection), `woToggleList()`,
+      `woListKindOfSelection()`. Enter continues the list (the split
+      paragraph keeps `w:numPr`).
+    - App fix: after a button, tool or menu item of the ribbon, the focus
+      stayed in the ribbon (Web), so arrow keys and Enter did not reach the
+      document while typed text did and replaced the selection. Now the
+      focus goes back to the document after `edit.`, `format.` and `para.`
+      commands (not Find/Replace), as in Word (`WxMainRibbon.onClicked`).
+    - Tests: `numbering_test.dart` (7: labels, indents, mapped bullet,
+      labels after edits, a new part with relationship, a new list with
+      undo/redo/save/read, continuing and off, numId 0 for a style list);
+      wo_docx 191, wo_layout 95, numbering also in Chrome; analyze clean.
+    - Manual checks: Web (numbering on two paragraphs, Enter continues to
+      3., off ends the list, bullets start a new one, undo), Flutter and
+      Native on macOS (paste three lines, select all, numbering, bullets,
+      off).
+    - Limits: Enter in an empty list item does not end the list yet (Word
+      does); no change of level (Tab / Shift+Tab, increase indent); no
+      list gallery or restart/continue numbering; numbering definitions
+      added are not undone (harmless, unused; collaboration will need
+      part operations).
+- M5.4 Styles gallery: apply paragraph styles (layout without reuse)
+  - ☑ Done (2026-12-20).
+    - wo_docx: `style_edit.dart` with the edit `WoSetParagraphStyle(start,
+      end, name)`: finds the style by `w:name` (case ignored, so "Heading 1"
+      finds Word's "heading 1" and a German document's "berschrift1");
+      the default style is applied by removing `w:pStyle`; direct
+      formatting stays. A style the document lacks is added with Word's
+      definition if it is one of `woBuiltInParagraphStyles` (Normal, No
+      Spacing, Heading 1–3, Title, Subtitle, Quote; based on the
+      document's Normal), making `styles.xml` with relationship and content
+      type where there is none (`WoDocument.blank()`), with widow control
+      in the defaults so that plain paragraphs keep their format.
+      `WoFormats.paragraphStyleName()`, `nextParagraphStyleName()` (`w:next`),
+      `paragraphStyleId()`. `WoDocument.formats` is made again after styles
+      were added.
+    - App: `format.style` applies the style (`woSetParagraphStyle()`); the
+      gallery marks the style of the selection (`woParagraphStyleOf()`),
+      none where the paragraphs differ or have another style; a gallery
+      click returns the focus to the document. Enter at the end of a
+      paragraph gives the new one the style's `w:next` (Heading → Normal),
+      as Word.
+    - The layout needed no change: a paragraph's layout is reused only
+      when its XML is unchanged, and new styles make a new `WoFormats`.
+    - Tests: `style_edit_test.dart` (5: built-in style in a blank
+      document with undo/redo/save, a style of the document by name and
+      Normal, a missing style based on the document's Normal, unknown
+      name refused, w:next); wo_docx 196, wo_layout 95, style tests also in
+      Chrome; analyze clean.
+    - Manual checks: Web, Flutter and Native on macOS (Heading 1 on a
+      line, Enter continues in Normal, Normal back, gallery follows the
+      caret).
+    - Limits: no character styles, no "Styles" pane or style dialog (new,
+      modify, update to match), no style previews in the document's own
+      fonts (the gallery shows fixed pictures), the gallery lists fixed
+      styles, not the document's quick styles (`w:qFormat`); styles added
+      are not undone (unused, harmless). wxDart: `WxRibbonGallery` (Native,
+      as wxWidgets) needs a mouse move over an item before a click.
+- M5.5 Clipboard: cut, copy, paste of plain text, drag & drop. Decision
+  (2026-12-20, by the user): an own `WxClipboard` in wxDart, not the
+  package super_clipboard.
+  - ◐ Part done on 2026-12-20 (before M5.3 was finished, as asked):
+    - wxDart (for a wxDart PR): `WxClipboard` and `wxGetClipboard()` for
+      Web and Flutter in `lib/common_non_native/misc/clipboard.dart` (the
+      wxWidgets API: open, close, flush, clear, setData, getData,
+      isSupported), the system clipboard per port in
+      `lib/web/misc/clipboard.dart` and `lib/flutter/misc/clipboard.dart`.
+      New in all three ports: `Future<bool> getDataAsync(WxDataObject)`,
+      since browsers and Flutter read the clipboard only asynchronously
+      (Native: an extension in the hand-written `utils.dart`, see
+      `NATIVE_CHANGES.md`). `getData()`/`isSupported()` of Web and Flutter
+      know only the data the app put there itself. Formats: Web text and
+      PNG, Flutter text; other formats stay within the app as long as the
+      system clipboard still has the same text. Web (`wxc.js`): writing
+      text goes synchronously through a `copy` event (no permission);
+      reading during a key down (Ctrl/Cmd+V) lets the browser paste and
+      takes the data from its `paste` event (no permission prompt),
+      otherwise the asynchronous Clipboard API (may ask the user).
+    - wxDart Web fix (for a wxDart PR, `wxc.js` `onScrollBar()`): a click
+      on a scroll bar reached the window, so dragging the thumb selected
+      text. Overlay scroll bars (macOS) take no space, so the old check
+      `offsetX >= clientWidth` never matched; now a click within 15 px of
+      the edge of a direction that can scroll counts as the scroll bar's
+      (deviation: such clicks never reach the window).
+    - wxoffice: `edit.cut`, `edit.copy` (enabled with a selection),
+      `edit.paste` (always enabled) as plain text: `woSelectedText()`
+      (paragraphs and line breaks as `\n`, objects, page breaks and soft
+      hyphens left out) and `woPasteText()` (a paragraph per line, one
+      undo step) in `text_edits.dart`. Fix: the ribbon state compared with
+      a value taken after the selection had changed, so Cut/Copy stayed
+      disabled; it now keeps the state last notified.
+    - Tested: Web (built-in browser: copy and cut write the text, paste
+      through the paste event, undo; the browser pane refuses the
+      Clipboard API and its synthetic Cmd+V fires no paste event, so paste
+      was checked with a dispatched paste event; scroll bar drag no longer
+      selects), Flutter and Native on macOS (paste from the system
+      clipboard, copy and cut checked with `pbpaste`). Not tested: Windows,
+      Linux, phones, Safari and Firefox.
+    - Left: rich text (formatting, a docx or HTML fragment, a private
+      format), images, drag & drop of text.
+  - ☑ Second part done on 2026-12-20: formatted text and drag & drop.
+    - Decision (2026-12-20, by the user): the formatted text is kept by the
+      app for now, not in a clipboard format of its own; wxDart lacks
+      `WxDataFormat` with an id of its own, `WxCustomDataObject` and
+      `WxDataObjectComposite` (all three ports; Native is generated code
+      and needs the generator). To do later, so that formatted text also
+      goes to other programs and other instances.
+    - wo_docx: `fragment.dart` with `WoFragment` (`copyFragment(start,
+      end)`, `text`, `toXml()`, `WoFragment.fromXml()`) and the edit
+      `WoInsertFragment(paragraph, offset, fragment)`. A fragment keeps
+      paragraphs with their properties and runs with text, tabs, breaks,
+      hyphens and symbols; hyperlinks, fields, content controls and
+      inserted revisions give their runs; pictures, notes, bookmarks,
+      comments, deleted text, section breaks and tables between are left
+      out. Inserted as in Word: one paragraph goes into the line; several
+      split the paragraph, the first takes the copied paragraph mark, the
+      last is continued by the rest (with its own properties); new
+      paragraph ids. Into another document styles are found by name (else
+      dropped) and lists dropped; within the same document both stay.
+      `WoRun._textOf()` factored out for it.
+    - App: Copy and Cut also keep the fragment of the selection with the
+      text put on the clipboard (`WxMainFrame._copied`, shared by all
+      windows); Paste uses it while the clipboard still holds that text
+      (`woSelectedFragment()`, `woPasteFragment()`), plain text otherwise.
+    - App: drag & drop of the selection in the view: a press in the
+      selection and a move of 4 px start the drag (arrow cursor, a grey
+      drop caret), the release moves the text there, Alt (Option) or Ctrl
+      copy it; a click without moving puts the caret there. Command
+      `edit.drop_text` (mode move or copy; the place comes from
+      `WxDocumentView.dropTarget`), `woDropText()`: one undo step, the
+      text is selected at its new place.
+    - Tests: `fragment_test.dart` (6: into the line, several paragraphs
+      with undo, the middle paragraph whole, the paragraph mark at the
+      end, what is left out, another document via XML); wo_docx 202,
+      fragment tests also in Chrome, wo_layout 95; analyze clean.
+    - Manual checks: Web, Flutter and Native on macOS (bold a word, drag
+      it to another line, select all, copy, paste: the bold stays bold).
+      In the browser pane paste was checked with a dispatched paste event,
+      as before.
+    - Limits: no formatted text to or from other programs (HTML, RTF,
+      docx), no images; no smart spaces when moving words (Word removes
+      and adds the space around a moved word); drag & drop only within a
+      view, not between windows or from other programs; no scrolling while
+      dragging beyond the view except at its upper and lower edge; tables
+      in the selection are not copied.
+- M5.6 Page setup: paper size, orientation, margins (`w:sectPr`)
+
+## M6 — Refactor for second app  ☐
+- Aim is to prepare folder layout and build system for more than 1 app
+- Decisions (2026-12-20, by the user): the project moves into its own
+  folder and repository `wx_office` next to `wx_dart` (the `ports/`
+  folders stay in wx_dart; paths `../../../wx_dart/ports/…`); the `Wo`
+  prefix stays; layout: `packages/` with wo_core, wo_docx, wo_fonts,
+  wo_hyphen, wo_layout (pure Dart, as now), wo_image (model of the paint
+  program), wo_shell (shared UI: main frame base, ribbon builder,
+  commands, status bar, window model, icons, resources), wo_writer (word
+  processor UI), wo_paint; `apps/office/` the one program with the
+  platform folders, web page and build script (document types loaded with
+  deferred imports on the web); `art/`, `test/corpus/`, `docs/`, `tool/`.
+  The brand name is still open. First the restructuring (tested in all
+  ports), then the first commit of the new repository, then WoPaint.
+- Before the new repository is cloned on another computer: update the
+  bridge libraries for Linux and Windows on
+  https://wxdesigner-software.com/downloads/ to 0.9.39 (older as of
+  2026-12-21); let wxDart Native look for the bridge next to the
+  executable (`lib/native/core.dart` opens it relative to the current
+  directory)
+- We probably want everything to be one software, unless that slows down start-up on web
+- Minimalist skeleton for WoPaint
+- New image with size, saving, loading, draw a line, rect and raw text
+- Copy whole --> test how to insert into word processor main app
+- Need suggestions how image embedded into word precessor could be edited
+- Selection later
+
+## M7 — PDF export ☐
+- European scripts first, then CJK; fonts embedded as subsets
+
+## M8 — Tables, headers/footers, table of contents ☐
+
+## M9 — Drag and Drop ☐
+- within app
+- from to external apps
+- supporting text and RTF
+
+## M10 — Collaboration ☐
+- Comments from different contributors - how are they identified in MSO 365?
+- Evaluate a pure Dart CRDT, map the model operations onto it
+- Serverless sync (LAN sockets / WebRTC / shared folder), cursors of others (awareness)
+
+## M11 — Local fonts and font embedding ☐
+At the very end, like the collaboration features (M8).
+- Use the fonts installed on the system (beyond the bundled Liberation,
+  Carlito and Caladea): find them, read their metrics with the tool of M2,
+  draw with them in all ports
+- Fonts embedded in .docx files (`word/fonts/`, obfuscated `.odttf`): read
+  and use them; optionally embed fonts when saving (Word's "Embed fonts in
+  the file", also subsets), respecting the embedding permissions of a font
+- Optionally an installed Aptos (and other fonts without a free metric
+  compatible font) instead of the fallback, see Decisions
+- Keep layout deterministic: the same document must lay out identically
+  wherever the same fonts are available; a clear fallback where not
+
+## Later
+- Multi-window support in wxDart Flutter once Flutter itself supports
+  several windows on the desktop: one window per frame, with title, size
+  and position (until then: pages in one window)
+- Translations (gettext-like, in wxoffice; see Decisions)
+- MCP server on the command layer (can start right after M4)
+- Mobile layouts for ribbon and panes
+- Cloud storage: Google Drive, OneDrive (REST/OAuth); iCloud via the file system only
+- Complex scripts (Arabic, Indic) with text shaping
+- WASM as the web target
+- Opening long documents (see M3.3: `WoDocument.read` blocks 1.6 s for
+  1000 pages, 4.5 s in Web): measure whether compiling to WebAssembly
+  helps enough or whether reading must become faster algorithmically
+  (or run in steps like the layout)
+- Test the viewer (M3) on Windows and Linux in wxDart Flutter and Native
+  (only macOS so far): fonts, ascent and leading, kerning, decorations
+- Further applications: presentation, painting, drawing
+- Modified state in the window (noted 2026-12-20): `WxTopLevelWindow
+  .osxSetModified(bool)` / `osxIsModified()` in wxDart as in wxWidgets
+  (`OSXSetModified`), all three ports: Native through the bridge (the
+  file is generated: `NATIVE_CHANGES.md`), Flutter macOS through the
+  window's `documentEdited` (until then a documented no-op that keeps the
+  flag), Web keeps the flag only. wxoffice sets it from
+  `WoDocumentSession.isModified`; on Windows and Linux perhaps a "*" in
+  the title.
+- Shortcuts with two modifier keys (noted 2026-12-20), e.g. Cmd+Shift+Z
+  as Redo on macOS beside Cmd+Y: `WoShortcut` can describe them already
+  (primary, shift, alt); a command needs more than one shortcut (the
+  registry maps one per command), and the dispatch in `_onCharHook`,
+  the labels in tooltips and menus and the keys in all three ports are
+  to be checked with two modifiers (Cmd+Shift, Cmd+Option, Ctrl+Shift).
+
+## Decisions
+- No floating or draggable toolbars and palettes: all functions are in the ribbon.
+  Normal dialogs (paragraph, font, page setup, …) are fine; on mobile they get
+  a compact or a separate layout.
+- Translations are implemented in wxoffice, not in wxDart, and later (after M0).
+  M0 only routes all user-visible strings through one function, so that the
+  real translation can be added without touching the UI code again.
+- The wxDart port of the app is chosen with the packages in `wx_dart/ports/`
+  and a `pubspec_overrides.yaml` instead of copying `lib/wx_dart_*.dart`
+  to `lib/wx_dart.dart` (see `wx_dart/ports/README.md`).
+- A clone without a wx_dart checkout uses the packages from pub.dev through
+  `wx_dart_port/native` and `wx_dart_port/web` (2026-12-21): packages named
+  `wx_dart` that export `wx_dart_native` / `wx_dart_web`, so that the import
+  stays the same. Checked on macOS with 0.9.39 from pub.dev (published
+  2026-12-21); not tested on Linux and Windows.
+- `app/lib/assets/hyphen` is a copy of `packages/wo_hyphen/data`, not a
+  symbolic link any more (2026-12-21, by the user: links cause trouble on
+  Windows); a test in wo_hyphen fails if the two differ.
+- wxoffice was copied to its own folder `wx_office` next to `wx_dart`
+  (2026-12-21); the copy in `wx_dart/wxoffice` is not changed any more and
+  will be deleted. `app/pubspec.yaml` points to `wx_dart_port/web`;
+  `dart tool/port.dart web|flutter|native` switches to the sources in
+  `../wx_dart/ports` if they are there, otherwise to pub.dev. The lock files
+  and the plugin files written by `flutter pub get` are not committed, they
+  differ from port to port. The Windows manifest asks for version 6 of the
+  common controls, which wxDart Native needs. Older entries of this file
+  give paths relative to the old place: `../samples`, `../NATIVE_CHANGES.md`
+  and `lib/` are in `../wx_dart`.
+- Git: changes to wxDart itself (the repository `../wx_dart`) are committed only by
+  the user; Claude never commits, stages or pushes them. Changes in `wx_office` will
+  later be committed by Claude; for the time being nothing from `wx_office` is committed.
+- M0 builds only the File, Home, Insert, Layout and View tabs of [RIBBON.md](RIBBON.md).
+  References, Collaboration, Draw and Protection are added with the milestones
+  that need them (e.g. Collaboration with M8).
+- Aptos (2026-12-19): fonts without a metric compatible free font (Aptos,
+  the default of current Word) are laid out and drawn with the bundled
+  fallback (Liberation Sans for Aptos), the same in all ports, even where
+  line and page breaks then differ from Word. No Aptos metrics in the
+  package, no per word stretching. Using an installed Aptos where there
+  is one is left to M9 (local fonts).
+
+## Open questions
+- Which CRDT package [yjs_dart](https://pub.dev/packages/yjs_dart)?
+- Rust for heavy computation: only where Dart is measurably too slow

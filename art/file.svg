@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- File: backstage (32) and quick access (16) -->
+  <symbol id="new" viewBox="0 0 32 32">
+    <path d="M7.5 3.5h12l5 5v20h-17z M19.5 3.5v5h5"/>
+    <path d="M16 15v10M11 20h10" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="template" viewBox="0 0 32 32">
+    <path d="M7.5 3.5h12l5 5v20h-17z M19.5 3.5v5h5"/>
+    <path d="M10 11h8v4h-8z" fill="#3d7dca" stroke="none"/>
+    <path d="M10.5 18.5h11M10.5 21.5h11M10.5 24.5h8"/>
+  </symbol>
+  <symbol id="open" viewBox="0 0 32 32">
+    <path d="M3.5 7.5h9l2 3h14v16h-25z M3.5 13.5h25"/>
+  </symbol>
+  <symbol id="recent" viewBox="0 0 32 32">
+    <path d="M28.5 16a12.5 12.5 0 1 1-25 0 12.5 12.5 0 0 1 25 0z"/>
+    <path d="M16.5 8v8.5l5 3" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="save" viewBox="0 0 32 32">
+    <path d="M4.5 4.5h19l4 4v19h-23z M9.5 4.5v7h12v-7 M8.5 27.5v-9h15v9"/>
+  </symbol>
+  <symbol id="save_as" viewBox="0 0 32 32">
+    <path d="M4.5 4.5h19l4 4v8 M15.5 27.5h-11v-23 M9.5 4.5v7h12v-7 M8.5 27.5v-9h7"/>
+    <path d="M18.5 28.5v-3l8-8 3 3-8 8z" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="print" viewBox="0 0 32 32">
+    <path d="M9.5 4.5h13v7h-13z M9.5 22.5h-5v-11h23v11h-5 M9.5 17.5h13v10h-13z"/>
+    <path d="M23 14.5h2" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="info" viewBox="0 0 32 32">
+    <path d="M28.5 16a12.5 12.5 0 1 1-25 0 12.5 12.5 0 0 1 25 0z"/>
+    <path d="M16 14v9M16 9v2" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="close" viewBox="0 0 32 32">
+    <path d="M9 9l14 14M23 9L9 23" stroke-width="2"/>
+  </symbol>
+  <symbol id="back" viewBox="0 0 32 32">
+    <path d="M14 8l-8 8 8 8M6 16h20" stroke-width="2"/>
+  </symbol>
+  <symbol id="save_small" viewBox="0 0 16 16">
+    <path d="M1.5 1.5h10l3 3v10h-13z M4.5 1.5v4h6v-4 M3.5 14.5v-5h9v5"/>
+  </symbol>
+  <symbol id="print_small" viewBox="0 0 16 16">
+    <path d="M4.5 1.5h7v4h-7z M4.5 11.5h-3v-6h13v6h-3 M4.5 9.5h7v5h-7z"/>
+  </symbol>
+</svg>

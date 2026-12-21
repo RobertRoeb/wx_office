@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Layout: page setup and arrange (32), paragraph spacing (16) -->
+  <symbol id="margins" viewBox="0 0 32 32">
+    <path d="M6.5 3.5h19v25h-19z"/>
+    <path d="M10.5 7.5h11v17h-11z" stroke="#3d7dca" stroke-dasharray="2 2"/>
+  </symbol>
+  <symbol id="orientation" viewBox="0 0 32 32">
+    <path d="M3.5 3.5h13v19h-13z"/>
+    <path d="M10.5 15.5h18v13h-18z" fill="#3d7dca" fill-opacity="0.35"/>
+  </symbol>
+  <symbol id="size" viewBox="0 0 32 32">
+    <path d="M7.5 3.5h17v25h-17z"/>
+    <path d="M11.5 24.5l9-17M11.5 24.5v-4M11.5 24.5h4M20.5 7.5h-4M20.5 7.5v4" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="columns" viewBox="0 0 32 32">
+    <path d="M4.5 6.5h10M4.5 10.5h10M4.5 14.5h10M4.5 18.5h10M4.5 22.5h10M4.5 26.5h7"/>
+    <path d="M17.5 6.5h10M17.5 10.5h10M17.5 14.5h10M17.5 18.5h10M17.5 22.5h10M17.5 26.5h7" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="line_numbers" viewBox="0 0 32 32">
+    <path d="M6.5 5v5M5 6.5l1.5-1.5 M5 13.5h3v2h-3v2h3 M5 21.5h3v5h-3M5 24h3" stroke="#3d7dca"/>
+    <path d="M11.5 7.5h16M11.5 15.5h16M11.5 23.5h16"/>
+  </symbol>
+  <symbol id="hyphenation" viewBox="0 0 32 32">
+    <path d="M4.5 7.5h23M4.5 14.5h17M4.5 21.5h23M4.5 28.5h12"/>
+    <path d="M23.5 14.5h4" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="wrap" viewBox="0 0 32 32">
+    <path d="M11.5 10.5h9v10h-9z" fill="#3d7dca" fill-opacity="0.35"/>
+    <path d="M4.5 5.5h23M4.5 10.5h4M23.5 10.5h4M4.5 15.5h4M23.5 15.5h4M4.5 20.5h4M23.5 20.5h4M4.5 25.5h23"/>
+  </symbol>
+  <symbol id="bring_forward" viewBox="0 0 32 32">
+    <path d="M4.5 4.5h14v14h-14z"/>
+    <path d="M13.5 13.5h14v14h-14z" fill="#3d7dca"/>
+  </symbol>
+  <symbol id="send_backward" viewBox="0 0 32 32">
+    <path d="M4.5 4.5h14v14h-14z" fill="#3d7dca"/>
+    <path d="M13.5 13.5h14v14h-14z M13.5 18.5h5v-5"/>
+  </symbol>
+  <symbol id="align" viewBox="0 0 32 32">
+    <path d="M4.5 3.5v25"/>
+    <path d="M7.5 8.5h16v5h-16z M7.5 18.5h10v5h-10z" fill="#3d7dca" fill-opacity="0.5"/>
+  </symbol>
+  <symbol id="group" viewBox="0 0 32 32">
+    <path d="M3.5 3.5h25v25h-25z" stroke-dasharray="2 2"/>
+    <path d="M7.5 7.5h9v9h-9z"/>
+    <path d="M25 20a5 5 0 1 1-10 0 5 5 0 0 1 10 0z" fill="#3d7dca" fill-opacity="0.35"/>
+  </symbol>
+  <symbol id="watermark" viewBox="0 0 32 32">
+    <path d="M7.5 3.5h17v25h-17z"/>
+    <path d="M10.5 22.5l11-12" stroke="#3d7dca" stroke-width="3" stroke-opacity="0.5"/>
+  </symbol>
+  <symbol id="page_color" viewBox="0 0 32 32">
+    <path d="M7.5 3.5h17v25h-17z" fill="#ff00ff"/>
+  </symbol>
+  <symbol id="indent_left" viewBox="0 0 16 16">
+    <path d="M1.5 1.5v13"/>
+    <path d="M3.5 8h7M8.5 6l2 2-2 2" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="indent_right" viewBox="0 0 16 16">
+    <path d="M14.5 1.5v13"/>
+    <path d="M12.5 8h-7M7.5 6l-2 2 2 2" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="space_before" viewBox="0 0 16 16">
+    <path d="M1.5 10.5h13M1.5 13.5h13"/>
+    <path d="M8 1v6M6 5l2 2 2-2" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="space_after" viewBox="0 0 16 16">
+    <path d="M1.5 2.5h13M1.5 5.5h13"/>
+    <path d="M8 15V9M6 11l2-2 2 2" stroke="#3d7dca"/>
+  </symbol>
+</svg>

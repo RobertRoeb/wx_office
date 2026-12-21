@@ -1,0 +1,38 @@
+name: wxoffice
+description: "wxoffice: a .docx word processor written with wxDart."
+publish_to: none
+version: 0.0.1+1
+
+environment:
+  sdk: ^3.11.0
+
+# Without a pubspec_overrides.yaml (not committed) the app uses wxDart Web
+# from pub.dev. Choose another port, or the sources of wxDart in ../../wx_dart,
+# with "dart tool/port.dart", see ../wx_dart_port/README.md.
+dependencies:
+  flutter:
+    sdk: flutter
+  wx_dart:
+    path: ../wx_dart_port/web
+  wo_core:
+    path: ../packages/wo_core
+  wo_docx:
+    path: ../packages/wo_docx
+  wo_fonts:
+    path: ../packages/wo_fonts
+  wo_hyphen:
+    path: ../packages/wo_hyphen
+  wo_layout:
+    path: ../packages/wo_layout
+
+dev_dependencies:
+  lints: ^6.0.0
+
+flutter:
+  # wxDart Flutter draws the icons of its dialogs with the Material icon font
+  uses-material-design: true
+  # loaded when a document needs them (lib/view/resources.dart); in wxDart
+  # Web web_build.sh copies them to build/html/assets
+  assets:
+    - lib/assets/fonts/
+    - lib/assets/hyphen/

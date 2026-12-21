@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Paragraph (16) -->
+  <symbol id="bullets" viewBox="0 0 16 16">
+    <path d="M1.5 2.5h2v2h-2z M1.5 7.5h2v2h-2z M1.5 12.5h2v2h-2z" fill="currentColor" stroke="none"/>
+    <path d="M5.5 3.5h9M5.5 8.5h9M5.5 13.5h9"/>
+  </symbol>
+  <symbol id="numbering" viewBox="0 0 16 16">
+    <path d="M2.5 1.5v4 M1.5 7.5h2v1.5h-2v1.5h2 M1.5 12.5h2v3h-2M1.5 14h2" stroke="#3d7dca"/>
+    <path d="M5.5 3.5h9M5.5 8.5h9M5.5 13.5h9"/>
+  </symbol>
+  <symbol id="multilevel" viewBox="0 0 16 16">
+    <path d="M1 2.5h2v2H1z M4 7.5h2v2H4z M7 12.5h2v2H7z" fill="#3d7dca" stroke="none"/>
+    <path d="M4.5 3.5h10M7.5 8.5h7M10.5 13.5h4"/>
+  </symbol>
+  <symbol id="decrease_indent" viewBox="0 0 16 16">
+    <path d="M1.5 1.5h13M7.5 5.5h7M7.5 9.5h7M1.5 13.5h13"/>
+    <path d="M4.5 5.5l-3 2 3 2" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="increase_indent" viewBox="0 0 16 16">
+    <path d="M1.5 1.5h13M7.5 5.5h7M7.5 9.5h7M1.5 13.5h13"/>
+    <path d="M1.5 5.5l3 2-3 2" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="line_spacing" viewBox="0 0 16 16">
+    <path d="M7.5 3.5h7M7.5 7.5h7M7.5 11.5h7"/>
+    <path d="M3.5 2v12M1.5 4l2-2 2 2M1.5 12l2 2 2-2" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="align_left" viewBox="0 0 16 16">
+    <path d="M1.5 2.5h13M1.5 5.5h9M1.5 8.5h13M1.5 11.5h9M1.5 14.5h13"/>
+  </symbol>
+  <symbol id="align_center" viewBox="0 0 16 16">
+    <path d="M1.5 2.5h13M3.5 5.5h9M1.5 8.5h13M3.5 11.5h9M1.5 14.5h13"/>
+  </symbol>
+  <symbol id="align_right" viewBox="0 0 16 16">
+    <path d="M1.5 2.5h13M5.5 5.5h9M1.5 8.5h13M5.5 11.5h9M1.5 14.5h13"/>
+  </symbol>
+  <symbol id="justify" viewBox="0 0 16 16">
+    <path d="M1.5 2.5h13M1.5 5.5h13M1.5 8.5h13M1.5 11.5h13M1.5 14.5h13"/>
+  </symbol>
+  <symbol id="formatting_marks" viewBox="0 0 16 16">
+    <path d="M10.5 2.5v12M7.5 2.5v12M12.5 2.5h-6a3 3 0 0 0 0 6h1"/>
+  </symbol>
+  <symbol id="shading" viewBox="0 0 16 16">
+    <path d="M2.5 7.5l4-4 4.5 4.5-4 4z M6.5 3.5l-2-2"/>
+    <path d="M13 8.5c-.8 1.2-1.5 2-1.5 2.7a1.5 1.5 0 0 0 3 0c0-.7-.7-1.5-1.5-2.7z" fill="currentColor" stroke="none"/>
+    <path d="M1 13h14v3H1z" fill="#ff00ff" stroke="none"/>
+  </symbol>
+  <symbol id="borders" viewBox="0 0 16 16">
+    <path d="M1.5 1.5h13v13h-13z M8 1.5v13M1.5 8h13" stroke-dasharray="1 1"/>
+    <path d="M1 14.5h14" stroke-width="2"/>
+  </symbol>
+</svg>

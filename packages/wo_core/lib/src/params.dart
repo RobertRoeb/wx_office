@@ -1,0 +1,249 @@
+// Typed parameters of commands.
+
+part of '../wo_core.dart';
+
+/// The JSON type of a command parameter.
+enum WoParamType {
+  /// `true` or `false`.
+  boolean,
+
+  /// An integer (within 53 bits, see the rules of the project).
+  integer,
+
+  /// A floating point number.
+  number,
+
+  /// A string.
+  string,
+}
+
+/// Describes one parameter of a command, for the MCP server, scripting and
+/// generated documentation.
+class WoParamSpec {
+  /// Creates the description of the parameter [name] of the given [type].
+  const WoParamSpec(this.name, this.type, {this.description = '', this.required = true});
+
+  /// The name of the parameter, the key in the JSON map.
+  final String name;
+
+  /// The JSON type of the parameter.
+  final WoParamType type;
+
+  /// What the parameter means, in English (not translated: it is meant for
+  /// developers and AI clients, not for users).
+  final String description;
+
+  /// Whether the parameter must be given.
+  final bool required;
+}
+
+/// Converts the typed parameters [P] of a command from and to JSON maps.
+///
+/// The UI and tests call commands with typed parameters; the MCP server,
+/// scripts and macro recording use JSON maps. A codec connects both.
+///
+/// ```dart
+/// class WoFontSizeCodec extends WoParamCodec<({int halfPoints})> {
+///   const WoFontSizeCodec();
+///   @override
+///   List<WoParamSpec> get specs => const <WoParamSpec>[
+///     WoParamSpec('halfPoints', WoParamType.integer, description: 'Font size in half points'),
+///   ];
+///   @override
+///   ({int halfPoints}) decode(WoParamReader reader) => (halfPoints: reader.integer('halfPoints'));
+///   @override
+///   Map<String, Object?> encode(({int halfPoints}) params) =>
+///       <String, Object?>{'halfPoints': params.halfPoints};
+/// }
+/// ```
+abstract class WoParamCodec<P extends Object> {
+  /// Const constructor for subclasses.
+  const WoParamCodec();
+
+  /// The parameters, in the order they are documented.
+  List<WoParamSpec> get specs;
+
+  /// Creates the parameters from a JSON map; throws a [WoCommandException]
+  /// (through [reader]) if a parameter is missing or has the wrong type.
+  P decode(WoParamReader reader);
+
+  /// Converts the parameters to a JSON map that [decode] accepts.
+  Map<String, Object?> encode(P params);
+}
+
+/// The parameters of a command without parameters.
+final class WoNoParams {
+  const WoNoParams._();
+
+  /// The only instance.
+  static const WoNoParams instance = WoNoParams._();
+
+  /// The codec of [WoNoParams]: an empty JSON map.
+  static const WoParamCodec<WoNoParams> codec = _WoNoParamsCodec();
+}
+
+class _WoNoParamsCodec extends WoParamCodec<WoNoParams> {
+  const _WoNoParamsCodec();
+
+  @override
+  List<WoParamSpec> get specs => const <WoParamSpec>[];
+
+  @override
+  WoNoParams decode(WoParamReader reader) => WoNoParams.instance;
+
+  @override
+  Map<String, Object?> encode(WoNoParams params) => const <String, Object?>{};
+}
+
+/// Reads typed values from the JSON map of a command call.
+///
+/// Every getter throws a [WoCommandException] if the value is missing or has
+/// the wrong type; the `optional...` variants return null if it is missing.
+class WoParamReader {
+  /// Creates a reader of [json] for the command [commandId] (used in error
+  /// messages).
+  WoParamReader(this.commandId, this.json);
+
+  /// The command whose parameters are read.
+  final String commandId;
+
+  /// The JSON map of the call.
+  final Map<String, Object?> json;
+
+  /// The boolean parameter [name].
+  bool boolean(String name) => _required(name, optionalBoolean(name));
+
+  /// The boolean parameter [name], or null if it is missing.
+  bool? optionalBoolean(String name) {
+    final Object? value = json[name];
+    if (value == null || value is bool) {
+      return value as bool?;
+    }
+    throw _wrongType(name, 'a boolean');
+  }
+
+  /// The integer parameter [name]; a number with an integral value is
+  /// accepted too (JSON does not distinguish them).
+  int integer(String name) => _required(name, optionalInteger(name));
+
+  /// The integer parameter [name], or null if it is missing.
+  int? optionalInteger(String name) {
+    final Object? value = json[name];
+    if (value == null) {
+      return null;
+    }
+    if (value is num && value == value.roundToDouble() && value.isFinite) {
+      return value.toInt();
+    }
+    throw _wrongType(name, 'an integer');
+  }
+
+  /// The number parameter [name].
+  double number(String name) => _required(name, optionalNumber(name));
+
+  /// The number parameter [name], or null if it is missing.
+  double? optionalNumber(String name) {
+    final Object? value = json[name];
+    if (value == null) {
+      return null;
+    }
+    if (value is num) {
+      return value.toDouble();
+    }
+    throw _wrongType(name, 'a number');
+  }
+
+  /// The string parameter [name].
+  String string(String name) => _required(name, optionalString(name));
+
+  /// The string parameter [name], or null if it is missing.
+  String? optionalString(String name) {
+    final Object? value = json[name];
+    if (value == null || value is String) {
+      return value as String?;
+    }
+    throw _wrongType(name, 'a string');
+  }
+
+  T _required<T extends Object>(String name, T? value) {
+    if (value == null) {
+      throw WoCommandException('$commandId: parameter "$name" is missing');
+    }
+    return value;
+  }
+
+  WoCommandException _wrongType(String name, String expected) =>
+      WoCommandException('$commandId: parameter "$name" must be $expected');
+}
+
+/// Codec for commands with a single string parameter [name]; the
+/// parameters of the command are the string itself.
+///
+/// ```dart
+/// WoCommand<String>(id: 'format.font_name', codec: const WoStringParamCodec('name'), ...);
+/// registry.execute(fontName, 'Carlito');
+/// registry.executeById('format.font_name', <String, Object?>{'name': 'Carlito'});
+/// ```
+class WoStringParamCodec extends WoParamCodec<String> {
+  /// Creates the codec of the parameter [name].
+  const WoStringParamCodec(this.name, {this.description = ''});
+
+  /// The name of the parameter.
+  final String name;
+
+  /// What the parameter means (English).
+  final String description;
+
+  @override
+  List<WoParamSpec> get specs => <WoParamSpec>[WoParamSpec(name, WoParamType.string, description: description)];
+
+  @override
+  String decode(WoParamReader reader) => reader.string(name);
+
+  @override
+  Map<String, Object?> encode(String params) => <String, Object?>{name: params};
+}
+
+/// Codec for commands with a single integer parameter [name], see
+/// [WoStringParamCodec].
+class WoIntParamCodec extends WoParamCodec<int> {
+  /// Creates the codec of the parameter [name].
+  const WoIntParamCodec(this.name, {this.description = ''});
+
+  /// The name of the parameter.
+  final String name;
+
+  /// What the parameter means (English).
+  final String description;
+
+  @override
+  List<WoParamSpec> get specs => <WoParamSpec>[WoParamSpec(name, WoParamType.integer, description: description)];
+
+  @override
+  int decode(WoParamReader reader) => reader.integer(name);
+
+  @override
+  Map<String, Object?> encode(int params) => <String, Object?>{name: params};
+}
+
+/// Codec for commands with a single number parameter [name], see
+/// [WoStringParamCodec].
+class WoNumberParamCodec extends WoParamCodec<double> {
+  /// Creates the codec of the parameter [name].
+  const WoNumberParamCodec(this.name, {this.description = ''});
+
+  /// The name of the parameter.
+  final String name;
+
+  /// What the parameter means (English).
+  final String description;
+
+  @override
+  List<WoParamSpec> get specs => <WoParamSpec>[WoParamSpec(name, WoParamType.number, description: description)];
+
+  @override
+  double decode(WoParamReader reader) => reader.number(name);
+
+  @override
+  Map<String, Object?> encode(double params) => <String, Object?>{name: params};
+}

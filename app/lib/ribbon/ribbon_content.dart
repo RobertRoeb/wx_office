@@ -1,0 +1,460 @@
+// The tabs File (backstage, see main_frame.dart), Home, Insert, Layout and
+// View of the main window, after docs/RIBBON.md.
+
+import 'package:wo_core/wo_core.dart';
+import 'package:wo_layout/wo_layout.dart';
+
+import '../commands/editor_state.dart';
+import '../commands/main_commands.dart';
+import 'ribbon_spec.dart';
+
+/// Fonts offered in the font combo box: the free fonts and the Microsoft
+/// fonts they replace (see wo_fonts).
+const List<String> woFontChoices = <String>[
+  'Caladea', 'Calibri', 'Cambria', 'Carlito', 'Arial', 'Courier New',
+  'Liberation Mono', 'Liberation Sans', 'Liberation Serif', 'Times New Roman',
+];
+
+/// Font sizes offered in the size combo box.
+const List<String> woFontSizeChoices = <String>[
+  '8', '9', '10', '10.5', '11', '12', '14', '16', '18', '20', '22', '24', '26', '28', '36', '48', '72',
+];
+
+/// Paragraph styles of the style gallery: name (as in Word) and label.
+const List<(String, String)> woGalleryStyles = <(String, String)>[
+  ('Normal', 'Normal'),
+  ('No Spacing', 'No spacing'),
+  ('Heading 1', 'Heading 1'),
+  ('Heading 2', 'Heading 2'),
+  ('Heading 3', 'Heading 3'),
+  ('Title', 'Title'),
+  ('Subtitle', 'Subtitle'),
+  ('Quote', 'Quote'),
+];
+
+String _number(double value) =>
+    value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+
+List<WoMenuEntry> _colourMenu(String command, List<(String, String)> colours, {String? none}) => <WoMenuEntry>[
+      if (none != null) WoMenuEntry(command, label: none, params: const <String, Object?>{'colour': 'none'}),
+      if (none != null) const WoMenuEntry.separator(),
+      for (final (String label, String colour) in colours)
+        WoMenuEntry(command, label: label, params: <String, Object?>{'colour': colour}, colour: colour),
+    ];
+
+final List<(String, String)> _textColours = <(String, String)>[
+  (woTrMark('Black'), '#000000'),
+  (woTrMark('Dark red'), '#c00000'),
+  (woTrMark('Red'), '#ff0000'),
+  (woTrMark('Orange'), '#ffc000'),
+  (woTrMark('Yellow'), '#ffff00'),
+  (woTrMark('Light green'), '#92d050'),
+  (woTrMark('Green'), '#00b050'),
+  (woTrMark('Light blue'), '#00b0f0'),
+  (woTrMark('Blue'), '#0070c0'),
+  (woTrMark('Dark blue'), '#002060'),
+  (woTrMark('Purple'), '#7030a0'),
+];
+
+final List<(String, String)> _highlightColours = <(String, String)>[
+  (woTrMark('Yellow'), '#ffff00'),
+  (woTrMark('Bright green'), '#00ff00'),
+  (woTrMark('Turquoise'), '#00ffff'),
+  (woTrMark('Pink'), '#ff00ff'),
+  (woTrMark('Blue'), '#0000ff'),
+  (woTrMark('Red'), '#ff0000'),
+  (woTrMark('Grey'), '#c0c0c0'),
+];
+
+final List<(String, String)> _lightColours = <(String, String)>[
+  (woTrMark('Light grey'), '#d9d9d9'),
+  (woTrMark('Light yellow'), '#fff2cc'),
+  (woTrMark('Light green'), '#e2efd9'),
+  (woTrMark('Light blue'), '#deeaf6'),
+  (woTrMark('Light orange'), '#fbe4d5'),
+  (woTrMark('Light purple'), '#e7e0f0'),
+];
+
+List<WoMenuEntry> _stringMenu(String command, String param, List<(String, String)> entries) => <WoMenuEntry>[
+      for (final (String value, String label) in entries)
+        WoMenuEntry(command, label: label, params: <String, Object?>{param: value}),
+    ];
+
+/// The Clipboard group, the first group of every tab: Undo and Redo in the
+/// first column (there is no quick access bar), then Copy/Paste and
+/// Cut/Format painter.
+WoRibbonGroup _clipboard() => WoRibbonGroup(
+    woTrMark('Clipboard'),
+    const WoRibbonTools(<List<WoRibbonButton>>[
+      <WoRibbonButton>[WoRibbonButton('edit.undo'), WoRibbonButton('edit.copy'), WoRibbonButton('edit.cut')],
+      <WoRibbonButton>[
+        WoRibbonButton('edit.redo'),
+        WoRibbonButton('edit.paste'),
+        WoRibbonButton('edit.format_painter'),
+      ],
+    ]),
+    icon: 'edit.paste');
+
+/// Returns the tabs of the ribbon, reading the current values from [state].
+List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
+      // ---------------------------------------------------------------- Home
+      WoRibbonTab(woTrMark('Home'), <WoRibbonGroup>[
+        _clipboard(),
+        WoRibbonGroup(
+            woTrMark('Font'),
+            WoRibbonControls(<List<WoRibbonItem>>[
+              <WoRibbonItem>[
+                WoRibbonCombo('format.font_name',
+                    choices: woFontChoices,
+                    sizeText: 'Times New Roman',
+                    value: () => state.fontName,
+                    toParams: (String text) =>
+                        text.trim().isEmpty ? null : <String, Object?>{'name': text.trim()}),
+                WoRibbonCombo('format.font_size',
+                    choices: woFontSizeChoices,
+                    sizeText: '10.5',
+                    // empty where the selection has several sizes
+                    value: () => state.fontSize <= 0 ? '' : _number(state.fontSize),
+                    toParams: (String text) {
+                      final double? points = double.tryParse(text.trim().replaceAll(',', '.'));
+                      return points == null ? null : <String, Object?>{'points': points};
+                    }),
+                const WoRibbonButton('format.grow_font'),
+                const WoRibbonButton('format.shrink_font'),
+                WoRibbonButton('format.change_case',
+                    menu: _stringMenu('format.change_case', 'mode', <(String, String)>[
+                      ('sentence', woTrMark('Sentence case.')),
+                      ('lower', woTrMark('lowercase')),
+                      ('upper', woTrMark('UPPERCASE')),
+                      ('capitalize', woTrMark('Capitalize Each Word')),
+                      ('toggle', woTrMark('tOGGLE cASE')),
+                    ])),
+              ],
+              <WoRibbonItem>[
+                const WoRibbonButton('format.bold'),
+                const WoRibbonButton('format.italic'),
+                const WoRibbonButton('format.underline'),
+                const WoRibbonButton('format.strikethrough'),
+                const WoRibbonButton('format.superscript'),
+                const WoRibbonButton('format.subscript'),
+                WoRibbonButton('format.highlight',
+                    menu: _colourMenu('format.highlight', _highlightColours, none: woTrMark('No colour')),
+                    mainParams: () => <String, Object?>{'colour': state.highlightColour},
+                    colour: () => state.highlightColour),
+                WoRibbonButton('format.font_color',
+                    menu: _colourMenu('format.font_color', _textColours, none: woTrMark('Automatic')),
+                    mainParams: () => <String, Object?>{'colour': state.fontColour},
+                    colour: () => state.fontColour),
+                const WoRibbonButton('format.clear'),
+              ],
+            ]),
+            icon: 'font.bold'),
+        WoRibbonGroup(
+            woTrMark('Paragraph'),
+            WoRibbonTools(<List<WoRibbonButton>>[
+              <WoRibbonButton>[
+                const WoRibbonButton('para.bullets'),
+                const WoRibbonButton('para.numbering'),
+                WoRibbonButton('para.multilevel',
+                    menu: _stringMenu('para.multilevel', 'style', <(String, String)>[
+                      ('none', woTrMark('None')),
+                      ('outline', woTrMark('1. a. i.')),
+                      ('legal', woTrMark('1. 1.1. 1.1.1.')),
+                      ('headings', woTrMark('Headings 1, 1.1, 1.1.1')),
+                    ])),
+              ],
+              <WoRibbonButton>[
+                const WoRibbonButton('para.decrease_indent'),
+                const WoRibbonButton('para.increase_indent'),
+                WoRibbonButton('para.line_spacing', menu: <WoMenuEntry>[
+                  for (final double lines in <double>[1.0, 1.15, 1.5, 2.0, 2.5, 3.0])
+                    WoMenuEntry('para.line_spacing', label: _number(lines), params: <String, Object?>{'lines': lines}),
+                ]),
+              ],
+              const <WoRibbonButton>[
+                WoRibbonButton('para.align_left'),
+                WoRibbonButton('para.align_center'),
+                WoRibbonButton('para.align_right'),
+                WoRibbonButton('para.justify'),
+              ],
+              <WoRibbonButton>[
+                const WoRibbonButton('view.formatting_marks'),
+                WoRibbonButton('para.shading',
+                    menu: _colourMenu('para.shading', _lightColours, none: woTrMark('No colour')),
+                    mainParams: () => <String, Object?>{'colour': state.shadingColour},
+                    colour: () => state.shadingColour),
+                WoRibbonButton('para.borders',
+                    menu: _stringMenu('para.borders', 'kind', <(String, String)>[
+                      ('bottom', woTrMark('Bottom border')),
+                      ('top', woTrMark('Top border')),
+                      ('left', woTrMark('Left border')),
+                      ('right', woTrMark('Right border')),
+                      ('none', woTrMark('No border')),
+                      ('all', woTrMark('All borders')),
+                      ('outside', woTrMark('Outside borders')),
+                    ])),
+              ],
+            ]),
+            icon: 'paragraph.align_left'),
+        WoRibbonGroup(
+            woTrMark('Styles'),
+            WoRibbonGalleryBlock(<WoMenuEntry>[
+              for (final (String name, String label) in woGalleryStyles)
+                WoMenuEntry('format.style', label: label, params: <String, Object?>{'name': name}),
+            ], selected: () => state.style),
+            icon: 'font.change_case'),
+        WoRibbonGroup(
+            woTrMark('Editing'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('edit.find'),
+              WoRibbonButton('edit.replace'),
+              WoRibbonButton('edit.select_all'),
+            ], small: true),
+            icon: 'edit.find'),
+      ]),
+
+      // -------------------------------------------------------------- Insert
+      WoRibbonTab(woTrMark('Insert'), <WoRibbonGroup>[
+        _clipboard(),
+        WoRibbonGroup(
+            woTrMark('Pages'),
+            WoRibbonButtons(<WoRibbonButton>[
+              const WoRibbonButton('insert.blank_page'),
+              WoRibbonButton('insert.break',
+                  menu: _stringMenu('insert.break', 'kind', <(String, String)>[
+                    ('page', woTrMark('Page break')),
+                    ('column', woTrMark('Column break')),
+                    ('section_next_page', woTrMark('Section break (next page)')),
+                    ('section_continuous', woTrMark('Section break (continuous)')),
+                  ])),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Tables'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('insert.table', menu: <WoMenuEntry>[
+                for (final (int rows, int columns) in <(int, int)>[(2, 2), (3, 3), (4, 4), (5, 3), (6, 4)])
+                  WoMenuEntry('insert.table',
+                      label: '$columns × $rows', params: <String, Object?>{'rows': rows, 'columns': columns}),
+              ]),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Illustrations'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('insert.picture',
+                  menu: _stringMenu('insert.picture', 'source', <(String, String)>[
+                    ('file', woTrMark('From file')),
+                    ('url', woTrMark('From URL')),
+                  ])),
+              WoRibbonButton('insert.shape',
+                  menu: _stringMenu('insert.shape', 'kind', <(String, String)>[
+                    ('rectangle', woTrMark('Rectangle')),
+                    ('ellipse', woTrMark('Ellipse')),
+                    ('line', woTrMark('Line')),
+                    ('arrow', woTrMark('Arrow')),
+                  ])),
+              WoRibbonButton('insert.chart',
+                  menu: _stringMenu('insert.chart', 'kind', <(String, String)>[
+                    ('column', woTrMark('Column')),
+                    ('bar', woTrMark('Bar')),
+                    ('line', woTrMark('Line')),
+                    ('pie', woTrMark('Pie')),
+                  ])),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Comments'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('insert.comment'),
+              WoRibbonButton('insert.link'),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Header & footer'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('insert.header_footer',
+                  menu: _stringMenu('insert.header_footer', 'part', <(String, String)>[
+                    ('header', woTrMark('Edit header')),
+                    ('footer', woTrMark('Edit footer')),
+                    ('remove_header', woTrMark('Remove header')),
+                    ('remove_footer', woTrMark('Remove footer')),
+                  ])),
+              WoRibbonButton('insert.page_number',
+                  menu: _stringMenu('insert.page_number', 'position', <(String, String)>[
+                    ('top_left', woTrMark('Top left')),
+                    ('top_center', woTrMark('Top center')),
+                    ('top_right', woTrMark('Top right')),
+                    ('bottom_left', woTrMark('Bottom left')),
+                    ('bottom_center', woTrMark('Bottom center')),
+                    ('bottom_right', woTrMark('Bottom right')),
+                  ])),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Text'),
+            WoRibbonButtons(<WoRibbonButton>[
+              const WoRibbonButton('insert.text_box'),
+              const WoRibbonButton('insert.text_art'),
+              WoRibbonButton('insert.drop_cap',
+                  menu: _stringMenu('insert.drop_cap', 'kind', <(String, String)>[
+                    ('none', woTrMark('None')),
+                    ('dropped', woTrMark('Dropped')),
+                    ('margin', woTrMark('In margin')),
+                  ])),
+              const WoRibbonButton('insert.date_time'),
+              const WoRibbonButton('insert.text_from_file'),
+              const WoRibbonButton('insert.field'),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Symbols'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('insert.symbol', menu: <WoMenuEntry>[
+                for (final String char in <String>['©', '®', '™', '€', '£', '§', '¶', '°', '±', '×', '÷', '–', '—', '…'])
+                  WoMenuEntry('insert.symbol', label: char, params: <String, Object?>{'char': char}),
+              ]),
+            ])),
+      ]),
+
+      // -------------------------------------------------------------- Layout
+      WoRibbonTab(woTrMark('Layout'), <WoRibbonGroup>[
+        _clipboard(),
+        WoRibbonGroup(
+            woTrMark('Page setup'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('layout.margins',
+                  menu: _stringMenu('layout.margins', 'name', <(String, String)>[
+                    ('normal', woTrMark('Normal')),
+                    ('narrow', woTrMark('Narrow')),
+                    ('moderate', woTrMark('Moderate')),
+                    ('wide', woTrMark('Wide')),
+                  ])),
+              WoRibbonButton('layout.orientation',
+                  menu: _stringMenu('layout.orientation', 'name', <(String, String)>[
+                    ('portrait', woTrMark('Portrait')),
+                    ('landscape', woTrMark('Landscape')),
+                  ])),
+              WoRibbonButton('layout.size',
+                  menu: _stringMenu('layout.size', 'name', <(String, String)>[
+                    ('A4', 'A4 (21 × 29.7 cm)'),
+                    ('A5', 'A5 (14.8 × 21 cm)'),
+                    ('A3', 'A3 (29.7 × 42 cm)'),
+                    ('Letter', 'US Letter (8.5 × 11 in)'),
+                    ('Legal', 'US Legal (8.5 × 14 in)'),
+                    ('Executive', 'Executive (7.25 × 10.5 in)'),
+                  ])),
+              WoRibbonButton('layout.columns', menu: <WoMenuEntry>[
+                for (final int count in <int>[1, 2, 3])
+                  WoMenuEntry('layout.columns', label: '$count', params: <String, Object?>{'count': count}),
+              ]),
+              WoRibbonButton('insert.break',
+                  menu: _stringMenu('insert.break', 'kind', <(String, String)>[
+                    ('page', woTrMark('Page break')),
+                    ('column', woTrMark('Column break')),
+                    ('section_next_page', woTrMark('Section break (next page)')),
+                    ('section_continuous', woTrMark('Section break (continuous)')),
+                  ])),
+              WoRibbonButton('layout.line_numbers',
+                  menu: _stringMenu('layout.line_numbers', 'mode', <(String, String)>[
+                    ('none', woTrMark('None')),
+                    ('continuous', woTrMark('Continuous')),
+                    ('restart_page', woTrMark('Restart each page')),
+                    ('restart_section', woTrMark('Restart each section')),
+                  ])),
+              WoRibbonButton('layout.hyphenation',
+                  menu: _stringMenu('layout.hyphenation', 'mode', <(String, String)>[
+                    ('none', woTrMark('None')),
+                    ('automatic', woTrMark('Automatic')),
+                  ])),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Paragraph'),
+            WoRibbonControls(<List<WoRibbonItem>>[
+              <WoRibbonItem>[
+                WoRibbonSpin('para.indent_left',
+                    valueCm: () => woTwipsToCm(state.indentLeft),
+                    toParams: (double cm) => <String, Object?>{'twips': woCmToTwips(cm)}),
+                WoRibbonSpin('para.space_before',
+                    valueCm: () => woTwipsToCm(state.spaceBefore),
+                    toParams: (double cm) => <String, Object?>{'twips': woCmToTwips(cm)}),
+              ],
+              <WoRibbonItem>[
+                WoRibbonSpin('para.indent_right',
+                    valueCm: () => woTwipsToCm(state.indentRight),
+                    toParams: (double cm) => <String, Object?>{'twips': woCmToTwips(cm)}),
+                WoRibbonSpin('para.space_after',
+                    valueCm: () => woTwipsToCm(state.spaceAfter),
+                    toParams: (double cm) => <String, Object?>{'twips': woCmToTwips(cm)}),
+              ],
+            ], columns: true),
+            icon: 'layout.indent_left'),
+        WoRibbonGroup(
+            woTrMark('Arrange'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('layout.wrap_text'),
+              WoRibbonButton('layout.bring_forward'),
+              WoRibbonButton('layout.send_backward'),
+              WoRibbonButton('layout.align'),
+              WoRibbonButton('layout.group'),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Background'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('layout.watermark',
+                  menu: _stringMenu('layout.watermark', 'kind', <(String, String)>[
+                    ('none', woTrMark('None')),
+                    ('confidential', woTrMark('Confidential')),
+                    ('draft', woTrMark('Draft')),
+                    ('custom', woTrMark('Custom watermark')),
+                  ])),
+              WoRibbonButton('layout.page_color',
+                  menu: _colourMenu('layout.page_color', _lightColours, none: woTrMark('No colour')),
+                  mainParams: () => <String, Object?>{'colour': state.pageColour},
+                  colour: () => state.pageColour),
+            ])),
+      ]),
+
+      // ---------------------------------------------------------------- View
+      WoRibbonTab(woTrMark('View'), <WoRibbonGroup>[
+        WoRibbonGroup(
+            woTrMark('Navigation'),
+            const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('view.navigation')], small: true)),
+        WoRibbonGroup(
+            woTrMark('Zoom'),
+            WoRibbonControls(<List<WoRibbonItem>>[
+              <WoRibbonItem>[
+                WoRibbonCombo('view.zoom',
+                    choices: <String>[for (final int z in woZoomSteps) '$z %'],
+                    sizeText: '500 %',
+                    value: () => '${state.zoom} %',
+                    toParams: (String text) {
+                      final int? percent = int.tryParse(text.replaceAll('%', '').trim());
+                      return percent == null ? null : <String, Object?>{'percent': percent};
+                    }),
+                const WoRibbonButton('view.zoom_out'),
+                const WoRibbonButton('view.zoom_in'),
+              ],
+              const <WoRibbonItem>[
+                WoRibbonButton('view.fit_page'),
+                WoRibbonButton('view.fit_width'),
+                WoRibbonButton('view.zoom_100'),
+                WoRibbonButton('view.multiple_pages'),
+              ],
+            ]),
+            icon: 'view.zoom_in'),
+        WoRibbonGroup(
+            woTrMark('Appearance'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('view.theme',
+                  menu: _stringMenu('view.theme', 'mode', <(String, String)>[
+                    ('light', woTrMark('Light')),
+                    ('dark', woTrMark('Dark')),
+                    ('system', woTrMark('Same as system')),
+                  ])),
+              const WoRibbonButton('view.dark_document'),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Show'),
+            const WoRibbonControls(<List<WoRibbonItem>>[
+              <WoRibbonItem>[WoRibbonCheck('view.always_show_toolbar'), WoRibbonCheck('view.left_panel')],
+              <WoRibbonItem>[WoRibbonCheck('view.status_bar'), WoRibbonCheck('view.right_panel')],
+              <WoRibbonItem>[WoRibbonCheck('view.rulers')],
+            ], columns: true),
+            icon: 'view.navigation'),
+      ]),
+    ];
