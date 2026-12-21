@@ -80,6 +80,9 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   @override
   final WoEditorState state = WoEditorState();
 
+  /// Gives the document the focus (after a dialog).
+  void focusDocument() => _document.setFocus();
+
   WoDocumentSession _session;
   late final WxMainRibbon _ribbon;
   late final WxDocumentView _document;

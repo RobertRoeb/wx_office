@@ -1694,6 +1694,9 @@ Proposed 2026-12-20 (may change as the work shows):
     the `title` attribute: browsers often missed the changing tooltips of the
     ribbon. Open: wxDart Flutter shows them below the middle of the window
     (the whole tool bar), not at the mouse.
+  - Welcome dialog at the start with links, licence and contributors
+    (`window/welcome_dialog.dart`). To be moved to `wo_shell`, as text
+    directly on the start screen.
   - Checked in the Android emulator (Chrome 124, Android 15) with the
     on-screen keyboard, not on a real phone.
   - Open: the same gestures in wxDart Flutter (`enableTouchEvents` switches

@@ -1,8 +1,11 @@
 // wxoffice: a .docx word processor written with wxDart.
 
+import 'dart:async';
+
 import 'package:wx_dart/wx_dart.dart';
 
 import 'main_frame.dart';
+import 'window/welcome_dialog.dart';
 
 /// The application object of wxoffice.
 class WxOfficeApp extends WxApp {
@@ -17,6 +20,11 @@ class WxOfficeApp extends WxApp {
     bindQueryEndSessionEvent(WxMainFrame.onQueryEndSession);
     final WxMainFrame frame = WxMainFrame();
     frame.show();
+    // not in a further browser tab with another document; when the window is
+    // on the screen (wxDart Flutter has to build it first)
+    if (!Uri.base.queryParameters.containsKey('doc')) {
+      Timer(const Duration(milliseconds: 300), () => woShowWelcome(frame, frame.focusDocument));
+    }
     return true;
   }
 }
