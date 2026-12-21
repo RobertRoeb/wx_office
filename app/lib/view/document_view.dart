@@ -49,6 +49,11 @@ import 'resources.dart';
 /// | Ctrl+Home/End, Cmd+Home/End, Cmd+Up/Down (macOS) | to the start or end of the document |
 /// | Page Up, Page Down | by the height of the view |
 ///
+/// With a finger (wxDart Web) a tap places the caret, moving scrolls, and a
+/// press of a second selects the word and asks for the context menu, as a
+/// click with the right button does. Nothing changes before the finger is
+/// lifted or the second is over.
+///
 /// The caret blinks while the view has the focus; the selection is blue
 /// then, grey without the focus.
 ///
@@ -65,8 +70,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// changed; [onResized] when the size of the view has changed.
   /// [onCommand] executes the command with the given id, for the keys
   /// that edit (Backspace, Delete, Enter). [onSelectionChanged] is called
-  /// when the caret or the selection may have changed.
-  WxDocumentView(WxWindow parent, {this.onPagesChanged, this.onResized, this.onCommand, this.onSelectionChanged})
+  /// when the caret or the selection may have changed. [onContextMenu]
+  /// shows the context menu at a position in the view.
+  WxDocumentView(WxWindow parent, {this.onPagesChanged, this.onResized, this.onCommand, this.onSelectionChanged, this.onContextMenu})
       // wxWANTS_CHARS: Tab is a character here, not the way to the next control
       : super(parent, -1, style: wxBORDER_NONE | wxWANTS_CHARS) {
     setBackgroundColour(WxColour(0xe8, 0xe8, 0xe8));
@@ -79,12 +85,16 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     bindLeftDownEvent(_onLeftDown);
     bindLeftUpEvent(_onLeftUp);
     bindLeftDClickEvent(_onLeftDClick);
+    bindRightUpEvent(_onRightUp);
     bindMotionEvent(_onMotion);
     bindSetFocusEvent(_onSetFocus);
     bindKillFocusEvent(_onKillFocus);
     setCursor(WxCursor(wxCURSOR_IBEAM));
     // typed text, input methods and on-screen keyboards
     setTextInputClient(this);
+    // Fingers scroll natively and send only taps and long presses. (In
+    // wxDart Flutter this would switch off the mouse events.)
+    if (wxUsesHTML()) enableTouchEvents(wxTOUCH_PRESS_GESTURES);
   }
 
   /// Called when [currentPage], [pageCount] or [isLayoutDone] may have
@@ -101,6 +111,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// Called when the caret or the selection may have changed (also after
   /// an edit and when the view gets the focus).
   final void Function()? onSelectionChanged;
+
+  /// Shows the context menu at the position in the view.
+  final void Function(WxPoint position)? onContextMenu;
 
   // Twips per pixel at 100 %.
   static const double _twipsPerPixel = 15;
@@ -189,6 +202,17 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _caret = map.end;
     _goalX = null;
     _caretMoved(scroll: false);
+  }
+
+  // Whether Tab changes the level of a list, as in Word: at the start of an
+  // item, or with several paragraphs selected.
+  bool _tabChangesLevel() {
+    final WoDocument? document = _document;
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    if (document == null || caret == null || anchor == null) return false;
+    if (document.formats.listOf(anchor.paragraph) == null) return false;
+    return anchor.paragraph != caret.paragraph || (anchor.offset == 0 && caret.offset == 0);
   }
 
   /// The selection and the text it is in, for the editing commands; null
@@ -689,11 +713,39 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     }
     // the drag of the first click ends here
     _endDrag();
+    _selectWord(map, hit);
+  }
+
+  void _selectWord(WoTextMap map, WoTextPosition hit) {
     final ({WoTextPosition start, WoTextPosition end}) word = map.wordAt(hit);
     _anchor = word.start;
     _caret = word.end;
     _goalX = null;
     _caretMoved(scroll: false);
+  }
+
+  // Right click or long press: the context menu. Outside of the selection a
+  // click places the caret, as in Word; a long press selects the word, so
+  // that there is something to copy.
+  void _onRightUp(WxMouseEvent event) {
+    final WoTextMap? map = _map;
+    final WoTextPosition? hit = _positionAt(event.getPosition());
+    final bool touch = wxTheApp.isTouch();
+    // (on a phone the focus would open the on-screen keyboard)
+    if (!touch) setFocus();
+    if (map != null && hit != null && !_inSelection(hit)) {
+      if (touch) {
+        _selectWord(map, hit);
+      } else {
+        _caret = hit;
+        _anchor = hit;
+        _goalX = null;
+        _caretMoved(scroll: false);
+      }
+    }
+    // below the finger, so that the selected word stays visible
+    final WxPoint point = event.getPosition();
+    onContextMenu?.call(touch ? WxPoint(point.x, point.y + 24) : point);
   }
 
   void _onKeyDown(WxKeyEvent event) {
@@ -777,8 +829,11 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         }
         return;
       case WXK_TAB when !event.cmdDown() && !event.altDown():
-        // a tab character (Shift+Tab is a tab too, as long as there are no
-        // list levels to change)
+        // in a list the level (Shift+Tab: back), else a tab character
+        if (_tabChangesLevel()) {
+          onCommand?.call(shift ? 'para.decrease_indent' : 'para.increase_indent');
+          return;
+        }
         onCommand?.call('edit.insert_text', <String, Object?>{'text': '\t'});
         return;
       default:
@@ -845,8 +900,20 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     setVirtualSize(WxSize(width > client.x ? width : client.x, _height > client.y ? _height : client.y));
   }
 
+  // The height of the view after the last size event.
+  int _clientHeight = 0;
+
   void _onSize(WxSizeEvent event) {
     _updateVirtualSize();
+    // smaller now, e.g. by the on-screen keyboard: keep the caret visible
+    final int height = getClientSize().y;
+    final int before = _clientHeight;
+    _clientHeight = height;
+    if (_focused && height > 0 && height < before) {
+      final (double, double, double)? c = _caretPixels();
+      final int top = getViewStartPixels().y;
+      if (c != null && c.$2 >= top && c.$2 < top + before && c.$2 + c.$3 > top + height) _scrollToCaret();
+    }
     _updateCurrentPage();
     onResized?.call();
     refresh();

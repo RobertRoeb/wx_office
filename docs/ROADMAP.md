@@ -1536,10 +1536,16 @@ Proposed 2026-12-20 (may change as the work shows):
       Native on macOS (paste three lines, select all, numbering, bullets,
       off).
     - Limits: Enter in an empty list item does not end the list yet (Word
-      does); no change of level (Tab / Shift+Tab, increase indent); no
+      does); no
       list gallery or restart/continue numbering; numbering definitions
       added are not undone (harmless, unused; collaboration will need
       part operations).
+  - ☑ List levels (2026-12-21): `indentSteps` of `WoParagraphSettings`
+    (Increase and Decrease indent) changes the level of a list item, also
+    Tab and Shift+Tab at the start of an item or with several paragraphs
+    selected. New numbered lists count 1. / 1a. / i. (the second level
+    with the number it belongs to, not Word's plain a.); lists of existing
+    documents keep their definition. Tests in `numbering_test.dart`.
 - M5.4 Styles gallery: apply paragraph styles (layout without reuse)
   - ☑ Done (2026-12-20).
     - wo_docx: `style_edit.dart` with the edit `WoSetParagraphStyle(start,
@@ -1666,6 +1672,34 @@ Proposed 2026-12-20 (may change as the work shows):
       in the selection are not copied.
 - M5.6 Page setup: paper size, orientation, margins (`w:sectPr`)
 
+- ☑ Fixes for Mobile Chrome (2026-12-21, reported on a Samsung S24)
+  - Backstage: the sidebar takes at most a third of the width in touch mode
+    (`WxRibbonBackstage`, shared by all ports), its labels are one word there.
+  - On-screen keyboard: Chrome moved the whole page up and back
+    (`interactive-widget=resizes-content` in `web_html/index.html` makes the
+    window smaller instead); `wxc.js` repaints in the frame of the new size
+    and keeps the focus in the text input element; the view keeps the caret
+    visible (`_onSize`).
+  - Fingers (Web only, `enableTouchEvents(wxTOUCH_PRESS_GESTURES)`): moving
+    scrolls, a tap places the caret when the finger is lifted, a press of one
+    second (`LONG_PRESS` in `wxc.js`) selects the word and opens a menu with
+    Cut, Copy, Paste, Select all. The menu opens with a right click in all
+    ports.
+  - Bottom sheets with buttons in the title bar show no title (`WxDialog`,
+    Web and Flutter; full screen dialogs keep it).
+  - Status bar in touch mode: three large buttons (fit width, smaller,
+    larger) instead of the zoom slider; messages appear in an info bar
+    (`WxFrame.showInfoBar`) for 2.5 seconds.
+  - Tooltips in wxDart Web are an own element (`setToolTip` in `wxc.js`), not
+    the `title` attribute: browsers often missed the changing tooltips of the
+    ribbon. Open: wxDart Flutter shows them below the middle of the window
+    (the whole tool bar), not at the mouse.
+  - Checked in the Android emulator (Chrome 124, Android 15) with the
+    on-screen keyboard, not on a real phone.
+  - Open: the same gestures in wxDart Flutter (`enableTouchEvents` switches
+    off the mouse events there and has no press gestures); changing the
+    selection with the finger (handles).
+
 ## M6 — Refactor for second app  ☐
 - Aim is to prepare folder layout and build system for more than 1 app
 - Decisions (2026-12-20, by the user): the project moves into its own
@@ -1782,8 +1816,8 @@ At the very end, like the collaboration features (M8).
   give paths relative to the old place: `../samples`, `../NATIVE_CHANGES.md`
   and `lib/` are in `../wx_dart`.
 - Git: changes to wxDart itself (the repository `../wx_dart`) are committed only by
-  the user; Claude never commits, stages or pushes them. Changes in `wx_office` will
-  later be committed by Claude; for the time being nothing from `wx_office` is committed.
+  the user; Claude never commits, stages or pushes them. All changes in
+  `wx_office` are committed by Claude (decided 2026-12-21).
 - M0 builds only the File, Home, Insert, Layout and View tabs of [RIBBON.md](RIBBON.md).
   References, Collaboration, Draw and Protection are added with the milestones
   that need them (e.g. Collaboration with M8).

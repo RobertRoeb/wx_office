@@ -146,6 +146,46 @@ void main() {
       expect(d.package.xmlOf(d.mainPart).toXmlString(), isNot(contains('numPr')));
     });
 
+    test('the indent buttons change the level: 3a. below 3., then 4.', () {
+      final WoDocument d = WoDocument.blank(random: Random(1));
+      final WoHistory history = WoHistory(d);
+      history.transact('t', () {
+        history.apply(WoInsertText(d.paragraphs.first, 0, 'x'));
+        for (int i = 0; i < 5; i++) {
+          history.apply(WoSplitParagraph(d.paragraphs.last, 1));
+          history.apply(WoInsertText(d.paragraphs.last, 0, 'x'));
+        }
+        return null;
+      });
+      history.transact('list', () => history.apply(WoSetList(at(d, 0, 0), at(d, 5, 1), WoListKind.number)));
+      void indent(int from, int to, int steps) => history.transact('indent',
+          () => history.apply(WoFormatParagraphs(at(d, from, 0), at(d, to, 1), WoParagraphSettings(indentSteps: steps))));
+      indent(3, 4, 1);
+      expect(labels(d), <String?>['1.', '2.', '3.', '3a.', '3b.', '4.']);
+      WoParagraphFormat f = d.formats.paragraphFormat(d.paragraphs.elementAt(3));
+      expect((f.indentLeft, f.indentFirstLine), (1440, -540));
+      indent(4, 4, 1);
+      expect(labels(d), <String?>['1.', '2.', '3.', '3a.', 'i.', '4.']);
+      expect(labels(WoDocument.read(d.save())), <String?>['1.', '2.', '3.', '3a.', 'i.', '4.']);
+      history.undo();
+      indent(3, 4, -1);
+      expect(labels(d), <String?>['1.', '2.', '3.', '4.', '5.', '6.']);
+      // level 0 is the lowest; a direct indent goes
+      history.transact('left', () =>
+          history.apply(WoFormatParagraphs(at(d, 3, 0), at(d, 3, 1), const WoParagraphSettings(indentLeft: 1440))));
+      indent(3, 3, -1);
+      f = d.formats.paragraphFormat(d.paragraphs.elementAt(3));
+      expect((f.indentLeft, f.indentFirstLine), (720, -360));
+      expect(labels(d)[3], '4.');
+    });
+
+    test('a list with one level is indented', () {
+      final WoDocument d = doc(item(4, 0), numbering);
+      d.apply(WoFormatParagraphs(at(d, 0, 0), at(d, 0, 1), const WoParagraphSettings(indentSteps: 1)));
+      expect(d.formats.listOf(d.paragraphs.first)!.level, 0);
+      expect(d.formats.paragraphFormat(d.paragraphs.first).indentLeft, 720);
+    });
+
     test('a list of the style is switched off with numId 0; the last paragraph at offset 0 stays', () {
       final WoDocument d = doc('${item(1, 0)}${item(1, 1)}', numbering);
       d.apply(WoSetList(at(d, 0, 0), at(d, 1, 0), WoListKind.bullet));

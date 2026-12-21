@@ -7,7 +7,7 @@ enum WoListKind {
   /// Bullets: •, o, ▪ by level (as Word: Symbol, Courier New, Wingdings).
   bullet,
 
-  /// Numbers: 1., a., i. by level.
+  /// Numbers: 1., 1a., i. by level (below 3. come 3a., 3b., then 4.).
   number,
 }
 
@@ -56,6 +56,20 @@ WoListKind? woListKindOf(WoDocument document, WoParagraph paragraph) {
   return level.isBullet ? WoListKind.bullet : WoListKind.number;
 }
 
+// Removes the direct left and first line indents, so that those of the list
+// level apply.
+void _removeListIndents(XmlElement pPr) {
+  final XmlElement? ind = _childW(pPr, 'ind');
+  if (ind == null) return;
+  for (final String attribute in <String>[
+    'left', 'start', 'leftChars', 'startChars', //
+    'firstLine', 'hanging', 'firstLineChars', 'hangingChars',
+  ]) {
+    _setAttrW(ind, attribute, null);
+  }
+  if (ind.attributes.isEmpty && ind.children.isEmpty) ind.remove();
+}
+
 extension on WoDocument {
   WoChange _setList(WoSetList edit) {
     final (WoTextPoint a, WoTextPoint b) = _orderedEnds(edit.start, edit.end);
@@ -92,16 +106,7 @@ extension on WoDocument {
           final XmlElement numPr = _ensureChildW(pPr, 'numPr', _pPrOrder);
           numPr.children.add(_newW(numPr, 'ilvl', val: '${before?.level ?? 0}'));
           numPr.children.add(_newW(numPr, 'numId', val: '$numId'));
-          final XmlElement? ind = _childW(pPr, 'ind');
-          if (ind != null) {
-            for (final String attribute in <String>[
-              'left', 'start', 'leftChars', 'startChars', //
-              'firstLine', 'hanging', 'firstLineChars', 'hangingChars',
-            ]) {
-              _setAttrW(ind, attribute, null);
-            }
-            if (ind.attributes.isEmpty && ind.children.isEmpty) ind.remove();
-          }
+          _removeListIndents(pPr);
         } else if (formats.listOf(paragraph) != null) {
           // the paragraph style gives a list: switch it off
           final XmlElement numPr = _ensureChildW(pPr, 'numPr', _pPrOrder);
@@ -174,7 +179,8 @@ extension on WoDocument {
     return numId;
   }
 
-  // Level [level] of a new list, as Word makes them.
+  // Level [level] of a new list, as Word makes them, but the letters with the
+  // number they belong to: 3a. instead of a.
   XmlElement _listLevel(XmlElement context, WoListKind kind, int level) {
     final XmlElement lvl = _newW(context, 'lvl');
     _setAttrW(lvl, 'ilvl', '$level');
@@ -187,7 +193,7 @@ extension on WoDocument {
         },
       WoListKind.number => (
           const <String>['decimal', 'lowerLetter', 'lowerRoman'][level % 3],
-          '%${level + 1}.',
+          level % 3 == 1 ? '%$level%${level + 1}.' : '%${level + 1}.',
           null,
         ),
     };
@@ -197,7 +203,8 @@ extension on WoDocument {
     final XmlElement pPr = _newW(context, 'pPr');
     final XmlElement ind = _newW(context, 'ind');
     _setAttrW(ind, 'left', '${720 * (level + 1)}');
-    _setAttrW(ind, 'hanging', '360');
+    // (more room for a label such as 12a.)
+    _setAttrW(ind, 'hanging', kind == WoListKind.number && level % 3 == 1 ? '540' : '360');
     pPr.children.add(ind);
     lvl.children.add(pPr);
     if (font != null) {

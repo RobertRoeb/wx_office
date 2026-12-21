@@ -49,7 +49,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         onPagesChanged: _onPagesChanged,
         onResized: _onViewResized,
         onCommand: _executeFromView,
-        onSelectionChanged: _onSelectionChanged);
+        onSelectionChanged: _onSelectionChanged,
+        onContextMenu: _showContextMenu);
     _statusBar = WxOfficeStatusBar(this, commands, state);
     _ribbon.addIconMaker(_statusBar.makeIcons);
     // after the status bar, which shows the pages
@@ -167,6 +168,27 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // A command from the editing keys and the text input of the view.
   void _executeFromView(String id, [Map<String, Object?> params = const <String, Object?>{}]) {
     commands.executeById(id, params);
+  }
+
+  static const int _contextMenuId = 5900;
+
+  // The menu of the document: right click, or a long press on touch devices.
+  void _showContextMenu(WxPoint position) {
+    final WxMenu menu = WxMenu();
+    int id = _contextMenuId;
+    void add(String commandId) {
+      final WoCommand<Object> command = commands.find(commandId)!;
+      final int item = id++;
+      menu.appendItem(item, woTr(command.label)).enable(command.isEnabled);
+      menu.bindMenuEvent((_) => commands.executeById(commandId), item);
+    }
+
+    add('edit.cut');
+    add('edit.copy');
+    add('edit.paste');
+    menu.appendSeparator();
+    add('edit.select_all');
+    _document.popupMenu(menu, pos: position);
   }
 
   // Undo, Redo and the modified state follow the history.
@@ -501,16 +523,19 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     final WxPanel info = _buildInfoPage(backstage);
 
     final int infoItem = id++;
+    // the labels, and in touch mode one word each: the sidebar is narrow
+    final List<(int, String, String)> sidebarLabels = <(int, String, String)>[];
     final List<(int, String)> sidebarIcons = <(int, String)>[];
-    void addItem(int item, String label, String icon, {WxWindow? page}) {
+    void addItem(int item, String label, String icon, {String? short, WxWindow? page}) {
       backstage.addItem(item, label, icon: wxArtBitmap(icon, 24), page: page);
       sidebarIcons.add((item, icon));
+      sidebarLabels.add((item, label, short ?? label));
     }
 
-    void addCommand(String commandId, {WxWindow? page, int? itemId}) {
+    void addCommand(String commandId, {String? short, WxWindow? page, int? itemId}) {
       final WoCommand<Object> command = commands.find(commandId)!;
       final int item = itemId ?? id++;
-      addItem(item, woTr(command.label), command.icon ?? '', page: page);
+      addItem(item, woTr(command.label), command.icon ?? '', short: short, page: page);
       if (page == null) {
         bindRibbonBackstageItemClickedEvent((_) => commands.executeById(commandId), item);
       }
@@ -520,19 +545,27 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     addItem(backId, woTr('Back'), 'file.back');
     bindRibbonBackstageItemClickedEvent((_) {}, backId);
     backstage.addSeparator();
-    addCommand('file.new', page: newList);
+    addCommand('file.new', short: woTr('New'), page: newList);
     addCommand('file.open', page: openList);
     final int recentItem = id++;
-    addItem(recentItem, woTr('Open recent'), 'file.recent', page: recent);
+    addItem(recentItem, woTr('Open recent'), 'file.recent', short: woTr('Recent'), page: recent);
     backstage.addSeparator();
     addCommand('file.save');
-    addCommand('file.save_as', page: saveAsList);
+    addCommand('file.save_as', short: woTr('Export'), page: saveAsList);
     addCommand('file.print');
     backstage.addSeparator();
-    addItem(infoItem, woTr('Document information'), 'file.info', page: info);
+    addItem(infoItem, woTr('Document information'), 'file.info', short: woTr('Info'), page: info);
     backstage.addSeparator();
     addCommand('file.close');
     backstage.selectItem(infoItem);
+    // when it opens, since touch mode may change (the width of the window)
+    backstage.bindRibbonBackstageOpenedEvent((_) {
+      final bool touch = wxTheApp.isTouch();
+      for (final (int item, String label, String short) in sidebarLabels) {
+        backstage.getItem(item)?.label = touch ? short : label;
+      }
+      backstage.refresh();
+    }, backstage.getId());
     // the icons of the sidebar, made again when the appearance changes
     _ribbon.addIconMaker(() {
       for (final (int item, String icon) in sidebarIcons) {
@@ -680,7 +713,14 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // ---- WoMainCommandHost ----
 
   @override
-  void showMessage(String text) => _statusBar.showMessage(text);
+  void showMessage(String text) {
+    // on a phone the status bar has no room for messages
+    final bool touch = wxTheApp.isTouch();
+    _statusBar.showMessage(touch ? '' : text);
+    if (touch && text.isNotEmpty) showInfoBar(text, duration: _infoBarMilliseconds);
+  }
+
+  static const int _infoBarMilliseconds = 2500;
 
   /// Shows a new empty document, as the [woWindowModel] says: a new frame
   /// on the desktop (in wxDart Flutter a page above this one, until it has

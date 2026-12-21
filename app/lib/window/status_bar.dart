@@ -1,6 +1,9 @@
 // The own status bar of the main window: page, words, language, messages
-// and zoom (buttons, slider, percentage). Not a WxStatusBar, because that cannot contain controls in all
-// ports (see docs/DESIGN.md, item 13).
+// and zoom (buttons, slider, percentage; in touch mode three large buttons:
+// fit width, smaller, larger). Not a WxStatusBar, because that cannot contain
+// controls in all ports (see docs/DESIGN.md, item 13).
+
+import 'dart:async';
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
@@ -28,27 +31,77 @@ class WxOfficeStatusBar extends WxPanel {
     _slider = WxSlider(this, 5912, _sliderPosition(state.zoom), 0, 2 * _sliderMiddle, size: const WxSize(120, -1));
     _slider.setToolTip(woTr('Zoom'));
     _slider.bindSliderEvent(_onSlider, 5912);
-    sizer.add(_zoomButton('view.zoom_out', 5910), flag: wxALIGN_CENTER_VERTICAL);
+    final WxBitmapButton zoomOut = _zoomButton('view.zoom_out', 5910);
+    final WxBitmapButton zoomIn = _zoomButton('view.zoom_in', 5911);
+    sizer.add(zoomOut, flag: wxALIGN_CENTER_VERTICAL);
     sizer.add(_slider, flag: wxALIGN_CENTER_VERTICAL);
-    sizer.add(_zoomButton('view.zoom_in', 5911), flag: wxALIGN_CENTER_VERTICAL);
+    sizer.add(zoomIn, flag: wxALIGN_CENTER_VERTICAL);
+    _mouseParts = <WxWindow>[zoomOut, _slider, zoomIn];
     sizer.add(_zoom, flag: wxALIGN_CENTER_VERTICAL | wxRIGHT, border: 8);
+    // for fingers: large buttons with room between them
+    _touchParts = <WxWindow>[
+      _zoomButton('view.fit_width', 5913, touch: true),
+      _zoomButton('view.zoom_out', 5914, icon: 'view.minus', touch: true),
+      _zoomButton('view.zoom_in', 5915, icon: 'view.plus', touch: true),
+    ];
+    for (final WxWindow button in _touchParts) {
+      sizer.add(button, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 6);
+    }
+    _showParts(wxTheApp.isTouch());
     final WxBoxSizer outer = WxBoxSizer(wxVERTICAL);
     outer.addSizer(sizer, flag: wxEXPAND | wxTOP | wxBOTTOM, border: 2);
     setSizer(outer);
     registry.addStateListener(updateState);
     updateState();
     bindSizeEvent(_onSize);
+    // sent too when touch mode changes, which can be after the size event
+    bindSysColourChangedEvent((WxSysColourChangedEvent event) {
+      if (wxTheApp.isTouch() != _touch) _arrange(getSize().x);
+      event.skip();
+    });
   }
 
   // The row of all parts.
   late final WxBoxSizer _row;
 
+  // The zoom controls for the mouse and for fingers, see [WxApp.isTouch].
+  late final List<WxWindow> _mouseParts;
+  late final List<WxWindow> _touchParts;
+  bool _touch = false;
+
+  void _showParts(bool touch) {
+    _touch = touch;
+    // (messages are in an info bar then, see WxMainFrame.showMessage)
+    if (touch) _message.setLabel('');
+    for (final WxWindow w in _mouseParts) {
+      w.show(show: !touch);
+    }
+    for (final WxWindow w in _touchParts) {
+      w.show(show: touch);
+    }
+  }
+
   // The parts that are hidden, in this order, when the status bar is too
   // narrow for all of them (on a phone).
-  List<WxWindow> get _optional => <WxWindow>[_language, _words, _slider];
+  List<WxWindow> get _optional =>
+      _touch ? <WxWindow>[_language, _words, _zoom] : <WxWindow>[_language, _words, _slider];
 
   void _onSize(WxSizeEvent event) {
-    final int width = event.getSize().x;
+    _arrange(event.getSize().x);
+    event.skip();
+  }
+
+  // Shows the parts for the current mode that fit into [width].
+  void _arrange(int width) {
+    // (touch mode may follow the width of the window)
+    final bool touch = wxTheApp.isTouch();
+    if (touch != _touch) {
+      _zoom.show();
+      _showParts(touch);
+      // the height changes too
+      invalidateBestSize();
+      Timer.run(() => getParent()?.layout());
+    }
     final List<bool> before = <bool>[for (final WxWindow w in _optional) w.isShown()];
     for (final WxWindow w in _optional) {
       w.show();
@@ -64,7 +117,6 @@ class WxOfficeStatusBar extends WxPanel {
         break;
       }
     }
-    event.skip();
   }
 
   /// The commands of the window.
@@ -79,7 +131,9 @@ class WxOfficeStatusBar extends WxPanel {
   late final WxStaticText _message;
   late final WxStaticText _zoom;
   late final WxSlider _slider;
-  final List<(WxBitmapButton, WoCommand<Object>)> _buttons = <(WxBitmapButton, WoCommand<Object>)>[];
+  // The buttons with their command, icon and size of the icon.
+  final List<(WxBitmapButton, WoCommand<Object>, String, int)> _buttons =
+      <(WxBitmapButton, WoCommand<Object>, String, int)>[];
   int _wordCount = 0;
 
   /// Sets the number of words of the document.
@@ -106,20 +160,23 @@ class WxOfficeStatusBar extends WxPanel {
     if (zoom != state.zoom) registry.executeById('view.zoom', <String, Object?>{'percent': zoom});
   }
 
-  WxBitmapButton _zoomButton(String commandId, int id) {
+  WxBitmapButton _zoomButton(String commandId, int id, {String? icon, bool touch = false}) {
     final WoCommand<Object> command = registry.find(commandId)!;
+    final String name = icon ?? command.icon ?? '';
+    final int iconSize = touch ? 24 : 16;
     final WxBitmapButton button =
-        WxBitmapButton(this, id, wxArtBitmap(command.icon ?? '', 16), size: const WxSize(24, 22), style: wxBORDER_NONE);
+        WxBitmapButton(this, id, wxArtBitmap(name, iconSize),
+            size: touch ? const WxSize(44, 40) : const WxSize(24, 22), style: wxBORDER_NONE);
     button.setToolTip(woTr(command.label));
     button.bindButtonEvent((_) => registry.executeById(commandId), id);
-    _buttons.add((button, command));
+    _buttons.add((button, command, name, iconSize));
     return button;
   }
 
   /// Sets the icons again, in the colours of the current appearance.
   void makeIcons() {
-    for (final (WxBitmapButton button, WoCommand<Object> command) in _buttons) {
-      button.setBitmap(wxArtBitmap(command.icon ?? '', 16));
+    for (final (WxBitmapButton button, WoCommand<Object> _, String icon, int size) in _buttons) {
+      button.setBitmap(wxArtBitmap(icon, size));
     }
   }
 
@@ -131,7 +188,7 @@ class WxOfficeStatusBar extends WxPanel {
     _words.setLabel(woTr('{count} words', args: <String, String>{'count': '$_wordCount'}));
     _zoom.setLabel('${state.zoom} %');
     if (_sliderZoom(_slider.getValue()) != state.zoom) _slider.setValue(_sliderPosition(state.zoom));
-    for (final (WxBitmapButton button, WoCommand<Object> command) in _buttons) {
+    for (final (WxBitmapButton button, WoCommand<Object> command, String _, int _) in _buttons) {
       button.enable(enable: command.isEnabled);
     }
   }

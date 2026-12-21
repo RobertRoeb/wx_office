@@ -17,7 +17,7 @@ part of '../../wo_docx.dart';
 /// | [alignment] | `left`, `center`, `right`, `both` (justified) or `distribute` |
 /// | [indentLeft], [indentRight] | indents of the edges, -31680 to 31680 |
 /// | [indentFirstLine] | of the first line relative to the left indent; negative: hanging |
-/// | [indentSteps] | moves the left indent by this many steps of the default tab stop, to a multiple of it (Increase and Decrease indent); not below 0 |
+/// | [indentSteps] | moves the left indent by this many steps of the default tab stop, to a multiple of it (Increase and Decrease indent); not below 0. In a list it changes the level instead, as Word does |
 /// | [spaceBefore], [spaceAfter] | 0 to 31680 |
 /// | [lineSpacing], [lineRule] | in 240ths of a line for `auto`, in twips for `exact` and `atLeast`; set together (the rule `auto` if not given) |
 /// | [shading] | the background as `RRGGBB`, `none` for none |
@@ -247,7 +247,7 @@ class _WoParagraphFormatter {
     // the character based indents (…Chars) win over the twips in Word
     int? left = settings.indentLeft;
     final int? steps = settings.indentSteps;
-    if (steps != null && steps != 0) {
+    if (steps != null && steps != 0 && !_changeListLevel(paragraph, properties, steps)) {
       final int tab = max(1, document.formats.defaultTabStop);
       final int current = left ?? now().indentLeft;
       final int grid = steps > 0 ? (current ~/ tab + steps) * tab : ((current + tab - 1) ~/ tab + steps) * tab;
@@ -287,5 +287,28 @@ class _WoParagraphFormatter {
     });
 
     if (removable && properties.children.isEmpty && properties.attributes.isEmpty) p.children.remove(properties);
+  }
+
+  // Moves a paragraph in a list by [steps] levels, as far as the list has
+  // them. Direct left and first line indents go, so that those of the level
+  // apply. False if the paragraph is in no list or the list has only one
+  // level: then the indent is changed.
+  bool _changeListLevel(WoParagraph paragraph, XmlElement properties, int steps) {
+    final WoListItem? item = document.formats.listOf(paragraph);
+    if (item == null) return false;
+    bool has(int level) => level >= 0 && level < 9 && document._numbering.level(item.numId, level) != null;
+    if (!has(item.level - 1) && !has(item.level + 1)) return false;
+    int level = item.level;
+    for (int i = 0; i < steps.abs() && has(level + steps.sign); i++) {
+      level += steps.sign;
+    }
+    if (level != item.level) {
+      _removeChildrenW(properties, 'numPr');
+      final XmlElement numPr = _ensureChildW(properties, 'numPr', _pPrOrder);
+      numPr.children.add(_newW(numPr, 'ilvl', val: '$level'));
+      numPr.children.add(_newW(numPr, 'numId', val: '${item.numId}'));
+    }
+    _removeListIndents(properties);
+    return true;
   }
 }

@@ -85,6 +85,8 @@ const Map<String, ({int grid, String body})> woIcons = <String, ({int grid, Stri
   'view.navigation': (grid: 16, body: r'''<path d="M1.5 1.5h13v13h-13z M5.5 1.5v13"/><path d="M7.5 4.5h5M8.5 7.5h4M8.5 10.5h4" stroke="#3d7dca"/>'''),
   'view.zoom_in': (grid: 16, body: r'''<path d="M11 6.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0z M10 10l4.5 4.5"/><path d="M4.5 6.5h4M6.5 4.5v4" stroke="#3d7dca"/>'''),
   'view.zoom_out': (grid: 16, body: r'''<path d="M11 6.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0z M10 10l4.5 4.5"/><path d="M4.5 6.5h4" stroke="#3d7dca"/>'''),
+  'view.plus': (grid: 16, body: r'''<path d="M2.5 8h11M8 2.5v11"/>'''),
+  'view.minus': (grid: 16, body: r'''<path d="M2.5 8h11"/>'''),
   'view.fit_page': (grid: 16, body: r'''<path d="M1.5 4.5v-3h3M11.5 1.5h3v3M14.5 11.5v3h-3M4.5 14.5h-3v-3"/><path d="M5.5 3.5h5v9h-5z" stroke="#3d7dca"/>'''),
   'view.fit_width': (grid: 16, body: r'''<path d="M4.5 1.5v13M11.5 1.5v13"/><path d="M1 8h14M3 6l-2 2 2 2M13 6l2 2-2 2" stroke="#3d7dca"/>'''),
   'view.zoom_100': (grid: 16, body: r'''<path d="M3.5 4v8.5M2 5.5L3.5 4 M12.5 4v8.5M11 5.5l1.5-1.5"/><path d="M7 5.5h2v2H7z M7 9.5h2v2H7z" fill="#3d7dca" stroke="none"/>'''),

@@ -15,7 +15,8 @@ abstract interface class WoMainCommandHost {
   /// The state the commands change.
   WoEditorState get state;
 
-  /// Shows [text] in the status bar.
+  /// Shows [text] in the status bar, in touch mode in an info bar that
+  /// disappears again.
   void showMessage(String text);
 
   /// Shows a new empty document: in a new window, a new browser tab or in
