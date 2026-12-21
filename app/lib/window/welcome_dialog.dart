@@ -5,8 +5,14 @@
 import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
 
+import '../art/welcome_picture.dart';
+
 const String _wxOfficeUrl = 'https://github.com/RobertRoeb/wx_office';
 const String _wxDartUrl = 'https://github.com/RobertRoeb/wx_dart';
+
+// The space around the content, and the border of a dialog on a phone.
+const int _border = 16;
+const int _frame = 5;
 
 /// Shows the welcome dialog over [parent]; [onClosed] is called after it.
 void woShowWelcome(WxWindow parent, void Function() onClosed) =>
@@ -17,14 +23,22 @@ void woShowLicence(WxWindow parent) => _WxLicenceDialog(parent).showModal((int r
 
 // A dialog with a heading, paragraphs and links.
 class _WxTextDialog extends WxDialog {
-  _WxTextDialog(WxWindow parent, String title) : super(parent, -1, title);
+  _WxTextDialog(WxWindow parent, String title)
+      : _width = _contentWidth(),
+        super(parent, -1, title);
 
-  static const int _textWidth = 440;
+  // The width of the content: on a phone, where the dialog is as wide as the
+  // screen, what the borders of the dialog and its content leave of it.
+  static int _contentWidth() {
+    const int width = 440;
+    if (!wxTheApp.isTouch()) return width;
+    // (wxDart Flutter may not know the size of the screen yet at the start)
+    return (wxGetSystemSettings().getMetric(wxSYS_SCREEN_X) - 2 * (_border + _frame)).clamp(280, width);
+  }
+
+  final int _width;
 
   final WxBoxSizer _sizer = WxBoxSizer(wxVERTICAL);
-
-  // (a phone is narrower than the text of the desktop)
-  int get _width => wxTheApp.isTouch() ? 300 : _textWidth;
 
   void _addText(String text, {bool heading = false}) {
     final WxStaticText label = WxStaticText(this, -1, text);
@@ -32,15 +46,15 @@ class _WxTextDialog extends WxDialog {
       label.setFont(WxFont(16, weight: wxFONTWEIGHT_BOLD));
     }
     label.wrap(_width);
-    _sizer.add(label, flag: wxLEFT | wxRIGHT | wxTOP, border: 16);
+    _sizer.add(label, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
   }
 
   void _addLink(String label, String url) {
-    _sizer.add(WxHyperlinkCtrl(this, -1, label, url), flag: wxLEFT | wxRIGHT | wxTOP, border: 16);
+    _sizer.add(WxHyperlinkCtrl(this, -1, label, url), flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
   }
 
   void _finish() {
-    _sizer.addSizer(createStdDialogButtonSizer(wxOK), flag: wxEXPAND | wxALL, border: 16);
+    _sizer.addSizer(createStdDialogButtonSizer(wxOK), flag: wxEXPAND | wxALL, border: _border);
     setSizerAndFit(_sizer);
     centreOnParent();
   }
@@ -48,17 +62,20 @@ class _WxTextDialog extends WxDialog {
 
 class _WxWelcomeDialog extends _WxTextDialog {
   _WxWelcomeDialog(WxWindow parent) : super(parent, woTr('Welcome')) {
-    _addText(woTr('Welcome to WxOffice Writer'), heading: true);
+    _sizer.add(WxStaticBitmap(this, -1, wxWelcomePicture(_width)), flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
+    _addText(woTr('WxOffice Writer'), heading: true);
     _addText(woTr('This is a proof of concept: keep a copy of your data.'));
     _addText(woTr('The goal is a fully functional word processor that runs in a browser and natively on the desktop, '
         'and that works on DOCX files without loss of data.'));
     _addText(woTr('Main features implemented: new, open and save, text formatting, paragraph formatting, lists, '
         'copy and paste, drag and drop.'));
     _addText(woTr('This is free software, feel free to contribute. Have a look at the projects:'));
-    _addLink(woTr('WxOffice on GitHub'), _wxOfficeUrl);
-    _addLink(woTr('wxDart on GitHub'), _wxDartUrl);
+    final WxBoxSizer links = WxBoxSizer(wxHORIZONTAL);
+    links.add(WxHyperlinkCtrl(this, -1, woTr('WxOffice on GitHub'), _wxOfficeUrl), flag: wxRIGHT, border: 24);
+    links.add(WxHyperlinkCtrl(this, -1, woTr('wxDart on GitHub'), _wxDartUrl));
+    _sizer.addSizer(links, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
     const int id = 5920;
-    _sizer.add(WxButton(this, id, woTr('Licence and contributors')), flag: wxLEFT | wxRIGHT | wxTOP, border: 16);
+    _sizer.add(WxButton(this, id, woTr('Licence and contributors')), flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
     bindButtonEvent((_) => woShowLicence(this), id);
     _finish();
   }
