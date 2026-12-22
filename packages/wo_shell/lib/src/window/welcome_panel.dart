@@ -14,18 +14,18 @@ const int _border = 16;
 const int _frame = 5;
 
 /// The welcome text of the start page: picture, what wxoffice is, links and
-/// the licence. It scrolls when it is higher than the room it has.
+/// the licence. It scrolls when it is higher than the room it has, and
+/// wraps its text to its width (at most [maxWidth]).
 ///
 /// ```dart
-/// final WxWelcomePanel welcome = WxWelcomePanel(frame, width: 440);
+/// backstage.addItem(id, 'Start', page: WxWelcomePanel(backstage));
 /// ```
 class WxWelcomePanel extends WxScrolledWindow {
-  /// Creates the panel with texts [width] pixels wide.
-  WxWelcomePanel(WxWindow parent, {required int width})
-      : _width = width,
-        super(parent, -1, style: wxBORDER_NONE) {
+  /// Creates the panel.
+  WxWelcomePanel(WxWindow parent) : super(parent, -1, style: wxBORDER_NONE) {
     setScrollRate(0, 10);
-    _sizer.add(WxStaticBitmap(this, -1, wxWelcomePicture(_width)), flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
+    _picture = WxStaticBitmap(this, -1, wxWelcomePicture(_width));
+    _sizer.add(_picture, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
     _addText('WxOffice', heading: true);
     _addText(woTr('This is a proof of concept: keep a copy of your data.'));
     _addText(woTr('The goal is a word processor and a paint program that run in a browser and natively on the '
@@ -37,15 +37,18 @@ class WxWelcomePanel extends WxScrolledWindow {
     final WxBoxSizer links = WxBoxSizer(wxHORIZONTAL);
     links.add(WxHyperlinkCtrl(this, -1, woTr('WxOffice on GitHub'), _wxOfficeUrl), flag: wxRIGHT, border: 24);
     links.add(WxHyperlinkCtrl(this, -1, woTr('wxDart on GitHub'), _wxDartUrl));
-    _sizer.addSizer(links, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
-    const int id = 5920;
-    _sizer.add(WxButton(this, id, woTr('Licence and contributors')), flag: wxALL, border: _border);
-    bindButtonEvent((_) => woShowLicence(this), id);
+    _sizer.addSizer(links, flag: wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, border: _border);
     setSizer(_sizer);
     fitInside();
+    bindSizeEvent(_onSize);
   }
 
-  final int _width;
+  /// The widest the text gets.
+  static const int maxWidth = 560;
+
+  int _width = 440;
+  late final WxStaticBitmap _picture;
+  final List<(WxStaticText, String)> _texts = <(WxStaticText, String)>[];
   final WxBoxSizer _sizer = WxBoxSizer(wxVERTICAL);
 
   void _addText(String text, {bool heading = false}) {
@@ -54,7 +57,31 @@ class WxWelcomePanel extends WxScrolledWindow {
       label.setFont(WxFont(16, weight: wxFONTWEIGHT_BOLD));
     }
     label.wrap(_width);
+    _texts.add((label, text));
     _sizer.add(label, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
+  }
+
+  // the text follows the width of the panel (a phone, a narrow window)
+  void _onSize(WxSizeEvent event) {
+    event.skip();
+    final int client = getClientSize().x;
+    if (client <= 0) {
+      return;
+    }
+    final int width = (client - 2 * _border - 20).clamp(200, maxWidth);
+    if ((width - _width).abs() < 8) {
+      return;
+    }
+    _width = width;
+    final WxBitmapBundle picture = wxWelcomePicture(width);
+    _picture.setBitmap(picture);
+    // (the control would keep the size of the old picture)
+    _picture.setMinSize(picture.getDefaultSize());
+    for (final (WxStaticText label, String text) in _texts) {
+      label.setLabel(text);
+      label.wrap(width);
+    }
+    fitInside();
   }
 }
 

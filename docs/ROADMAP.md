@@ -1840,6 +1840,37 @@ Proposed 2026-12-20 (may change as the work shows):
     dialog, Windows, Linux.
   - Open: a recent-files list on the start page; templates button; in
     Web the old `?doc=N` numbering of new documents stays.
+- ☑ Start page as an always shown backstage (2026-12-22):
+  - Decision (2026-12-22, by the user): the start page looks like the
+    backstage of the programs, for a consistent design, and is adaptive:
+    on the desktop the sidebar is always there (as if File were always
+    pressed); in touch mode there is a hamburger button in the app bar,
+    the drawer slides in with the sidebar, and choosing an item shows its
+    page. The first item does not go back or close anything: it shows the
+    landing page (the welcome text).
+  - wo_shell: `WxStartFrame` is now a `WxAdaptiveFrame` (app bar in Web
+    and Flutter only; wxDart Native would show it as a tool bar) with a
+    standalone `WxRibbonBackstage` (`WxRibbonMSOArtProvider`, as the
+    ribbons): Start (`WxWelcomePanel`), New (a list with the programs),
+    Open (Browse, Open from other places), Licence and contributors.
+    `WxWelcomePanel` wraps its text and draws its picture for its width
+    (at most 560 px).
+  - wxDart (shared ribbon code, all three ports; wxDart PR, not committed
+    by Claude): `WxRibbonBackstage.standalone(parent, {id, art})`,
+    `getSidebar()`, `isStandalone()`. The sidebar is now a window of its
+    own (in a panel, as in `WxDataViewBook`), so that it can go into the
+    drawer (`setDrawerFromWindow`); a standalone backstage in a
+    `WxAdaptiveFrame` in touch mode gives the page the whole width and
+    `hideBackstage` closes the drawer. wxDart Web (`wxc.js`): measuring
+    the drawer slot no longer lets the closed drawer slide visibly at the
+    start.
+  - Tested: Web (desktop and phone width, drawer with hamburger, New →
+    Writer, the writer's own File backstage still works, back to the start
+    page, no console errors), Native macOS (sidebar always shown, New →
+    Writer, closing it brings the start page back, Quit). Flutter macOS:
+    builds and shows the desktop layout; clicks and the drawer not tested
+    (the window opens on another desktop where computer use cannot reach
+    it). Not tested: Windows, Linux, a real phone.
 - Before the new repository is cloned on another computer: update the
   bridge libraries for Linux and Windows on
   https://wxdesigner-software.com/downloads/ to 0.9.39 (older as of

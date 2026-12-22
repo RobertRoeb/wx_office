@@ -1,4 +1,5 @@
-// The start page: the welcome text and the programs of wxoffice.
+// The start page: a backstage that is always shown, with the welcome text
+// as its first page.
 
 import 'dart:async';
 
@@ -9,115 +10,141 @@ import '../art/art.dart';
 import 'app_kinds.dart';
 import 'welcome_panel.dart';
 
-/// The start page of wxoffice: the welcome text, and a button for every
-/// program of [woAppKinds] and one to open a file of any of them.
+/// The start page of wxoffice. It looks like the backstage (File) of the
+/// programs: a sidebar with Start (the welcome text, [WxWelcomePanel]),
+/// New (a document of every program of [woAppKinds]), Open (the file
+/// chooser of the system, or other places) and the licence.
 ///
-/// On the desktop the welcome text is on the left and the buttons on the
-/// right; in touch mode (a phone, a tablet, a window narrower than 700
-/// pixels) the buttons are on top. When a program has shown its window,
-/// the start page is hidden; it is shown again with [showStart] when the
-/// last document window has been closed (see `woDocumentWindowClosed`).
+/// It is a [WxAdaptiveFrame] with a standalone [WxRibbonBackstage]: on the
+/// desktop the sidebar is always there; in touch mode (a phone, a tablet, a
+/// window narrower than 700 pixels) the page takes the whole window and the
+/// sidebar is in the drawer, opened with the button of the app bar.
+///
+/// When a program has shown its window, the start page is hidden; it is
+/// shown again with [showStart] when the last document window has been
+/// closed (see `woDocumentWindowClosed`).
 ///
 /// ```dart
 /// WxStartFrame.showStart();
 /// ```
-class WxStartFrame extends WxFrame {
+class WxStartFrame extends WxAdaptiveFrame {
   WxStartFrame._() : super(null, -1, 'WxOffice', size: const WxSize(980, 660)) {
+    // the app bar with the button of the drawer, in touch mode (wxDart
+    // Native would show it as a tool bar on the desktop)
+    if (wxIsWeb() || wxUsesFlutter()) {
+      createAppBar('WxOffice').realize();
+    }
+    // the art of the ribbons of the programs (see WxMainRibbon)
+    _backstage = WxRibbonBackstage.standalone(this, art: WxRibbonMSOArtProvider());
+    _backstage.setSidebarWidth(240);
+    _build();
+    final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
+    sizer.add(_backstage, proportion: 1, flag: wxEXPAND);
+    setSizer(sizer);
+    setDrawerFromWindow(_backstage.getSidebar());
+    setDrawerTitle('WxOffice');
     bindSysColourChangedEvent(_onSysColourChanged);
     bindCloseWindowEvent(_onClose);
-    _build();
     centre();
   }
 
   static WxStartFrame? _instance;
 
-  /// Shows the start page; makes it the first time.
+  /// Shows the start page with the welcome text; makes it the first time.
   static void showStart() {
     final WxStartFrame frame = _instance ??= WxStartFrame._();
     frame._busy = false;
+    frame._backstage.selectItem(_startItem);
     frame.show();
     frame.raise();
   }
 
-  bool _touch = false;
-  WxWindow? _actions;
-  WxWindow? _welcome;
-  WxWindow? _line;
+  static const int _startItem = 5960;
+  static const int _newItem = 5961;
+  static const int _openItem = 5962;
+  static const int _licenceItem = 5963;
+  static const int _newList = 5964;
+  static const int _openList = 5965;
+
+  late final WxRibbonBackstage _backstage;
+
+  // the icons of the sidebar and the lists, made again for dark mode
+  final List<void Function()> _iconMakers = <void Function()>[];
+  String _iconForeground = '';
 
   // a program is starting: further clicks wait for it
   bool _busy = false;
 
-  // ---- Layout ----
+  // ---- The backstage ----
 
   void _build() {
-    _actions?.destroy();
-    _welcome?.destroy();
-    _line?.destroy();
-    final bool touch = _touch = wxTheApp.isTouch();
-    final WxPanel actions = _buildActions(touch);
-    final int clientWidth = getClientSize().x;
-    final int width = touch ? ((clientWidth > 0 ? clientWidth : 360) - 40).clamp(260, 640) : 440;
-    final WxWelcomePanel welcome = WxWelcomePanel(this, width: width);
-    _actions = actions;
-    _welcome = welcome;
-    final WxStaticLine line = _line = WxStaticLine(this, -1, style: touch ? wxLI_HORIZONTAL : wxLI_VERTICAL);
-    final WxBoxSizer sizer = WxBoxSizer(touch ? wxVERTICAL : wxHORIZONTAL);
-    if (touch) {
-      sizer.add(actions, flag: wxEXPAND);
-      sizer.add(line, flag: wxEXPAND);
-      sizer.add(welcome, proportion: 1, flag: wxEXPAND);
-    } else {
-      sizer.add(welcome, proportion: 3, flag: wxEXPAND);
-      sizer.add(line, flag: wxEXPAND);
-      sizer.add(actions, proportion: 2, flag: wxEXPAND);
-    }
-    setSizer(sizer);
-    layout();
-  }
-
-  // The buttons: one per program and Open. On the desktop in a column, each
-  // with the line below it; in touch mode in a row.
-  WxPanel _buildActions(bool touch) {
-    final WxPanel panel = WxPanel(this, -1);
-    final WxBoxSizer sizer = WxBoxSizer(touch ? wxHORIZONTAL : wxVERTICAL);
-    int id = 5940;
-    void addButton(String label, String subtitle, String icon, void Function() onClick) {
-      final int buttonId = id++;
-      final WxButton button = WxButton(panel, buttonId, label);
-      button.setBitmap(wxArtBitmap(icon, touch ? 24 : 32), direction: touch ? wxTOP : wxLEFT);
-      panel.bindButtonEvent((_) => onClick(), buttonId);
-      if (touch) {
-        sizer.add(button, proportion: 1, flag: wxALL, border: 6);
-        return;
-      }
-      sizer.add(button, flag: wxEXPAND | wxLEFT | wxRIGHT | wxTOP, border: 16);
-      final WxStaticText text = WxStaticText(panel, -1, subtitle);
-      sizer.add(text, flag: wxLEFT | wxRIGHT | wxTOP, border: 16);
+    final WxRibbonBackstage backstage = _backstage;
+    void addItem(int id, String label, String icon, {WxWindow? page}) {
+      final WxRibbonBackstageItem item = backstage.addItem(id, label, icon: wxArtBitmap(icon, 24), page: page);
+      _iconMakers.add(() => item.icon = wxArtBitmap(icon, 24));
     }
 
-    if (!touch) {
-      final WxStaticText heading = WxStaticText(panel, -1, woTr('Start'));
-      heading.setFont(WxFont(16, weight: wxFONTWEIGHT_BOLD));
-      sizer.add(heading, flag: wxLEFT | wxRIGHT | wxTOP, border: 16);
-    }
+    // Start: the welcome text
+    addItem(_startItem, woTr('Start'), 'file.info', page: WxWelcomePanel(backstage));
+    backstage.addSeparator();
+
+    // New: a document of every program
+    final WxRibbonBackstageList newList = WxRibbonBackstageList(backstage, id: _newList, title: woTr('New'));
     for (final WoAppKind kind in woAppKinds) {
-      addButton(woTr(kind.title), woTr(kind.subtitle), kind.icon, () => _start(kind.newDocument));
+      newList.addEntry(woTr(kind.title), subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32));
     }
-    addButton(woTr('Open'), _openSubtitle(), 'file.open', _open);
-    panel.setSizer(sizer);
-    return panel;
-  }
+    _iconMakers.add(() {
+      final List<WxRibbonBackstageListEntry> entries = newList.getEntries();
+      for (int i = 0; i < entries.length; i++) {
+        entries[i].icon = wxArtBitmap(woAppKinds[i].icon, 32);
+      }
+      newList.refresh();
+    });
+    newList.bindRibbonBackstageListClickedEvent((WxRibbonBackstageEvent event) {
+      final int index = event.getIndex();
+      if (index >= 0 && index < woAppKinds.length) {
+        _start(woAppKinds[index].newDocument);
+      }
+    }, _newList);
+    addItem(_newItem, woTr('New'), 'file.new', page: newList);
 
-  String _openSubtitle() => woTr('A file: {types}', args: <String, String>{
-        'types': <String>[for (final WoAppKind kind in woAppKinds) woTr(kind.fileTypes)].join(', '),
-      });
+    // Open: the file chooser of the system, or other places
+    final WxRibbonBackstageList openList = WxRibbonBackstageList(backstage, id: _openList, title: woTr('Open'));
+    openList.addEntry(woTr('Browse'),
+        subtitle: wxIsWeb() ? woTr('A file on this device') : woTr('A file on this computer'),
+        icon: wxArtBitmap('file.open', 32));
+    openList.addEntry(woTr('Open from other places'),
+        subtitle: wxIsWeb()
+            ? woTr('The storage of this browser, or a cloud service')
+            : woTr('The documents folder, or a cloud service'),
+        icon: wxArtBitmap('file.open', 32));
+    _iconMakers.add(() {
+      for (final WxRibbonBackstageListEntry entry in openList.getEntries()) {
+        entry.icon = wxArtBitmap('file.open', 32);
+      }
+      openList.refresh();
+    });
+    openList.bindRibbonBackstageListClickedEvent(
+        (WxRibbonBackstageEvent event) => _open(otherPlaces: event.getIndex() == 1), _openList);
+    addItem(_openItem, woTr('Open'), 'file.open', page: openList);
+
+    backstage.addSeparator();
+    addItem(_licenceItem, woTr('Licence and contributors'), 'file.info');
+    bindRibbonBackstageItemClickedEvent((_) => woShowLicence(this), _licenceItem);
+    _iconForeground = wxArtForeground();
+  }
 
   void _onSysColourChanged(WxSysColourChangedEvent event) {
     event.skip();
-    if (wxTheApp.isTouch() != _touch) {
-      // not while the event goes to the windows that are replaced
-      Timer(Duration.zero, _build);
+    final String foreground = wxArtForeground();
+    if (foreground == _iconForeground) {
+      return;
     }
+    _iconForeground = foreground;
+    for (final void Function() make in _iconMakers) {
+      make();
+    }
+    _backstage.getSidebar().refresh();
   }
 
   // ---- Starting a program ----
@@ -141,7 +168,7 @@ class WxStartFrame extends WxFrame {
     hide();
   }
 
-  void _open() {
+  void _open({required bool otherPlaces}) {
     if (_busy) {
       return;
     }
@@ -155,25 +182,38 @@ class WxStartFrame extends WxFrame {
       final String own = <String>[for (final String extension in kind.extensions) '*.$extension'].join(';');
       wildcard.write('|${woTr(kind.fileTypes)} ($own)|$own');
     }
+    if (otherPlaces) {
+      final WxFileStoreDialog dialog = WxFileStoreDialog(this, woTr('Open'), wildcard: wildcard.toString());
+      dialog.showModal((int ret, Object? _) {
+        final WxFileStoreFile? file = dialog.getFile();
+        if (ret == wxID_OK && file != null) {
+          _openFile(file);
+        }
+      });
+      return;
+    }
     final WxFileDialog dialog = WxFileDialog(this, woTr('Open'),
         defaultWildCard: wildcard.toString(), style: wxFD_OPEN | wxFD_FILE_MUST_EXIST);
     dialog.showModal((int ret, Object? _) {
       // taken in the callback: wxDart Native destroys the dialog after it
       final WxFileStoreFile? file = ret == wxID_OK ? dialog.getStoreFile() : null;
-      if (file == null) {
+      if (file != null) {
+        _openFile(file);
+      }
+    });
+  }
+
+  void _openFile(WxFileStoreFile file) {
+    for (final WoAppKind kind in woAppKinds) {
+      if (kind.opens(file.name)) {
+        _start(() => kind.openFile(file));
         return;
       }
-      for (final WoAppKind kind in woAppKinds) {
-        if (kind.opens(file.name)) {
-          _start(() => kind.openFile(file));
-          return;
-        }
-      }
-      final WxMessageDialog error = WxMessageDialog(
-          this, woTr('{name} is not a file of WxOffice.', args: <String, String>{'name': file.name}),
-          caption: 'WxOffice', style: wxOK | wxICON_ERROR);
-      error.showModal((int ret, Object? _) {});
-    });
+    }
+    final WxMessageDialog error = WxMessageDialog(
+        this, woTr('{name} is not a file of WxOffice.', args: <String, String>{'name': file.name}),
+        caption: 'WxOffice', style: wxOK | wxICON_ERROR);
+    error.showModal((int ret, Object? _) {});
   }
 
   // Closing the start page ends the application when no document is open;
