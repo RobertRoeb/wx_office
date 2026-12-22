@@ -51,6 +51,14 @@ class WxStartFrame extends WxAdaptiveFrame {
   static WxStartFrame? _instance;
 
   /// Shows the start page with the welcome text; makes it the first time.
+  /// Destroys the start page, if there is one (the end of a quit: in
+  /// wxDart Native the application ends with its last window).
+  static void closeStart() {
+    final WxStartFrame? frame = _instance;
+    _instance = null;
+    frame?.destroy();
+  }
+
   static void showStart() {
     final WxStartFrame frame = _instance ??= WxStartFrame._();
     frame._busy = false;
@@ -221,7 +229,16 @@ class WxStartFrame extends WxAdaptiveFrame {
   void _onClose(WxCloseEvent event) {
     if (event.canVeto() && woHasDocumentWindows) {
       event.veto(true);
-      hide();
+      if (isShown()) {
+        hide();
+        return;
+      }
+      // Hidden, so not the close button: Quit (wxDart Native on macOS
+      // closes all windows one after the other and stops at the first
+      // veto, this one). The document windows close now (with changes
+      // they ask); the application ends after the last of them.
+      woQuitPending = true;
+      woCloseDocumentWindows();
       return;
     }
     _instance = null;

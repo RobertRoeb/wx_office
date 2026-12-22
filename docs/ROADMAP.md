@@ -1878,6 +1878,35 @@ Proposed 2026-12-20 (may change as the work shows):
   desktop the label stays. Tested in Web (phone width: hamburger, opens the
   backstage; desktop width: "File" again); Native and Flutter analysed
   only (Native has no touch mode on the desktop).
+- ☑ Paste twice quickly, and Quit with the start page (2026-12-22):
+  - Bug (reported by the user, Linux): a second Paste before the first
+    was done opened the clipboard again while it was still open (open()
+    and close() lie around the await of `getDataAsync`), and wxWidgets
+    asserts. Fix: `WxMainFrame.paste()` queues the pastes of all windows
+    (`_pasting`), `close()` is in a `finally`. Tested in Native macOS
+    (three quick pastes give the text three times, nothing in the log;
+    whether wxMac has the assert at all is not known); not tested on
+    Linux, where it was seen.
+  - Bug found while testing: Quit (Native macOS) with changes did nothing.
+    wxDart Native's Quit closes all windows one after the other and stops
+    at the first veto, and the hidden start page vetoed first. Now the
+    hidden start page, when asked to close while documents are open,
+    takes it as Quit: `woQuitPending`, `woCloseDocumentWindows()` (the
+    windows with changes ask), and the application ends after the last
+    document window (`woDocumentWindowClosed` destroys the start page).
+    Cancel or a failed save clears it (`woQuitCancelled`). The same for a
+    vetoed `QueryEndSession` (all document windows close, also those of
+    the other program). `woDocumentWindowOpened/Closed` take the window.
+    Tested in Native macOS (Quit → Cancel → Quit → Don't save ends the
+    app) and Web (Close returns to the start page); Flutter analysed only.
+  - wxDart gap: `WxWindow.close()` exists in Native but not in Web and
+    Flutter (only `WxTopLevelWindow.close()`); wxWidgets has it in
+    `wxWindow`. Noted for a wxDart PR, not changed.
+  - wxDart (for a wxDart PR, not committed by Claude; Native in the
+    hand-written `utils.dart`): `wxLoadBytesFromResource(filename,
+    returnBytes, {subdir})` in all three ports, the bytes of a resource
+    (for the font files of the text tool of WoPaint, next). Not used yet;
+    compiled in Web, analysed in Native and Flutter.
 - Before the new repository is cloned on another computer: update the
   bridge libraries for Linux and Windows on
   https://wxdesigner-software.com/downloads/ to 0.9.39 (older as of

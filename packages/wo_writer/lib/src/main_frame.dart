@@ -68,7 +68,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _showDocumentInfo();
     bindCharHookEvent(_onCharHook);
     _openFrames.add(this);
-    woDocumentWindowOpened();
+    woDocumentWindowOpened(this);
     bindCloseWindowEvent(_onClose);
     layout();
     // the caret is shown at the start of the document
@@ -143,10 +143,14 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         _save(session).then((bool saved) {
           if (saved) {
             then();
+          } else {
+            woQuitCancelled();
           }
         });
       } else if (ret == wxID_NO) {
         then();
+      } else {
+        woQuitCancelled();
       }
     });
   }
@@ -275,15 +279,30 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     return ok;
   }
 
+  // The pastes not finished yet, of all windows: one after the other, since
+  // the clipboard is open from open() until the asynchronous read is done,
+  // and wxWidgets (wxDart Native) asserts when it is opened again before
+  // it was closed (a quick second Ctrl+V).
+  static Future<void> _pasting = Future<void>.value();
+
   @override
-  void paste() => unawaited(_paste());
+  void paste() {
+    final Future<void> next = _pasting.then((_) => _paste());
+    _pasting = next.catchError((Object _) {});
+    unawaited(next);
+  }
 
   Future<void> _paste() async {
     final WxClipboard clipboard = wxGetClipboard();
     if (!clipboard.open()) return;
     final WxTextDataObject data = WxTextDataObject('');
-    final bool ok = await clipboard.getDataAsync(data);
-    clipboard.close();
+    final bool ok;
+    try {
+      ok = await clipboard.getDataAsync(data);
+    } finally {
+      clipboard.close();
+    }
+    if (isBeingDeleted()) return;
     if (!ok) {
       showMessage(woTr('The clipboard has no text.'));
       return;
@@ -696,11 +715,15 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       for (final WxMainFrame frame in _openFrames)
         if (frame._session.isModified) frame,
     ];
-    if (modified.isEmpty || !event.canVeto()) {
+    // (another program's windows may have started the quit already)
+    if ((modified.isEmpty && !woQuitPending) || !event.canVeto()) {
       return;
     }
     event.veto(true);
-    for (final WxMainFrame frame in modified) {
+    // the windows ask; when the last one has gone, the quit goes on
+    // (woDocumentWindowClosed); the others close at once
+    woQuitPending = true;
+    for (final WxMainFrame frame in List<WxMainFrame>.of(_openFrames)) {
       frame.close();
     }
   }
@@ -720,7 +743,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // this one goes: wxDart Native would end the application otherwise)
   void _destroyFrame() {
     _openFrames.remove(this);
-    woDocumentWindowClosed();
+    woDocumentWindowClosed(this);
     destroy();
   }
 

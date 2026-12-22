@@ -67,6 +67,8 @@ class WxOfficeApp extends WxApp {
     WxMainFrame.onQueryEndSession(event);
     if (woPaintLoaded) {
       woPaintQueryEndSession(event);
+      // a modified image started the quit: the writer's windows close too
+      if (woQuitPending) WxMainFrame.onQueryEndSession(event);
     }
     // the windows go now: the start page does not come back
     if (!event.canVeto() || !event.getVeto()) {

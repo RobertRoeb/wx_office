@@ -80,26 +80,49 @@ WoAppKind? woAppKind(String id) {
 
 // ---- Document windows ----
 
-int _documentWindows = 0;
+// The windows showing a document.
+final List<WxTopLevelWindow> _documentWindows = <WxTopLevelWindow>[];
 
 /// Set when the session ends (Quit, the browser tab is left): the start
 /// page does not come back then.
 bool woSessionEnding = false;
 
+/// Set when the user asked to quit while documents had unsaved changes:
+/// the quit was vetoed and their windows ask whether to save. When the
+/// last of them has gone, the application ends (instead of showing the
+/// start page); [woQuitCancelled] clears it.
+bool woQuitPending = false;
+
+/// The user cancelled the question whether to save (or saving failed)
+/// during a quit: the application goes on.
+void woQuitCancelled() => woQuitPending = false;
+
 /// Whether a window shows a document.
-bool get woHasDocumentWindows => _documentWindows > 0;
+bool get woHasDocumentWindows => _documentWindows.isNotEmpty;
+
+/// Asks all windows showing a document to close (as their close buttons
+/// do: those with changes ask whether to save).
+void woCloseDocumentWindows() {
+  for (final WxTopLevelWindow window in List<WxTopLevelWindow>.of(_documentWindows)) {
+    window.close();
+  }
+}
 
 /// A window showing a document has been created.
-void woDocumentWindowOpened() => _documentWindows++;
+void woDocumentWindowOpened(WxTopLevelWindow window) => _documentWindows.add(window);
 
 /// A window showing a document is about to be destroyed: call this before
 /// destroying it. When it was the last one, the start page is shown
 /// again (in wxDart Native before the window goes, so that the application
 /// does not end).
-void woDocumentWindowClosed() {
-  _documentWindows--;
-  if (_documentWindows <= 0 && !woSessionEnding) {
-    _documentWindows = 0;
-    WxStartFrame.showStart();
+void woDocumentWindowClosed(WxTopLevelWindow window) {
+  _documentWindows.remove(window);
+  if (_documentWindows.isNotEmpty || woSessionEnding) return;
+  if (woQuitPending) {
+    // the quit goes on: the last window
+    woSessionEnding = true;
+    WxStartFrame.closeStart();
+    return;
   }
+  WxStartFrame.showStart();
 }

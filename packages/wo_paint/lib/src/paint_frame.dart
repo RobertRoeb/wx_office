@@ -92,7 +92,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     _showSession();
     bindCharHookEvent(_onCharHook);
     _openFrames.add(this);
-    woDocumentWindowOpened();
+    woDocumentWindowOpened(this);
     bindCloseWindowEvent(_onClose);
     layout();
     _view.setFocus();
@@ -374,10 +374,14 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
         _save().then((bool saved) {
           if (saved) {
             then();
+          } else {
+            woQuitCancelled();
           }
         });
       } else if (ret == wxID_NO) {
         then();
+      } else {
+        woQuitCancelled();
       }
     });
   }
@@ -394,11 +398,15 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
       for (final WxPaintFrame frame in _openFrames)
         if (frame._session.isModified) frame,
     ];
-    if (modified.isEmpty || !event.canVeto()) {
+    // (another program's windows may have started the quit already)
+    if ((modified.isEmpty && !woQuitPending) || !event.canVeto()) {
       return;
     }
     event.veto(true);
-    for (final WxPaintFrame frame in modified) {
+    // the windows ask; when the last one has gone, the quit goes on
+    // (woDocumentWindowClosed); the others close at once
+    woQuitPending = true;
+    for (final WxPaintFrame frame in List<WxPaintFrame>.of(_openFrames)) {
       frame.close();
     }
   }
@@ -417,7 +425,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   void _destroyFrame() {
     _session.history.removeListener(_onImageChanged);
     _openFrames.remove(this);
-    woDocumentWindowClosed();
+    woDocumentWindowClosed(this);
     destroy();
   }
 
