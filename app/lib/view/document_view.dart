@@ -1506,6 +1506,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // The font to draw with: the font the layout measured with (e.g.
   // Carlito for Calibri), the generic family as fallback.
   (WxFont, double) _font(WxDC dc, WoFontMetrics metrics, double size, bool bold, bool italic) {
+    if ((wxIsLinux() || wxIsMSW()) && wxUsesNative()) {
+      // Windows and Linux scale fonts to 96dpi, everyone else to 72dpi
+      size /= 1.333;
+    }
     final (String, double, bool, bool) key = (metrics.family, size, bold || metrics.bold, italic || metrics.italic);
     final (WxFont, double)? cached = _fonts[key];
     if (cached != null) return cached;
