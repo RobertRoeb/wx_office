@@ -1871,6 +1871,13 @@ Proposed 2026-12-20 (may change as the work shows):
     builds and shows the desktop layout; clicks and the drawer not tested
     (the window opens on another desktop where computer use cannot reach
     it). Not tested: Windows, Linux, a real phone.
+- ☑ File tab as a hamburger in touch mode (2026-12-22, wish of the user):
+  wxDart `WxRibbonArtProvider.getBackstageTabWidth/drawBackstageTab`
+  (shared ribbon code, all ports; wxDart PR, not committed by Claude) draw
+  three bars instead of the label in touch mode, 48 px wide; on the
+  desktop the label stays. Tested in Web (phone width: hamburger, opens the
+  backstage; desktop width: "File" again); Native and Flutter analysed
+  only (Native has no touch mode on the desktop).
 - Before the new repository is cloned on another computer: update the
   bridge libraries for Linux and Windows on
   https://wxdesigner-software.com/downloads/ to 0.9.39 (older as of
