@@ -1,4 +1,4 @@
-// Bitmaps from the SVG icons in ../art (see ../art/README.md).
+// Bitmaps from the SVG icons in art/ of the repository (see art/README.md).
 
 import 'package:wx_dart/wx_dart.dart';
 

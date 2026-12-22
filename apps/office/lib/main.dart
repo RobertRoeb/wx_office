@@ -4,8 +4,8 @@ import 'dart:async';
 
 import 'package:wx_dart/wx_dart.dart';
 
-import 'main_frame.dart';
-import 'window/welcome_dialog.dart';
+import 'package:wo_shell/wo_shell.dart';
+import 'package:wo_writer/wo_writer.dart';
 
 /// The application object of wxoffice.
 class WxOfficeApp extends WxApp {

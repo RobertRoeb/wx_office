@@ -7,3 +7,5 @@ build/
 # libraries, see https://dart.dev/tools/pub/private-files
 /packages/*/pubspec.lock
 /wx_dart_port/*/pubspec.lock
+# written by apps/office/tool/port.dart
+pubspec_overrides.yaml

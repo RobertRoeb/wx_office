@@ -6,11 +6,11 @@ import 'dart:math';
 import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_fonts/wo_fonts.dart';
 import 'package:wo_layout/wo_layout.dart';
+import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import '../commands/editor_state.dart';
 import '../commands/text_edits.dart';
-import 'resources.dart';
 
 /// Shows the pages of a document, one below the other, and draws every
 /// word at the position the layout engine (`wo_layout`) computed in twips.

@@ -7,23 +7,17 @@ environment:
   sdk: ^3.11.0
 
 # Without a pubspec_overrides.yaml (not committed) the app uses wxDart Web
-# from pub.dev. Choose another port, or the sources of wxDart in ../../wx_dart,
-# with "dart tool/port.dart", see ../wx_dart_port/README.md.
+# from pub.dev. Choose another port, or the sources of wxDart in ../../../wx_dart,
+# with "dart tool/port.dart", see ../../wx_dart_port/README.md.
 dependencies:
   flutter:
     sdk: flutter
   wx_dart:
-    path: ../wx_dart_port/web
-  wo_core:
-    path: ../packages/wo_core
-  wo_docx:
-    path: ../packages/wo_docx
-  wo_fonts:
-    path: ../packages/wo_fonts
-  wo_hyphen:
-    path: ../packages/wo_hyphen
-  wo_layout:
-    path: ../packages/wo_layout
+    path: ../../wx_dart_port/web
+  wo_shell:
+    path: ../../packages/wo_shell
+  wo_writer:
+    path: ../../packages/wo_writer
 
 dev_dependencies:
   lints: ^6.0.0

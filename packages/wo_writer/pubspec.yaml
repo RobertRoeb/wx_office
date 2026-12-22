@@ -1,0 +1,25 @@
+name: wo_writer
+description: "The word processor of wx_office: document view, editing commands, ribbon and main window (wxDart)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  # the port is chosen by apps/office/tool/port.dart (pubspec_overrides.yaml)
+  wx_dart:
+    path: ../../wx_dart_port/web
+  wo_core:
+    path: ../wo_core
+  wo_docx:
+    path: ../wo_docx
+  wo_fonts:
+    path: ../wo_fonts
+  wo_layout:
+    path: ../wo_layout
+  wo_shell:
+    path: ../wo_shell
+
+dev_dependencies:
+  lints: ^6.0.0

@@ -16,5 +16,5 @@ Conventions, so that icons are sharp at 100 % and 200 %:
   shading, page colour) and is replaced by the current colour.
 - No `<text>`: wxDart Native renders SVG with NanoSVG, which has no text.
 
-After changing an icon run `dart run tool/gen_icons.dart` in `app/`; it
-writes `app/lib/art/icons.g.dart`.
+After changing an icon run `dart run tool/gen_icons.dart` in `packages/wo_shell/`; it
+writes `packages/wo_shell/lib/src/art/icons.g.dart`.

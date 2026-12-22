@@ -1,0 +1,19 @@
+name: wo_shell
+description: "The user interface shared by the apps of wx_office: ribbon, icons, windows, bundled resources (wxDart)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  # the port is chosen by apps/office/tool/port.dart (pubspec_overrides.yaml)
+  wx_dart:
+    path: ../../wx_dart_port/web
+  wo_core:
+    path: ../wo_core
+  wo_hyphen:
+    path: ../wo_hyphen
+
+dev_dependencies:
+  lints: ^6.0.0

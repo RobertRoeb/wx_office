@@ -3,10 +3,10 @@
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_layout/wo_layout.dart';
+import 'package:wo_shell/wo_shell.dart';
 
 import '../commands/editor_state.dart';
 import '../commands/main_commands.dart';
-import 'ribbon_spec.dart';
 
 /// Fonts offered in the font combo box: the free fonts and the Microsoft
 /// fonts they replace (see wo_fonts).

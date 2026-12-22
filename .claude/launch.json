@@ -4,7 +4,7 @@
     {
       "name": "wxoffice-web",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8710", "--directory", "app/build/html"],
+      "runtimeArgs": ["-m", "http.server", "8710", "--directory", "apps/office/build/html"],
       "port": 8710
     }
   ]

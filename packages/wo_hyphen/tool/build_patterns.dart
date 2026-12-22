@@ -7,7 +7,7 @@
 // hyph-utf8/patterns): hyph-<id>.tex (for the licence header and the
 // hyphen minimums), hyph-<id>.pat.txt and, if there is one,
 // hyph-<id>.hyp.txt. Writes data/hyph-<id>.woh and checks that it reads
-// back. Copy the files to app/lib/assets/hyphen afterwards, see
+// back. Copy the files to apps/office/lib/assets/hyphen afterwards, see
 // data/README.md.
 
 import 'dart:io';

@@ -1,12 +1,12 @@
 # Hyphenation patterns
 
 These files exist twice: here (the originals) and as a copy in
-`app/lib/assets/hyphen`, which the app loads. It is a copy and not a symbolic
+`apps/office/lib/assets/hyphen`, which the app loads. It is a copy and not a symbolic
 link because links cause trouble on Windows. After every change here, update
 the copy (in `packages/wo_hyphen`):
 
 ```sh
-cp data/* ../../app/lib/assets/hyphen/
+cp data/* ../../apps/office/lib/assets/hyphen/
 ```
 
 `dart test` in `packages/wo_hyphen` fails if the two differ.

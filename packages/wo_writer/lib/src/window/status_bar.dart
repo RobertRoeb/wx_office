@@ -6,9 +6,9 @@
 import 'dart:async';
 
 import 'package:wo_core/wo_core.dart';
+import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
-import '../art/art.dart';
 import '../commands/editor_state.dart';
 import '../commands/main_commands.dart';
 

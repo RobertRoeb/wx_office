@@ -7,6 +7,10 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
+- If you select all the text from a list and change the font, the number/bullet of the last item does not change its font style
+- Correctly move/insert/remove trailing or leading space on drag and drop if whole words are dragged. 
+- Also in Desktop mode, add "Zoom to window width" button
+- Linux/GTK and Windows use different font scaling. Currently corrected in _font(), but consider general fix in wxDart. Evaluate impact.
 - (none open; the scroll bar bug and WxClipboard were done on 2026-12-20,
   see M5.5)
 
@@ -1717,6 +1721,31 @@ Proposed 2026-12-20 (may change as the work shows):
   deferred imports on the web); `art/`, `test/corpus/`, `docs/`, `tool/`.
   The brand name is still open. First the restructuring (tested in all
   ports), then the first commit of the new repository, then WoPaint.
+- ☑ Restructuring done (2026-12-22):
+  - `app/` is now `apps/office/` (platform folders, `lib/main.dart` with
+    `WxOfficeApp`, `lib/assets/`, `web_html/`, `web_build.sh`,
+    `tool/port.dart`). The app depends only on wx_dart, wo_shell and
+    wo_writer.
+  - New package `wo_shell` (exports art, ribbon spec and `WxMainRibbon`,
+    `WxBundledResources`, welcome dialog, `WoWindowModel`; the icon tool
+    is now `packages/wo_shell/tool/gen_icons.dart`).
+  - New package `wo_writer` (`WxMainFrame`, commands and edits of the UI,
+    `WxDocumentView`, status bar, `WoDocumentSession`, ribbon content).
+  - `tool/port.dart` writes `pubspec_overrides.yaml` for the app and both
+    packages that use wxDart (all two folders deep, so the same relative
+    paths) and runs `flutter pub get` in each; `pubspec_overrides.yaml` is
+    ignored everywhere.
+  - Paths updated in CLAUDE.md, README.md, wx_dart_port/README.md,
+    art/README.md, the hyphenation READMEs, test and tool;
+    `.claude/launch.json` serves `apps/office/build/html`.
+  - Checked: package tests (wo_core 13, wo_docx 204, wo_fonts 11,
+    wo_hyphen 10, wo_layout 95), analyze of wo_shell, wo_writer and the app
+    in all three ports; Web (built-in browser), Flutter and Native on macOS
+    started, welcome dialog, typing/paste and bold. Not tested: Windows,
+    Linux. The bridge library had to be linked again (`make -f
+    makefile.osx`; it was missing from wx_bridge).
+  - Left for M6: deferred loading of document types on the web (once
+    there is a second one), WoPaint.
 - Before the new repository is cloned on another computer: update the
   bridge libraries for Linux and Windows on
   https://wxdesigner-software.com/downloads/ to 0.9.39 (older as of
@@ -1731,14 +1760,23 @@ Proposed 2026-12-20 (may change as the work shows):
 - Selection later
 
 ## M7 — PDF export ☐
-- European scripts first, then CJK; fonts embedded as subsets
+- European scripts first
+- later CJK; fonts embedded as subsets (in wxDart)
 
 ## M8 — Tables, headers/footers, table of contents ☐
+- Page breaks, column breaks, section breaks
+- Add "Move to page" mini dialog when clicking on page in status bar
+- Search and replace dialog or mini-window
 
-## M9 — Drag and Drop ☐
+## M9 — Drag and Drop and complex Copy/Paste ☐
 - within app
 - from to external apps
-- supporting text and RTF
+- supporting text and RTF (requires CustomDataObject in wxDart)
+- Paste and DnD inages into document
+- Dropping files on app to start new window or open file if current doc is empty new
+
+## M9b
+- Evaluate free floating images, how to attach image to either page or text.
 
 ## M10 — Collaboration ☐
 - Comments from different contributors - how are they identified in MSO 365?

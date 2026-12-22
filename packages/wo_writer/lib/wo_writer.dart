@@ -1,0 +1,19 @@
+/// The word processor of wx_office, written with wxDart: a window per
+/// .docx document ([WxMainFrame]) with the ribbon, the pages
+/// ([WxDocumentView]) and the status bar.
+///
+/// ```dart
+/// final WxMainFrame frame = WxMainFrame();
+/// frame.show();
+/// ```
+///
+/// Every action is a command (`WoCommand` of `wo_core`) in the window's
+/// registry, see `src/commands/main_commands.dart`; the edits go through
+/// the operations of `wo_docx`.
+library;
+
+export 'src/commands/editor_state.dart';
+export 'src/commands/main_commands.dart';
+export 'src/commands/text_edits.dart';
+export 'src/main_frame.dart';
+export 'src/view/document_view.dart';

@@ -5,18 +5,16 @@ import 'dart:async';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_layout/wo_layout.dart' show WoTextPosition;
+import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
-import 'art/art.dart';
 import 'commands/editor_state.dart';
 import 'commands/main_commands.dart';
 import 'commands/text_edits.dart';
-import 'ribbon/main_ribbon.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
 import 'window/document_session.dart';
 import 'window/status_bar.dart';
-import 'window/window_model.dart';
 
 /// A top level window showing one document, its [document].
 ///

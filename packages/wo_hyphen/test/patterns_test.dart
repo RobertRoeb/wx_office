@@ -22,7 +22,7 @@ void main() {
           for (final File f in Directory(dir).listSync().whereType<File>())
             if (RegExp(r'\.(woh|md)$').hasMatch(f.path)) f.uri.pathSegments.last: f.readAsStringSync(),
         };
-    expect(files('../../app/lib/assets/hyphen'), files('data'));
+    expect(files('../../apps/office/lib/assets/hyphen'), files('data'));
   });
 
   test('German', () {

@@ -19,15 +19,20 @@ wxDart itself, in all three ports.
 - `packages/wo_fonts/` — shared font metrics and the tool that extracts them
 - `packages/wo_hyphen/` — hyphenation (Liang) and the pattern files of hyph-utf8 in `data/` (pure Dart)
 - `packages/wo_layout/` — deterministic layout engine in twips (pure Dart, no UI)
-- `app/` — the wxDart application (UI only, no document logic); `lib/main.dart`
-  (`WxOfficeApp`), `lib/main_frame.dart` (`WxMainFrame`, one document at a time),
-  `lib/commands/` (all commands of the main window, `WoEditorState`),
-  `lib/ribbon/` (ribbon as data in `ribbon_content.dart`, built by `WxMainRibbon`),
-  `lib/window/` (status bar, `WoWindowModel`, `WoDocumentSession`), `lib/view/` (`WxDocumentView`, the pages; `WxBundledResources`, fonts and patterns loaded on demand), `lib/assets/` (bundled fonts with licences; `hyphen` is a copy of `packages/wo_hyphen/data`, see its README.md), `lib/art/` (icon access;
-  `icons.g.dart` is generated from `art/` by `dart run tool/gen_icons.dart`)
-- `app/web_html/`, `app/web_build.sh` — page and build script of wxDart Web
+- `packages/wo_shell/` — the user interface shared by the apps (wxDart): ribbon as data
+  (`ribbon_spec.dart`) built by `WxMainRibbon`, icon access (`art/art.dart`; `icons.g.dart`
+  is generated from `art/` by `dart run tool/gen_icons.dart` in this package),
+  `WoWindowModel`, the welcome dialog, `WxBundledResources` (fonts and patterns loaded on demand)
+- `packages/wo_writer/` — the word processor (wxDart, no document logic): `WxMainFrame`
+  (`main_frame.dart`, one document at a time), `commands/` (all commands of the main window,
+  `WoEditorState`, the edits of the UI in `text_edits.dart`), `ribbon/ribbon_content.dart`
+  (its ribbon), `view/` (`WxDocumentView`, the pages), `window/` (status bar, `WoDocumentSession`)
+- `apps/office/` — the one program (`lib/main.dart`, `WxOfficeApp`) with the platform folders;
+  `lib/assets/` (bundled fonts with licences; `hyphen` is a copy of `packages/wo_hyphen/data`,
+  see its README.md); `web_html/`, `web_build.sh` — page and build script of wxDart Web;
+  `tool/port.dart` — chooses the port for the app and the packages that use wxDart: the
+  sources in `../wx_dart/ports` if they are there, otherwise pub.dev
 - `wx_dart_port/native`, `wx_dart_port/web` — packages named `wx_dart` that export `wx_dart_native` / `wx_dart_web` from pub.dev, for a clone without a wx_dart checkout (see its README.md)
-- `app/tool/port.dart` — chooses the port: the sources in `../wx_dart/ports` if they are there, otherwise pub.dev
 - `art/` — SVG icons, one file per group
 - `test/corpus/` — .docx test documents
 
@@ -40,33 +45,33 @@ they share private members, otherwise exported).
 cd packages/wo_core && dart test && dart analyze      # likewise wo_docx, wo_fonts, wo_hyphen, wo_layout
 cd packages/wo_core && dart test -p chrome            # the same compiled to JavaScript (53 bit integers)
 cd packages/wo_fonts && dart run tool/extract_metrics.dart [FONT_DIR]   # regenerate lib/src/metrics.g.dart (default: LibreOffice's fonts)
-cd packages/wo_hyphen && dart run tool/build_patterns.dart DIR   # data/*.woh from the files of hyph-utf8 in DIR (see data/README.md); then copy them: cp data/* ../../app/lib/assets/hyphen/
+cd packages/wo_hyphen && dart run tool/build_patterns.dart DIR   # data/*.woh from the files of hyph-utf8 in DIR (see data/README.md); then copy them: cp data/* ../../apps/office/lib/assets/hyphen/
 cd packages/wo_layout && dart run tool/golden.dart       # regenerate test/golden after a deliberate layout change; read the diff
 cd packages/wo_layout && dart run tool/word_compare.dart make /tmp/c.docx   # test document; export it as PDF from Word, then:
 #   swift tool/pdf_lines.swift c.pdf > c.txt && dart run tool/word_compare.dart compare /tmp/c.docx c.txt
 cd packages/wo_docx && dart run wo_docx:roundtrip --out /tmp/rt ../../test/corpus   # round trip check (modes copy, xml, edit)
-cd app && dart analyze
+cd packages/wo_shell && dart analyze   # likewise wo_writer and apps/office
 
 # choose the port: sources in ../wx_dart if there, otherwise (or with --pub) pub.dev
-cd app && dart tool/port.dart web     # or flutter, native; writes pubspec_overrides.yaml, runs flutter pub get
+cd apps/office && dart tool/port.dart web   # or flutter, native; writes pubspec_overrides.yaml (app, wo_shell, wo_writer), runs flutter pub get
 
 # wxDart Web:
-cd app && ./web_build.sh            # -> app/build/html, -O2; ./web_build.sh -O0 for debugging
+cd apps/office && ./web_build.sh    # -> apps/office/build/html, -O2; ./web_build.sh -O0 for debugging
 #   ./web_build.sh -O2 -DWXOFFICE_WINDOWS=single   one document at a time, as on phones
 #   (Flutter/Native: flutter build macos --dart-define=WXOFFICE_WINDOWS=single)
-python3 -m http.server 8710 --directory app/build/html   # or launch config "wxoffice-web" in .claude/launch.json
+python3 -m http.server 8710 --directory apps/office/build/html   # or launch config "wxoffice-web" in .claude/launch.json
 
 # wxDart Flutter (macOS):
-cd app && flutter clean && dart tool/port.dart flutter && flutter build macos
-open app/build/macos/Build/Products/Release/wxoffice.app
+cd apps/office && flutter clean && dart tool/port.dart flutter && flutter build macos
+open apps/office/build/macos/Build/Products/Release/wxoffice.app
 
 # wxDart Native (macOS):
-cd app && dart tool/port.dart native && flutter build macos
-cp ../wx_bridge/libwxdart.dylib app/build/macos/Build/Products/Release/wxoffice.app/Contents/Frameworks
-open app/build/macos/Build/Products/Release/wxoffice.app
+cd apps/office && dart tool/port.dart native && flutter build macos
+cp ../../../wx_bridge/libwxdart.dylib build/macos/Build/Products/Release/wxoffice.app/Contents/Frameworks
+open apps/office/build/macos/Build/Products/Release/wxoffice.app
 ```
 
-Without `app/pubspec_overrides.yaml` (never committed) the app uses wxDart Web
+Without `apps/office/pubspec_overrides.yaml` (never committed) the app uses wxDart Web
 from pub.dev: run `dart tool/port.dart web` once after cloning to work with the
 sources. Going from Native to Flutter needs `flutter clean`:
 the macOS runner hides the Flutter window whenever `libwxdart.dylib` is in the
