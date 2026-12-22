@@ -127,7 +127,9 @@ class WoCharacterFormat {
 /// neighbouring runs with the same formatting and plain content are joined
 /// again. Across paragraphs the paragraph marks inside the range (of all
 /// paragraphs but the last) get the formatting too, as in Word: it is the
-/// formatting of an empty paragraph and of text typed at its end. Both ends
+/// formatting of an empty paragraph, of text typed at its end and of the
+/// label of a list item. The mark of the last paragraph gets it when the
+/// range goes over several paragraphs and holds all of its text. Both ends
 /// must be in the same container (the body, the same table cell); tables
 /// between them are formatted as a whole. An empty range changes nothing.
 final class WoFormatText extends WoEdit {
@@ -191,11 +193,16 @@ extension on WoDocument {
     return _record(edit, a.paragraph._element, b.paragraph._element, (List<XmlElement> working) {
       final XmlElement first = working.first;
       final XmlElement last = working.last;
+      // The range goes over several paragraphs and holds all the text of
+      // the last one: its mark too, so that the label of the last item of
+      // a list follows its text (a single paragraph keeps its mark, as
+      // before; whether Word changes the label there is not checked).
+      final bool lastWhole = !identical(first, last) && to == _lengthOf(last);
       for (final XmlElement p in _paragraphsFromTo(first, last)) {
         final int start = identical(p, first) ? from : 0;
         final int end = identical(p, last) ? to : _lengthOf(p);
         formatter.formatRuns(p, start, end);
-        if (!identical(p, last)) formatter.formatMark(p);
+        if (!identical(p, last) || lastWhole) formatter.formatMark(p);
         _joinRuns(p);
       }
       return (working, (0, from), (working.length - 1, to));

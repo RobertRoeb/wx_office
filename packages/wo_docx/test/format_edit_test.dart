@@ -139,6 +139,24 @@ void main() {
     expect(bodyXml(d), before);
   });
 
+  test('the mark of the last paragraph when all its text is in the range', () {
+    // all of a list: the label of the last item follows (it takes the mark)
+    final WoDocument d = doc('<w:p><w:r><w:t>one</w:t></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p>');
+    final String before = bodyXml(d);
+    final WoChange c = format(d, (0, 0), (1, 3), const WoCharacterFormat(bold: true));
+    expect(body(d),
+        '<w:p><w:pPr><w:rPr><w:b/><w:bCs/></w:rPr></w:pPr><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>one</w:t></w:r></w:p>'
+        '<w:p><w:pPr><w:rPr><w:b/><w:bCs/></w:rPr></w:pPr><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>two</w:t></w:r></w:p>');
+    c.undo();
+    expect(bodyXml(d), before);
+    // not when the range ends before the end of the last paragraph, and
+    // not for a single paragraph
+    final WoDocument e = doc('<w:p><w:r><w:t>one</w:t></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p>');
+    format(e, (0, 0), (1, 2), const WoCharacterFormat(bold: true));
+    format(e, (1, 0), (1, 3), const WoCharacterFormat(italic: true));
+    expect(body(e).split('<w:p>')[2].startsWith('<w:pPr>'), isFalse);
+  });
+
   test('tables between are formatted as a whole', () {
     final WoDocument d = doc('<w:p><w:r><w:t>a</w:t></w:r></w:p>'
         '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'

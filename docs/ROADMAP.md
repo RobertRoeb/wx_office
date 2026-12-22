@@ -7,12 +7,20 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
-- If you select all the text from a list and change the font, the number/bullet of the last item does not change its font style
 - Correctly move/insert/remove trailing or leading space on drag and drop if whole words are dragged. 
 - Also in Desktop mode, add "Zoom to window width" button
 - Linux/GTK and Windows use different font scaling. Currently corrected in _font(), but consider general fix in wxDart. Evaluate impact.
 - (none open; the scroll bar bug and WxClipboard were done on 2026-12-20,
   see M5.5)
+- ☑ (2026-12-22) Select all of a list and change the font: the label of
+  the last item did not change. The label takes the formatting of the
+  paragraph mark, and `WoFormatText` formatted the marks of all
+  paragraphs but the last. Now also the last one's when the range goes
+  over several paragraphs and holds all its text (a single paragraph
+  keeps its mark as before; whether Word changes the label there is not
+  checked). Test in `format_edit_test.dart`; wo_docx 205 tests pass;
+  checked in Web (numbered list, select all, bold: both numbers bold).
+  Pure Dart, so the same in Native and Flutter (not run there).
 
 ## M0 — Foundation ☑
 - Repository with the pure Dart packages and the app, builds for wxDart Web, Flutter and Native
@@ -1916,7 +1924,9 @@ Proposed 2026-12-20 (may change as the work shows):
 - We probably want everything to be one software, unless that slows down start-up on web
 - ☑ Minimalist skeleton for WoPaint (see above)
 - New image with size, saving, loading, draw a line, rect (done) and raw
-  text (open)
+  text (open; skipped on 2026-12-22 by the user's wish, back to the
+  writer; plan: glyph outlines in wo_fonts, a rasterizer in wo_image,
+  `wxLoadBytesFromResource` for the font files is already in wxDart)
 - Copy whole --> test how to insert into word processor main app
 - Need suggestions how image embedded into word precessor could be edited
 - Selection later
