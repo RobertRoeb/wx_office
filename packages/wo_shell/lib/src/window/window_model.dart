@@ -2,15 +2,20 @@
 
 import 'package:wx_dart/wx_dart.dart';
 
+import 'start_frame.dart';
+
 /// How documents are shown in windows. Every window shows one document; the
 /// model decides what New, Open and Close do with the windows.
 ///
 /// | Model | New / Open | Close | Default on |
 /// | --- | --- | --- | --- |
-/// | [windows] | a new window | closes the window; the application ends with the last one | wxDart Native (desktop) |
-/// | [browserTabs] | a new browser tab | replaces the document by a new empty one | wxDart Web |
-/// | [pages] | a page above the first window | closes the page | wxDart Flutter on the desktop (until Flutter has several windows) |
-/// | [single] | replaces the document in the window | replaces the document by a new empty one | wxDart Flutter on Android and iOS |
+/// | [windows] | a new window | closes the window | wxDart Native |
+/// | [browserTabs] | a new browser tab | closes the window | wxDart Web |
+/// | [single] | replaces the document in the window, after closing it | closes the window | wxDart Flutter (until it has several windows) |
+///
+/// When the last document window has been closed, the start page
+/// ([WxStartFrame]) is shown again. In [single] the programs offer no way
+/// to another program: that goes through the start page.
 ///
 /// The model can be chosen when building, for testing on any platform:
 /// `--dart-define=WXOFFICE_WINDOWS=single` (Flutter, Native) or
@@ -22,14 +27,8 @@ enum WoWindowModel {
   /// One browser tab (an instance of wxoffice) per document.
   browserTabs,
 
-  /// Further documents as pages above the first window.
-  pages,
-
   /// Only one document: it is replaced.
-  single;
-
-  /// Whether Close keeps the window and shows a new empty document in it.
-  bool get closeReplacesDocument => this == browserTabs || this == single;
+  single,
 }
 
 /// The window model of this run, see [WoWindowModel].
@@ -45,11 +44,8 @@ WoWindowModel _chooseWindowModel() {
   if (wxIsWeb()) {
     return WoWindowModel.browserTabs;
   }
-  if (wxIsAndroid() || wxIsIOS()) {
-    return WoWindowModel.single;
-  }
   if (wxUsesFlutter()) {
-    return WoWindowModel.pages;
+    return WoWindowModel.single;
   }
   return WoWindowModel.windows;
 }

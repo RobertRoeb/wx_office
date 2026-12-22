@@ -26,6 +26,9 @@ bool get woPaintLoaded => _loaded;
 WxFrame woNewPaintFrame([(int, int)? size]) =>
     size == null ? paint.WxPaintFrame() : paint.WxPaintFrame(width: size.$1, height: size.$2);
 
+/// See `WxPaintFrame.openFile`; the paint program must have been loaded.
+Future<void> woOpenPaintFile(WxFileStoreFile file) => paint.WxPaintFrame.openFile(file);
+
 /// See `WxPaintFrame.onQueryEndSession`.
 void woPaintQueryEndSession(WxCloseEvent event) => paint.WxPaintFrame.onQueryEndSession(event);
 

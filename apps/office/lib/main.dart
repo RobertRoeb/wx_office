@@ -1,4 +1,4 @@
-// wxoffice: a .docx word processor written with wxDart.
+// wxoffice: a .docx word processor and a paint program written with wxDart.
 
 import 'dart:async';
 
@@ -11,6 +11,11 @@ import 'package:wo_writer/wo_writer.dart';
 import 'paint_loader.dart';
 
 /// The application object of wxoffice.
+///
+/// It starts with the start page ([WxStartFrame]). In wxDart Web a browser
+/// tab opened by a program starts with it at once: the query `app=writer`
+/// (with `doc=<number>`, the number of the new document) or `app=paint`
+/// (with `size=<width>x<height>`).
 class WxOfficeApp extends WxApp {
   @override
   bool onInit() {
@@ -21,33 +26,41 @@ class WxOfficeApp extends WxApp {
     // the language of a document.
     wxGetUILocale().useDefault();
     bindQueryEndSessionEvent(_onQueryEndSession);
-    woNewDocumentKinds.add(WoNewDocumentKind(
-        title: woTrMark('Blank image'),
-        subtitle: woTrMark('A white picture of 1024 × 768 pixels'),
+    woAppKinds.add(WoAppKind(
+        id: 'writer',
+        title: woTrMark('Writer'),
+        subtitle: woTrMark('A new document'),
+        icon: 'file.new',
+        fileTypes: woTrMark('Word documents'),
+        extensions: const <String>['docx'],
+        newDocument: () async => WxMainFrame().show(),
+        openFile: WxMainFrame.openFile));
+    woAppKinds.add(WoAppKind(
+        id: 'paint',
+        title: woTrMark('Paint'),
+        subtitle: woTrMark('A new image of 1024 × 768 pixels'),
         icon: 'paint.image',
-        create: (WxWindow parent) => _newImage()));
-    if (_startsWithImage) {
-      woNewPaintFrame(woPaintStartSize()).show();
-      return true;
-    }
-    final WxMainFrame frame = WxMainFrame();
-    frame.show();
-    // not in a further browser tab with another document; when the window is
-    // on the screen (wxDart Flutter has to build it first)
-    if (!Uri.base.queryParameters.containsKey('doc')) {
-      Timer(const Duration(milliseconds: 300), () => woShowWelcome(frame, frame.focusDocument));
+        fileTypes: woTrMark('PNG images'),
+        extensions: const <String>['png'],
+        newDocument: () => _withPaint(() async => woNewPaintFrame().show()),
+        openFile: (WxFileStoreFile file) => _withPaint(() => woOpenPaintFile(file))));
+    switch (_startApp) {
+      case 'paint':
+        woNewPaintFrame(woPaintStartSize()).show();
+      case 'writer':
+        WxMainFrame().show();
+      default:
+        WxStartFrame.showStart();
     }
     return true;
   }
 
-  // New image: a browser tab of its own in wxDart Web, otherwise a window
-  // as the window model says
-  void _newImage() {
-    if (woWindowModel == WoWindowModel.browserTabs) {
-      wxLaunchDefaultBrowser(Uri.base.replace(queryParameters: <String, String>{'app': 'paint'}).toString());
-      return;
-    }
-    woLoadPaint(() => woNewPaintFrame().show());
+  // Runs [action] once the paint program is loaded (wxDart Web loads it
+  // when it is first needed).
+  Future<void> _withPaint(Future<void> Function() action) {
+    final Completer<void> loaded = Completer<void>();
+    woLoadPaint(loaded.complete);
+    return loaded.future.then((_) => action());
   }
 
   void _onQueryEndSession(WxCloseEvent event) {
@@ -55,15 +68,21 @@ class WxOfficeApp extends WxApp {
     if (woPaintLoaded) {
       woPaintQueryEndSession(event);
     }
+    // the windows go now: the start page does not come back
+    if (!event.canVeto() || !event.getVeto()) {
+      woSessionEnding = true;
+    }
   }
 }
 
-// a browser tab opened by New image (wxDart Web)
-final bool _startsWithImage = Uri.base.queryParameters['app'] == 'paint';
+// The program a browser tab starts with (wxDart Web); a query `doc` alone
+// is from wxoffice before the start page.
+final String? _startApp = Uri.base.queryParameters['app'] ??
+    (Uri.base.queryParameters.containsKey('doc') ? 'writer' : null);
 
 Future<void> main() async {
   // the window is made in onInit: the paint program must be there before
-  if (_startsWithImage) {
+  if (_startApp == 'paint') {
     final Completer<void> loaded = Completer<void>();
     woLoadPaint(loaded.complete);
     await loaded.future;

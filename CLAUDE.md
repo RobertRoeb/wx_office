@@ -23,19 +23,21 @@ wxDart itself, in all three ports.
 - `packages/wo_shell/` — the user interface shared by the apps (wxDart): ribbon as data
   (`ribbon_spec.dart`) built by `WxMainRibbon`, icon access (`art/art.dart`; `icons.g.dart`
   is generated from `art/` by `dart run tool/gen_icons.dart` in this package),
-  `WoWindowModel`, the welcome dialog, `WxBundledResources` (fonts and patterns loaded on demand)
+  `WoWindowModel`, the start page (`WxStartFrame`, `WxWelcomePanel`) with the programs
+  registered in `woAppKinds`, `WxBundledResources` (fonts and patterns loaded on demand)
 - `packages/wo_writer/` — the word processor (wxDart, no document logic): `WxMainFrame`
   (`main_frame.dart`, one document at a time), `commands/` (all commands of the main window,
   `WoEditorState`, the edits of the UI in `text_edits.dart`), `ribbon/ribbon_content.dart`
   (its ribbon), `view/` (`WxDocumentView`, the pages), `window/` (status bar, `WoDocumentSession`)
 - `packages/wo_paint/` — the paint program (wxDart): `WxPaintFrame` (window, backstage, files,
   `WoImageSession`), `WxPaintView` (draws with the mouse), commands and ribbon, `WoPaintState`.
-  The writer offers it on its New page through `woNewDocumentKinds` of wo_shell, registered by the app
+  The app registers both programs in `woAppKinds` of wo_shell (start page; the writer's New page
+  offers the other programs, except in the single-window model)
 - `apps/office/` — the one program (`lib/main.dart`, `WxOfficeApp`) with the platform folders;
   `lib/assets/` (bundled fonts with licences; `hyphen` is a copy of `packages/wo_hyphen/data`,
   see its README.md); `web_html/`, `web_build.sh` — page and build script of wxDart Web;
   `lib/paint_loader.dart` — wo_paint as a deferred library in wxDart Web (its own `.part.js`; the
-  query `?app=paint` starts with an image), imported directly elsewhere;
+  query `?app=paint` starts with an image, `?app=writer` with a document, none with the start page), imported directly elsewhere;
   `tool/port.dart` — chooses the port for the app and the packages that use wxDart: the
   sources in `../wx_dart/ports` if they are there, otherwise pub.dev
 - `wx_dart_port/native`, `wx_dart_port/web` — packages named `wx_dart` that export `wx_dart_native` / `wx_dart_web` from pub.dev, for a clone without a wx_dart checkout (see its README.md)

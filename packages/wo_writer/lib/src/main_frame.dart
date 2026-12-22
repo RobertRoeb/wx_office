@@ -25,8 +25,9 @@ import 'window/status_bar.dart';
 /// is a command of [commands].
 ///
 /// The window may show another document later ([setDocument]): New, Open
-/// and Close follow the [woWindowModel] (on a phone there is only one
-/// window, and New replaces the document in it).
+/// and Close follow the [woWindowModel] (in wxDart Flutter there is only
+/// one window, and New replaces the document in it). When the last window
+/// showing a document is closed, the start page comes back.
 class WxMainFrame extends WxFrame implements WoMainCommandHost {
   /// Creates a main window with a new, empty document.
   WxMainFrame() : this.withDocument(WoDocumentSession.newEmpty());
@@ -67,6 +68,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _showDocumentInfo();
     bindCharHookEvent(_onCharHook);
     _openFrames.add(this);
+    woDocumentWindowOpened();
     bindCloseWindowEvent(_onClose);
     layout();
     // the caret is shown at the start of the document
@@ -469,9 +471,14 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     for (final (String? _, String title, String subtitle) in templates) {
       newList.addEntry(title, subtitle: subtitle, icon: wxArtBitmap('file.template', 32));
     }
-    // the other programs, e.g. a new image
-    final List<WoNewDocumentKind> kinds = List<WoNewDocumentKind>.of(woNewDocumentKinds);
-    for (final WoNewDocumentKind kind in kinds) {
+    // the other programs, e.g. a new image (not with one window: they are
+    // reached through the start page then)
+    final List<WoAppKind> kinds = <WoAppKind>[
+      if (woWindowModel != WoWindowModel.single)
+        for (final WoAppKind kind in woAppKinds)
+          if (kind.id != 'writer') kind,
+    ];
+    for (final WoAppKind kind in kinds) {
       newList.addEntry(woTr(kind.title), subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32));
     }
     _ribbon.addIconMaker(() {
@@ -485,7 +492,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       final int index = event.getIndex();
       backstage.hideBackstage();
       if (index >= templates.length && index < templates.length + kinds.length) {
-        kinds[index - templates.length].create(this);
+        _newOther(kinds[index - templates.length]);
         return;
       }
       final String? template = index >= 0 && index < templates.length ? templates[index].$1 : null;
@@ -706,20 +713,14 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     // the question whether to save comes later than the answer to this
     // event: the window goes (or stays) in the callback
     event.veto(true);
-    _closeCurrentDocument(() {
-      // A web page or a phone app does not end like an application on
-      // the desktop: when the last document is closed, a new empty one
-      // takes its place in this window.
-      if (woWindowModel.closeReplacesDocument && _openFrames.length == 1) {
-        setDocument(WoDocumentSession.newEmpty());
-      } else {
-        _destroyFrame();
-      }
-    });
+    _closeCurrentDocument(_destroyFrame);
   }
 
+  // (the start page comes back after the last document window, before
+  // this one goes: wxDart Native would end the application otherwise)
   void _destroyFrame() {
     _openFrames.remove(this);
+    woDocumentWindowClosed();
     destroy();
   }
 
@@ -736,25 +737,40 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   static const int _infoBarMilliseconds = 2500;
 
   /// Shows a new empty document, as the [woWindowModel] says: a new frame
-  /// on the desktop (in wxDart Flutter a page above this one, until it has
-  /// several windows), a new tab of the browser in wxDart Web (another
+  /// on the desktop, a new tab of the browser in wxDart Web (another
   /// instance of wxoffice; the browser allows this because it follows a
-  /// click), or in place of the current document on a phone.
+  /// click), or in place of the current document in wxDart Flutter.
   @override
   void newDocument() {
     switch (woWindowModel) {
       case WoWindowModel.browserTabs:
         final Uri page = Uri.base.replace(queryParameters: <String, String>{
-          ...Uri.base.queryParameters,
+          'app': 'writer',
           'doc': '${WoDocumentSession.takeNumber()}',
         });
         wxLaunchDefaultBrowser(page.toString());
       case WoWindowModel.single:
         _closeCurrentDocument(() => setDocument(WoDocumentSession.newEmpty()));
       case WoWindowModel.windows:
-      case WoWindowModel.pages:
         WxMainFrame().show();
     }
+  }
+
+  // A new document of another program: in wxDart Web in a browser tab of
+  // its own (the query app=<id> starts it), otherwise in a new window.
+  void _newOther(WoAppKind kind) {
+    if (woWindowModel == WoWindowModel.browserTabs) {
+      wxLaunchDefaultBrowser(Uri.base.replace(queryParameters: <String, String>{'app': kind.id}).toString());
+      return;
+    }
+    unawaited(kind.newDocument());
+  }
+
+  /// Reads the document [file] and shows it in a new window (for the start
+  /// page); completes with an error if it cannot be read.
+  static Future<void> openFile(WxFileStoreFile file) async {
+    final WoDocument document = WoDocument.read(await file.read());
+    WxMainFrame.withDocument(WoDocumentSession.opened(document, file)).show();
   }
 
   /// Closes the document; the close handler decides with the
@@ -805,9 +821,9 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   }
 
   /// Shows an opened document: in place of an untouched new document,
-  /// otherwise as the [woWindowModel] says (a new window or page; on a
-  /// phone and in a browser tab in place of the current document, which
-  /// is closed first).
+  /// otherwise as the [woWindowModel] says (a new window; in wxDart Flutter
+  /// and in a browser tab in place of the current document, which is
+  /// closed first).
   void _showOpened(WoDocumentSession session) {
     if (_session.isUntouchedNew) {
       setDocument(session);
@@ -815,7 +831,6 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     }
     switch (woWindowModel) {
       case WoWindowModel.windows:
-      case WoWindowModel.pages:
         WxMainFrame.withDocument(session).show();
       case WoWindowModel.browserTabs:
       case WoWindowModel.single:

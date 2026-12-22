@@ -1698,9 +1698,8 @@ Proposed 2026-12-20 (may change as the work shows):
     the `title` attribute: browsers often missed the changing tooltips of the
     ribbon. Open: wxDart Flutter shows them below the middle of the window
     (the whole tool bar), not at the mouse.
-  - Welcome dialog at the start with links, licence and contributors
-    (`window/welcome_dialog.dart`). To be moved to `wo_shell`, as text
-    directly on the start screen.
+  - Welcome dialog at the start with links, licence and contributors.
+    Replaced by the start page in M6 (2026-12-22).
   - Checked in the Android emulator (Chrome 124, Android 15) with the
     on-screen keyboard, not on a real phone.
   - Open: the same gestures in wxDart Flutter (`enableTouchEvents` switches
@@ -1798,6 +1797,49 @@ Proposed 2026-12-20 (may change as the work shows):
     `WxMemoryDC` and reading the bitmap back, or with wo_fonts), copy the
     whole image and insert it into the writer, how an embedded image is
     edited (suggestions wanted), zoom, custom size, selection later.
+- ☑ Start page (2026-12-22):
+  - Decisions (2026-12-22, by the user): the app starts with a start page
+    instead of the writer and the welcome dialog; on the desktop the
+    welcome text on the left and the programs on the right, in touch mode
+    the programs on top (same 700 px limit as the ribbon); the start page
+    closes when a program is chosen and comes back when the last document
+    is closed; the name shown is "WxOffice" until there is a brand name;
+    once there are real templates, the start page gets a button for them.
+    wxDart Flutter has one window: there New and Open replace the
+    document (after closing it, with the save question), and the
+    programs offer no way to another program; that goes through the start
+    page.
+  - wo_shell: `WoAppKind` / `woAppKinds` (a program: id, title, icon, file
+    types and extensions, `newDocument`, `openFile`; replaces
+    `woNewDocumentKinds`), `WxStartFrame` (`showStart`; Writer, Paint, Open
+    for .docx and .png by extension; rebuilt when touch mode changes;
+    closing it hides it while documents are open), `WxWelcomePanel` (the
+    text of the old dialog, scrolled), `woShowLicence`;
+    `woDocumentWindowOpened/Closed` count the document windows and show
+    the start page after the last (not while the session ends:
+    `woSessionEnding`, set by the app's QueryEndSession).
+  - `WoWindowModel`: `pages` removed; wxDart Flutter uses `single` on the
+    desktop too; Close always closes the window (no new empty document in
+    its place any more).
+  - Writer and paint: `WxMainFrame.openFile`, `WxPaintFrame.openFile` for the
+    start page; the writer's New page offers the other programs (a new
+    browser tab `?app=paint` in Web, a window in Native, not in Flutter).
+  - App: no query → start page; `?app=writer` (also an old `?doc=N`) →
+    writer; `?app=paint` → paint. In Web the writer and paint are shown as
+    a page above the hidden start page (back arrow = Close).
+  - wxDart Flutter: `WxWindow.centre()` and `WxWindow.fitInside()` were
+    missing (Web and Native have them); added in
+    `flutter/windows/window.dart` (wxDart PR, not committed by Claude).
+  - Tested: Web (built-in browser: start page, desktop and touch layout,
+    Writer and back with the save question, Paint loaded on demand,
+    `?app=writer&doc=2`, no new console errors), Native macOS (start
+    page, Writer, its New → Paint in a window, closing both brings the
+    start page back, Quit). Flutter macOS: builds and shows the start page;
+    clicks could not be tested (the window was on another desktop where
+    computer use could not reach it). Not tested: Open through the file
+    dialog, Windows, Linux.
+  - Open: a recent-files list on the start page; templates button; in
+    Web the old `?doc=N` numbering of new documents stays.
 - Before the new repository is cloned on another computer: update the
   bridge libraries for Linux and Windows on
   https://wxdesigner-software.com/downloads/ to 0.9.39 (older as of
@@ -1850,6 +1892,9 @@ At the very end, like the collaboration features (M8).
   wherever the same fonts are available; a clear fallback where not
 
 ## Later
+- wxDart (noted 2026-12-22, by the user): on a tablet (a large touch
+  device) all touch rules apply, but dialogs should be classic centred
+  dialogs, not bottom sheets (they look tiny at the bottom edge).
 - Multi-window support in wxDart Flutter once Flutter itself supports
   several windows on the desktop: one window per frame, with title, size
   and position (until then: pages in one window)

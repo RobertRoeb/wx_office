@@ -53,7 +53,8 @@ class WoImageSession {
 /// New and Open follow the [woWindowModel] like the word processor: a new
 /// window on the desktop, a new browser tab in wxDart Web (the query
 /// `app=paint` makes the app start with an image), in place of the image
-/// on a phone.
+/// in wxDart Flutter. When the last document window is closed, the start
+/// page comes back.
 class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   /// Creates a window with a new image of [width] × [height] pixels.
   WxPaintFrame({int width = defaultWidth, int height = defaultHeight})
@@ -91,6 +92,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     _showSession();
     bindCharHookEvent(_onCharHook);
     _openFrames.add(this);
+    woDocumentWindowOpened();
     bindCloseWindowEvent(_onClose);
     layout();
     _view.setFocus();
@@ -238,7 +240,6 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
       case WoWindowModel.single:
         _closeCurrentImage(() => _setSession(WoImageSession.blank(width, height)));
       case WoWindowModel.windows:
-      case WoWindowModel.pages:
         WxPaintFrame(width: width, height: height).show();
     }
   }
@@ -274,7 +275,6 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     } else {
       switch (woWindowModel) {
         case WoWindowModel.windows:
-        case WoWindowModel.pages:
           WxPaintFrame.withSession(session).show();
         case WoWindowModel.browserTabs:
         case WoWindowModel.single:
@@ -282,6 +282,13 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
       }
     }
     showMessage(woTr('Opened {name}', args: <String, String>{'name': file.name}));
+  }
+
+  /// Reads the PNG image [file] and shows it in a new window (for the start
+  /// page); completes with an error if it cannot be read.
+  static Future<void> openFile(WxFileStoreFile file) async {
+    final WoImage image = WoImage.readPng(await file.read());
+    WxPaintFrame.withSession(WoImageSession.opened(image, file)).show();
   }
 
   @override
@@ -402,19 +409,15 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
       return;
     }
     event.veto(true);
-    _closeCurrentImage(() {
-      // as in the word processor: a browser tab or a phone keeps its window
-      if (woWindowModel.closeReplacesDocument && _openFrames.length == 1) {
-        _setSession(WoImageSession.blank(defaultWidth, defaultHeight));
-      } else {
-        _destroyFrame();
-      }
-    });
+    _closeCurrentImage(_destroyFrame);
   }
 
+  // (the start page comes back after the last document window, before
+  // this one goes)
   void _destroyFrame() {
     _session.history.removeListener(_onImageChanged);
     _openFrames.remove(this);
+    woDocumentWindowClosed();
     destroy();
   }
 
