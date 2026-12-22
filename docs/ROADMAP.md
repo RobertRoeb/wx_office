@@ -1746,6 +1746,53 @@ Proposed 2026-12-20 (may change as the work shows):
     makefile.osx`; it was missing from wx_bridge).
   - Left for M6: deferred loading of document types on the web (once
     there is a second one), WoPaint.
+- ☑ Minimal WoPaint (2026-12-22):
+  - `packages/wo_image` (pure Dart): `WoImage` (RGBA, `readPng` for RGB,
+    RGBA, grey, palette, 16 bit; `writePng`; package:image), `WoColour`,
+    `WoImageRect`; edits `WoDrawLine` (Bresenham, square brush of n px,
+    no anti-aliasing) and `WoDrawRectangle` (outline inside the rectangle,
+    fill, or both); `WoImageHistory` (each step keeps the pixels it
+    changed; undo, redo, isModified/markSaved(savePoint), listeners).
+    8 tests.
+  - `packages/wo_paint` (wxDart): `WxPaintFrame` with ribbon (Home: Undo,
+    Shapes: line, rectangle, filled rectangle; Colour menu; Line width
+    menu 1–12 px), backstage (New image in four sizes, Open, Save, Save
+    as, Close; PNG), status line (message, pixel under the mouse, size),
+    shortcuts, save question on Close, window models as in the writer;
+    `WxPaintView` (100 %, grey margin, preview while dragging drawn with
+    the DC, then one edit; the bitmap is made again from the pixels after
+    every edit; in wxDart Flutter the last ready bitmap stays until the
+    new one is ready).
+  - The writer's New page shows "Blank image" (`woNewDocumentKinds` in
+    wo_shell, registered by the app). wxDart Web: a new browser tab
+    `?app=paint`, wo_paint is a deferred library (own `main.dart.js_1.part.js`,
+    165 KB; `apps/office/lib/paint_loader.dart`, conditional import).
+  - `WxMainRibbon` now always shows the tab row (`alwaysShowTabs`), so that
+    a ribbon with one tab still has File.
+  - Icons `art/paint.svg`: image, line, rectangle, filled_rectangle,
+    colour, width.
+  - Tested: Web (built-in browser: start with `?app=paint`, from the
+    writer's New page, drawing, colour, width, undo/redo, backstage),
+    Flutter macOS (as a page over the writer: drawing, width, undo),
+    Native macOS (own window: drawing, Close asks to save). Not tested:
+    saving/opening through the file dialogs in the app (PNG round trip
+    only in the unit tests), Windows, Linux.
+  - Found:
+    - wxDart Native: `loadLibrary()` of a deferred import never completes
+      (probably the engine's message loop does not run under the wx main
+      loop) — hence the conditional import; relevant for flutter_zero.
+    - wxDart Native: Quit with an unsaved image is vetoed but the save
+      question does not appear (Close asks correctly; the writer's own
+      quit question works). To investigate.
+    - wxDart Flutter sends no QueryEndSession yet: Quit only asks the
+      first window; pages above it (a second document, an image) are not
+      asked.
+    - The status text API differs: `setStatusText(text, index:)` in Web
+      and Flutter, `number:` in Native (WoPaint uses its own status line).
+  - Next for WoPaint: text (needs glyphs drawn into pixels: via a
+    `WxMemoryDC` and reading the bitmap back, or with wo_fonts), copy the
+    whole image and insert it into the writer, how an embedded image is
+    edited (suggestions wanted), zoom, custom size, selection later.
 - Before the new repository is cloned on another computer: update the
   bridge libraries for Linux and Windows on
   https://wxdesigner-software.com/downloads/ to 0.9.39 (older as of
@@ -1753,8 +1800,9 @@ Proposed 2026-12-20 (may change as the work shows):
   executable (`lib/native/core.dart` opens it relative to the current
   directory)
 - We probably want everything to be one software, unless that slows down start-up on web
-- Minimalist skeleton for WoPaint
-- New image with size, saving, loading, draw a line, rect and raw text
+- ☑ Minimalist skeleton for WoPaint (see above)
+- New image with size, saving, loading, draw a line, rect (done) and raw
+  text (open)
 - Copy whole --> test how to insert into word processor main app
 - Need suggestions how image embedded into word precessor could be edited
 - Selection later

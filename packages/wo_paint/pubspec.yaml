@@ -1,0 +1,20 @@
+name: wo_paint
+description: "The paint program of wxoffice (wxDart): its window, ribbon, commands and drawing view."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  wx_dart:
+    path: ../../wx_dart_port/web
+  wo_core:
+    path: ../wo_core
+  wo_image:
+    path: ../wo_image
+  wo_shell:
+    path: ../wo_shell
+
+dev_dependencies:
+  lints: ^6.0.0

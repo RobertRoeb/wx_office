@@ -19,6 +19,7 @@ wxDart itself, in all three ports.
 - `packages/wo_fonts/` — shared font metrics and the tool that extracts them
 - `packages/wo_hyphen/` — hyphenation (Liang) and the pattern files of hyph-utf8 in `data/` (pure Dart)
 - `packages/wo_layout/` — deterministic layout engine in twips (pure Dart, no UI)
+- `packages/wo_image/` — model of the paint program: `WoImage` (RGBA pixels, PNG via package:image), edits (`WoDrawLine`, `WoDrawRectangle`) and `WoImageHistory` (undo, modified) (pure Dart, no UI)
 - `packages/wo_shell/` — the user interface shared by the apps (wxDart): ribbon as data
   (`ribbon_spec.dart`) built by `WxMainRibbon`, icon access (`art/art.dart`; `icons.g.dart`
   is generated from `art/` by `dart run tool/gen_icons.dart` in this package),
@@ -27,9 +28,14 @@ wxDart itself, in all three ports.
   (`main_frame.dart`, one document at a time), `commands/` (all commands of the main window,
   `WoEditorState`, the edits of the UI in `text_edits.dart`), `ribbon/ribbon_content.dart`
   (its ribbon), `view/` (`WxDocumentView`, the pages), `window/` (status bar, `WoDocumentSession`)
+- `packages/wo_paint/` — the paint program (wxDart): `WxPaintFrame` (window, backstage, files,
+  `WoImageSession`), `WxPaintView` (draws with the mouse), commands and ribbon, `WoPaintState`.
+  The writer offers it on its New page through `woNewDocumentKinds` of wo_shell, registered by the app
 - `apps/office/` — the one program (`lib/main.dart`, `WxOfficeApp`) with the platform folders;
   `lib/assets/` (bundled fonts with licences; `hyphen` is a copy of `packages/wo_hyphen/data`,
   see its README.md); `web_html/`, `web_build.sh` — page and build script of wxDart Web;
+  `lib/paint_loader.dart` — wo_paint as a deferred library in wxDart Web (its own `.part.js`; the
+  query `?app=paint` starts with an image), imported directly elsewhere;
   `tool/port.dart` — chooses the port for the app and the packages that use wxDart: the
   sources in `../wx_dart/ports` if they are there, otherwise pub.dev
 - `wx_dart_port/native`, `wx_dart_port/web` — packages named `wx_dart` that export `wx_dart_native` / `wx_dart_web` from pub.dev, for a clone without a wx_dart checkout (see its README.md)
@@ -42,7 +48,7 @@ they share private members, otherwise exported).
 ## Commands
 
 ```sh
-cd packages/wo_core && dart test && dart analyze      # likewise wo_docx, wo_fonts, wo_hyphen, wo_layout
+cd packages/wo_core && dart test && dart analyze      # likewise wo_docx, wo_fonts, wo_hyphen, wo_layout, wo_image
 cd packages/wo_core && dart test -p chrome            # the same compiled to JavaScript (53 bit integers)
 cd packages/wo_fonts && dart run tool/extract_metrics.dart [FONT_DIR]   # regenerate lib/src/metrics.g.dart (default: LibreOffice's fonts)
 cd packages/wo_hyphen && dart run tool/build_patterns.dart DIR   # data/*.woh from the files of hyph-utf8 in DIR (see data/README.md); then copy them: cp data/* ../../apps/office/lib/assets/hyphen/
@@ -50,10 +56,10 @@ cd packages/wo_layout && dart run tool/golden.dart       # regenerate test/golde
 cd packages/wo_layout && dart run tool/word_compare.dart make /tmp/c.docx   # test document; export it as PDF from Word, then:
 #   swift tool/pdf_lines.swift c.pdf > c.txt && dart run tool/word_compare.dart compare /tmp/c.docx c.txt
 cd packages/wo_docx && dart run wo_docx:roundtrip --out /tmp/rt ../../test/corpus   # round trip check (modes copy, xml, edit)
-cd packages/wo_shell && dart analyze   # likewise wo_writer and apps/office
+cd packages/wo_shell && dart analyze   # likewise wo_writer, wo_paint and apps/office
 
 # choose the port: sources in ../wx_dart if there, otherwise (or with --pub) pub.dev
-cd apps/office && dart tool/port.dart web   # or flutter, native; writes pubspec_overrides.yaml (app, wo_shell, wo_writer), runs flutter pub get
+cd apps/office && dart tool/port.dart web   # or flutter, native; writes pubspec_overrides.yaml (app, wo_shell, wo_writer, wo_paint), runs flutter pub get
 
 # wxDart Web:
 cd apps/office && ./web_build.sh    # -> apps/office/build/html, -O2; ./web_build.sh -O0 for debugging

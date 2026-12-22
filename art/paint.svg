@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Paint (32) -->
+  <symbol id="image" viewBox="0 0 32 32">
+    <path d="M3.5 5.5h25v21h-25z"/>
+    <path d="M4 26l8-10 6 7 4-4 6 7z" fill="#3d7dca" stroke="none"/>
+    <path d="M24.5 11a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/>
+  </symbol>
+  <symbol id="line" viewBox="0 0 32 32">
+    <path d="M6 26L26 6" stroke-width="2"/>
+    <path d="M4 24h4v4H4z M24 4h4v4h-4z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="rectangle" viewBox="0 0 32 32">
+    <path d="M5.5 8.5h21v15h-21z" stroke-width="2"/>
+  </symbol>
+  <symbol id="filled_rectangle" viewBox="0 0 32 32">
+    <path d="M6 9h20v14H6z" fill="#3d7dca" stroke="none"/>
+    <path d="M5.5 8.5h21v15h-21z"/>
+  </symbol>
+  <symbol id="colour" viewBox="0 0 32 32">
+    <path d="M9.5 18.5l9-12 5 4-9 12-6 1z"/>
+    <path d="M4 25h24v4H4z" fill="#ff00ff" stroke="none"/>
+  </symbol>
+  <symbol id="width" viewBox="0 0 32 32">
+    <path d="M5 7.5h22"/>
+    <path d="M5 13h22" stroke-width="2"/>
+    <path d="M5 20h22" stroke-width="3"/>
+    <path d="M5 26h22" stroke-width="4"/>
+  </symbol>
+</svg>

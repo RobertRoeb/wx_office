@@ -31,7 +31,9 @@ class WxMainRibbon {
   /// invalid input in a combo box.
   WxMainRibbon(WxWindow parent, this.registry, List<WoRibbonTab> tabs, {required this.onError, required this.onClicked})
       : bar = WxRibbonBar(parent,
+            // the tab row also with one page: it has the File tab
             style: WxRibbonBarOption.showPageLabels |
+                WxRibbonBarOption.alwaysShowTabs |
                 WxRibbonBarOption.showPanelExtButtons |
                 WxRibbonBarOption.showToggleButton) {
     for (final WoRibbonTab tab in tabs) {

@@ -1,0 +1,21 @@
+// The paint program as part of the program (Flutter, Native).
+
+import 'package:wo_paint/wo_paint.dart';
+import 'package:wx_dart/wx_dart.dart';
+
+/// Calls [then] once the paint program can be used: at once here.
+void woLoadPaint(void Function() then) => then();
+
+/// Whether the paint program can be used.
+bool get woPaintLoaded => true;
+
+/// A paint window with a new image ([size]: width and height, or the
+/// default size).
+WxFrame woNewPaintFrame([(int, int)? size]) =>
+    size == null ? WxPaintFrame() : WxPaintFrame(width: size.$1, height: size.$2);
+
+/// See `WxPaintFrame.onQueryEndSession`.
+void woPaintQueryEndSession(WxCloseEvent event) => WxPaintFrame.onQueryEndSession(event);
+
+/// See `woPaintPageSize` of wo_paint.
+(int, int)? woPaintStartSize() => woPaintPageSize();

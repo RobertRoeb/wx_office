@@ -1,0 +1,14 @@
+name: wo_image
+description: "Platform independent model of the paint program of wxoffice: pixels, drawing edits with undo, PNG (pure Dart, no UI)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  image: ^4.5.4
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

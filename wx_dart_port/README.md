@@ -15,7 +15,7 @@ dart tool/port.dart native --pub    # from pub.dev even if ../wx_dart exists
 ```
 
 The script writes `pubspec_overrides.yaml` (not committed) in `apps/office/`
-and in the packages that use wxDart (`wo_shell`, `wo_writer`) and runs
+and in the packages that use wxDart (`wo_shell`, `wo_writer`, `wo_paint`) and runs
 `flutter pub get` there. If there is a checkout of wx_dart next to this repository,
 it uses the sources there, so that a change in wxDart is in the next build;
 otherwise it uses pub.dev:

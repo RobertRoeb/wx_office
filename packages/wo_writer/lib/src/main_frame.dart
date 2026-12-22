@@ -469,15 +469,25 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     for (final (String? _, String title, String subtitle) in templates) {
       newList.addEntry(title, subtitle: subtitle, icon: wxArtBitmap('file.template', 32));
     }
+    // the other programs, e.g. a new image
+    final List<WoNewDocumentKind> kinds = List<WoNewDocumentKind>.of(woNewDocumentKinds);
+    for (final WoNewDocumentKind kind in kinds) {
+      newList.addEntry(woTr(kind.title), subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32));
+    }
     _ribbon.addIconMaker(() {
-      for (final WxRibbonBackstageListEntry entry in newList.getEntries()) {
-        entry.icon = wxArtBitmap('file.template', 32);
+      final List<WxRibbonBackstageListEntry> entries = newList.getEntries();
+      for (int i = 0; i < entries.length; i++) {
+        entries[i].icon = wxArtBitmap(i < templates.length ? 'file.template' : kinds[i - templates.length].icon, 32);
       }
       newList.refresh();
     });
     newList.bindRibbonBackstageListClickedEvent((WxRibbonBackstageEvent event) {
       final int index = event.getIndex();
       backstage.hideBackstage();
+      if (index >= templates.length && index < templates.length + kinds.length) {
+        kinds[index - templates.length].create(this);
+        return;
+      }
       final String? template = index >= 0 && index < templates.length ? templates[index].$1 : null;
       if (template == null) {
         commands.executeById('file.new');
