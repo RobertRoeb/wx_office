@@ -14,6 +14,7 @@ import 'commands/text_edits.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
 import 'window/document_session.dart';
+import 'window/margins_dialog.dart';
 import 'window/status_bar.dart';
 
 /// A top level window showing one document, its [document].
@@ -315,6 +316,25 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       return;
     }
     _edit((WoHistory history, WoViewSelection selection) => woPasteText(history, selection, text));
+  }
+
+  @override
+  void setPageSetup(WoPageSetup setup) {
+    _edit((WoHistory history, WoViewSelection selection) {
+      try {
+        return woSetPageSetup(history, selection, setup);
+      } on WoDocxException {
+        showMessage(woTr('The margins leave too little room for the text.'));
+        return null;
+      }
+    });
+  }
+
+  @override
+  void customMargins() {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null) return;
+    woShowMarginsDialog(this, woPageSetupOf(_session.document, selection), setPageSetup);
   }
 
   @override

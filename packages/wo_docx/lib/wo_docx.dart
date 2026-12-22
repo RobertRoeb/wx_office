@@ -30,6 +30,7 @@ part 'src/model/edit.dart';
 part 'src/model/history.dart';
 part 'src/model/format.dart';
 part 'src/model/format_edit.dart';
+part 'src/model/page_setup_edit.dart';
 part 'src/model/paragraph_edit.dart';
 part 'src/model/numbering.dart';
 part 'src/model/list_edit.dart';

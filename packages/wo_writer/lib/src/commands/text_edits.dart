@@ -531,3 +531,31 @@ WoParagraphSettings woParagraphFormatOf(WoDocument document, WoViewSelection sel
   }
   return result ?? describe(formats.paragraphFormat(start));
 }
+
+/// Page setup (Layout tab): gives the sections of [selection] the paper
+/// size, orientation and margins of [setup] (see `WoSetPageSetup`), one
+/// undo step. Returns the selection, unchanged (the text does not change).
+/// Throws a [WoDocxException] when the margins leave too little room for
+/// the text; nothing is changed then.
+WoTextSelection woSetPageSetup(WoHistory history, WoViewSelection selection, WoPageSetup setup) {
+  final WoDocument document = history.document;
+  final WoTextSelection points = woSelectionOf(selection);
+  final int a = document.sectionIndexOf(points.anchor.paragraph);
+  final int b = document.sectionIndexOf(points.caret.paragraph);
+  final int last = document.sections.length - 1;
+  final int first = a < 0 || b < 0 ? last : (a < b ? a : b);
+  final int end = a < 0 || b < 0 ? last : (a < b ? b : a);
+  history.transact(woTrMark('Page setup'), () {
+    for (int section = first; section <= end; section++) {
+      history.apply(WoSetPageSetup(section, setup, caret: points.caret));
+    }
+  }, selection: points);
+  return points;
+}
+
+/// The page setup of the section of the caret, as the menus show it.
+WoSectionProperties woPageSetupOf(WoDocument document, WoViewSelection selection) {
+  final List<WoSection> sections = document.sections;
+  final int index = document.sectionIndexOf(selection.caret.paragraph);
+  return sections[index < 0 ? sections.length - 1 : index].properties;
+}

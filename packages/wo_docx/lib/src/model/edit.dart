@@ -19,6 +19,7 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoSetList] | puts paragraphs into a list (bullets, numbers) or takes them out |
 /// | [WoSetParagraphStyle] | gives paragraphs a paragraph style (Heading 1, …) |
 /// | [WoInsertFragment] | inserts formatted text copied with [WoDocumentFragments.copyFragment] |
+/// | [WoSetPageSetup] | gives a section paper size, orientation and margins |
 ///
 /// Edits change only the runs and paragraphs they concern: text (`w:t`),
 /// runs (`w:r`) and paragraphs (`w:p`). Drawings, bookmarks, fields and
@@ -101,7 +102,8 @@ final class WoSplitParagraph extends WoEdit {
 /// ```
 class WoChange {
   WoChange._(this.document, this.edit, this._parent, this._start, this._before, this._after,
-      this._caretBefore, this._caretAfter);
+      this._caretBefore, this._caretAfter, {WoTextPoint? fixedCaret})
+      : _fixedCaret = fixedCaret;
 
   /// The document.
   final WoDocument document;
@@ -119,6 +121,8 @@ class WoChange {
   final (int, int) _caretBefore;
   final (int, int) _caretAfter;
   bool _undone = false;
+  // the caret of a change outside the text (page setup): it stays
+  final WoTextPoint? _fixedCaret;
 
   /// Whether the change is undone.
   bool get isUndone => _undone;
@@ -127,6 +131,8 @@ class WoChange {
   /// inserted text, at the place of deleted text, at the start of the new
   /// paragraph of a split; when undone, where the edit was made.
   WoTextPoint get caret {
+    final WoTextPoint? fixed = _fixedCaret;
+    if (fixed != null) return fixed;
     final (int, int) c = _undone ? _caretBefore : _caretAfter;
     final List<XmlNode> nodes = _undone ? _before : _after;
     final List<XmlElement> paragraphs = <XmlElement>[
@@ -178,6 +184,7 @@ extension on WoDocument {
       WoSetList() => _setList(edit),
       WoSetParagraphStyle() => _setParagraphStyle(edit),
       WoInsertFragment() => _insertFragment(edit),
+      WoSetPageSetup() => _setPageSetup(edit),
       };
 
   // Lets [change] edit copies of the sibling nodes from [first] to [last]

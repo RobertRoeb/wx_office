@@ -135,6 +135,20 @@ class WoDocument {
   /// content controls.
   Iterable<WoParagraph> get paragraphs => body.paragraphs;
 
+  /// The index in [sections] of the section [paragraph] is in (also a
+  /// paragraph in a table), or -1 if it is not in the body.
+  int sectionIndexOf(WoParagraph paragraph) {
+    int index = 0;
+    for (final WoParagraph p in paragraphs) {
+      if (p == paragraph) return index;
+      if (identical(p._element.parent, _body)) {
+        final XmlElement? pPr = _childW(p._element, 'pPr');
+        if (pPr != null && _childW(pPr, 'sectPr') != null) index++;
+      }
+    }
+    return -1;
+  }
+
   /// The effective formatting of paragraphs and runs (styles, theme fonts,
   /// document defaults and direct formatting). Read once and again after
   /// an edit has added styles ([WoSetParagraphStyle]); it does not follow

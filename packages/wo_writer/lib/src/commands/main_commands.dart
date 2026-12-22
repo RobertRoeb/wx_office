@@ -115,7 +115,33 @@ abstract interface class WoMainCommandHost {
   /// Bullets and Numbering: puts the paragraphs of the selection into a
   /// list of [kind], or takes them out if they are in one.
   void toggleList(WoListKind kind);
+
+  /// Page setup: gives the sections of the selection [setup] (paper size,
+  /// orientation, margins).
+  void setPageSetup(WoPageSetup setup);
+
+  /// Margins → Custom margins: asks for the margins.
+  void customMargins();
 }
+
+/// The margins of the Margins menu, in twips (top, bottom, left, right),
+/// as in Word.
+const Map<String, (int, int, int, int)> woMarginPresets = <String, (int, int, int, int)>{
+  'normal': (1440, 1440, 1440, 1440),
+  'narrow': (720, 720, 720, 720),
+  'moderate': (1440, 1440, 1080, 1080),
+  'wide': (1440, 1440, 2880, 2880),
+};
+
+/// The paper sizes of the Size menu, in twips (portrait: width, height).
+const Map<String, (int, int)> woPaperSizes = <String, (int, int)>{
+  'A4': (11906, 16838),
+  'A5': (8391, 11906),
+  'A3': (16838, 23811),
+  'Letter': (12240, 15840),
+  'Legal': (12240, 20160),
+  'Executive': (10440, 15120),
+};
 
 /// The font sizes that grow and shrink step through, in points (as Word).
 const List<double> woFontSizeSteps = <double>[8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
@@ -555,9 +581,39 @@ class _MainCommandFactory {
         todoString('insert.symbol', woTrMark('Symbol'), 'char', icon: 'insert.symbol'),
 
         // ---- Layout ----
-        todoString('layout.margins', woTrMark('Margins'), 'name', icon: 'layout.margins'),
-        todoString('layout.orientation', woTrMark('Orientation'), 'name', icon: 'layout.orientation'),
-        todoString('layout.size', woTrMark('Size'), 'name', icon: 'layout.size'),
+        WoCommand<String>(
+            id: 'layout.margins',
+            label: woTrMark('Margins'),
+            icon: 'layout.margins',
+            codec: const WoStringParamCodec('name', description: 'normal, narrow, moderate, wide or custom (asks)'),
+            execute: (String name) {
+              if (name == 'custom') {
+                host.customMargins();
+                return;
+              }
+              final (int, int, int, int)? m = woMarginPresets[name];
+              if (m == null) return;
+              host.setPageSetup(WoPageSetup(marginTop: m.$1, marginBottom: m.$2, marginLeft: m.$3, marginRight: m.$4));
+            }),
+        WoCommand<String>(
+            id: 'layout.orientation',
+            label: woTrMark('Orientation'),
+            icon: 'layout.orientation',
+            codec: const WoStringParamCodec('name', description: 'portrait or landscape'),
+            execute: (String name) {
+              if (name != 'portrait' && name != 'landscape') return;
+              host.setPageSetup(WoPageSetup(landscape: name == 'landscape'));
+            }),
+        WoCommand<String>(
+            id: 'layout.size',
+            label: woTrMark('Size'),
+            icon: 'layout.size',
+            codec: const WoStringParamCodec('name', description: 'A4, A5, A3, Letter, Legal or Executive'),
+            execute: (String name) {
+              final (int, int)? size = woPaperSizes[name];
+              if (size == null) return;
+              host.setPageSetup(WoPageSetup(pageWidth: size.$1, pageHeight: size.$2));
+            }),
         WoCommand<int>(
             id: 'layout.columns',
             label: woTrMark('Columns'),

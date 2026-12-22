@@ -1399,7 +1399,7 @@ Goals:
     Flutter (Web has it as a full refresh). The caret blink repaints the
     visible pages; fine so far, `refreshRect` would limit it in Native.
 
-## M5 — Formatting ◐
+## M5 — Formatting ☑
 - Character and paragraph formatting from the ribbon, styles gallery, page setup
 - Clipboard and drag & drop of plain UTF-8 text (later RTF and the own format)
 
@@ -1685,7 +1685,36 @@ Proposed 2026-12-20 (may change as the work shows):
       view, not between windows or from other programs; no scrolling while
       dragging beyond the view except at its upper and lower edge; tables
       in the selection are not copied.
-- M5.6 Page setup: paper size, orientation, margins (`w:sectPr`)
+- ☑ M5.6 Page setup: paper size, orientation, margins (`w:sectPr`)
+  (2026-12-22)
+  - Model (`wo_docx`, `page_setup_edit.dart`): `WoPageSetup` (page width
+    and height as for portrait, landscape, four margins; null =
+    unchanged) and the edit `WoSetPageSetup(section, setup, caret:)`. It
+    replaces the `w:sectPr` of the section (in the properties of its last
+    paragraph, or at the end of the body; created with Word's defaults
+    where missing), writes `w:pgSz` (width and height swapped to fit the
+    orientation, `w:orient`) and `w:pgMar` (with the attributes the schema
+    requires) in schema order, keeps everything else. Refused when less
+    than half an inch is left for the text or a value is outside
+    1..31680 twips. `WoChange` got a fixed caret for changes outside the
+    text (the caret stays). `WoDocument.sectionIndexOf(paragraph)`.
+    Tests: `page_setup_test.dart` (4); wo_docx 209 tests pass.
+  - App: Layout → Margins (Normal, Narrow, Moderate, Wide as in Word, and
+    Custom margins… with a dialog in cm), Orientation, Size (A4, A5, A3,
+    Letter, Legal, Executive) through `setPageSetup()` of the window:
+    `woSetPageSetup()` in `text_edits.dart` changes the sections from the
+    anchor's to the caret's, one undo step "Page setup". Margins that
+    leave no room give a message.
+  - Tested: Web (landscape, Wide, undo, A5, custom left margin of 6 cm,
+    no console errors), Native macOS (custom margins dialog, landscape;
+    the ribbon's popup menus need full-screen computer use). Flutter
+    analysed only.
+  - Limits: the margins do not turn with the orientation (Word turns
+    them); no check marks for the current choice in the menus; no page
+    setup dialog with paper size and "apply to"; columns, line numbers
+    and the other buttons of the group are still placeholders.
+
+- M5 is complete with M5.6 (2026-12-22).
 
 - ☑ Fixes for Mobile Chrome (2026-12-21, reported on a Samsung S24)
   - Backstage: the sidebar takes at most a third of the width in touch mode

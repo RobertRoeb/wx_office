@@ -323,6 +323,7 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
                     ('narrow', woTrMark('Narrow')),
                     ('moderate', woTrMark('Moderate')),
                     ('wide', woTrMark('Wide')),
+                    ('custom', woTrMark('Custom margins…')),
                   ])),
               WoRibbonButton('layout.orientation',
                   menu: _stringMenu('layout.orientation', 'name', <(String, String)>[
