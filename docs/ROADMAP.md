@@ -1787,8 +1787,13 @@ Proposed 2026-12-20 (may change as the work shows):
     - wxDart Flutter sends no QueryEndSession yet: Quit only asks the
       first window; pages above it (a second document, an image) are not
       asked.
-    - The status text API differs: `setStatusText(text, index:)` in Web
-      and Flutter, `number:` in Native (WoPaint uses its own status line).
+    - Status bar API (checked 2026-12-22): `index:` vs `number:` is the
+      same in all ports (`WxFrame.setStatusText(text, number:)` as
+      wxFrame::SetStatusText, `WxStatusBar.setStatusText(text, index:)`);
+      the earlier note here compared the two classes by mistake. Real
+      difference: `WxStatusBar.setFieldsCount` is
+      `({int count = 1, List<int>? widths})` in Web and Flutter but
+      `(int count)` in Native. WoPaint uses its own status line.
   - Next for WoPaint: text (needs glyphs drawn into pixels: via a
     `WxMemoryDC` and reading the bitmap back, or with wo_fonts), copy the
     whole image and insert it into the writer, how an embedded image is
