@@ -43,14 +43,16 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     if (wxTheApp.isTouch()) state.zoomFit = WoZoomFit.width;
     commands.addAll(woCreateMainCommands(this));
 
-    _ribbon = WxMainRibbon(this, commands, woMainRibbonTabs(state), onError: showMessage, onClicked: _onRibbonClicked);
-    _buildBackstage();
     _document = WxDocumentView(this,
         onPagesChanged: _onPagesChanged,
         onResized: _onViewResized,
         onCommand: _executeFromView,
         onSelectionChanged: _onSelectionChanged,
         onContextMenu: _showContextMenu);
+    // build ribbon after document so that backstage is
+    // always above the document
+    _ribbon = WxMainRibbon(this, commands, woMainRibbonTabs(state), onError: showMessage, onClicked: _onRibbonClicked);
+    _buildBackstage();
     _statusBar = WxOfficeStatusBar(this, commands, state);
     _ribbon.addIconMaker(_statusBar.makeIcons);
     // after the status bar, which shows the pages
