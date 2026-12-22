@@ -8,10 +8,13 @@ documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
 - Correctly move/insert/remove trailing or leading space on drag and drop if whole words are dragged. 
-- Also in Desktop mode, add "Zoom to window width" button
 - Linux/GTK and Windows use different font scaling. Currently corrected in _font(), but consider general fix in wxDart. Evaluate impact.
 - (none open; the scroll bar bug and WxClipboard were done on 2026-12-20,
   see M5.5)
+- ☑ (2026-12-22) "Fit width" in the status bar on the desktop too (a
+  small button left of the zoom slider, command `view.fit_width`, as the
+  large one in touch mode). Tested in Web and Native macOS; Flutter not
+  run (shared code).
 - ☑ (2026-12-22) Select all of a list and change the font: the label of
   the last item did not change. The label takes the formatting of the
   paragraph mark, and `WoFormatText` formatted the marks of all

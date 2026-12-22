@@ -1,5 +1,5 @@
 // The own status bar of the main window: page, words, language, messages
-// and zoom (buttons, slider, percentage; in touch mode three large buttons:
+// and zoom (fit width, buttons, slider, percentage; in touch mode three large buttons:
 // fit width, smaller, larger). Not a WxStatusBar, because that cannot contain
 // controls in all ports (see docs/DESIGN.md, item 13).
 
@@ -31,12 +31,14 @@ class WxOfficeStatusBar extends WxPanel {
     _slider = WxSlider(this, 5912, _sliderPosition(state.zoom), 0, 2 * _sliderMiddle, size: const WxSize(120, -1));
     _slider.setToolTip(woTr('Zoom'));
     _slider.bindSliderEvent(_onSlider, 5912);
+    final WxBitmapButton fitWidth = _zoomButton('view.fit_width', 5916);
     final WxBitmapButton zoomOut = _zoomButton('view.zoom_out', 5910);
     final WxBitmapButton zoomIn = _zoomButton('view.zoom_in', 5911);
+    sizer.add(fitWidth, flag: wxALIGN_CENTER_VERTICAL | wxRIGHT, border: 6);
     sizer.add(zoomOut, flag: wxALIGN_CENTER_VERTICAL);
     sizer.add(_slider, flag: wxALIGN_CENTER_VERTICAL);
     sizer.add(zoomIn, flag: wxALIGN_CENTER_VERTICAL);
-    _mouseParts = <WxWindow>[zoomOut, _slider, zoomIn];
+    _mouseParts = <WxWindow>[fitWidth, zoomOut, _slider, zoomIn];
     sizer.add(_zoom, flag: wxALIGN_CENTER_VERTICAL | wxRIGHT, border: 8);
     // for fingers: large buttons with room between them
     _touchParts = <WxWindow>[
