@@ -58,6 +58,12 @@ import 'page_painter.dart';
 /// The caret blinks while the view has the focus; the selection is blue
 /// then, grey without the focus.
 ///
+/// Tables: Tab and Shift+Tab go to the next and the previous cell (after the
+/// last one a row is added), Ctrl+Tab types a tab. A selection from one cell
+/// to another one selects the block of cells between them. Dragging the
+/// border on the right of a cell changes the widths of the columns beside
+/// it, at the right edge that of the table.
+///
 /// Decorations: underlines of all kinds (`words` leaves out spaces),
 /// strikethrough, highlight and shading of text, paragraph shading, tab
 /// leaders, table cell backgrounds and borders; drawings appear as grey
@@ -212,6 +218,18 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// command takes it from here), null when no text is dragged.
   WoTextPosition? get dropTarget => _dropTarget;
 
+  /// The column widths of the table around `at` that the user has dragged a
+  /// border to (the `table.column_widths` command takes them from here).
+  ({WoTextPoint at, List<int> widths})? get columnWidths => _columnWidths;
+
+  /// Selects [selection] and scrolls the caret into view.
+  void select(WoTextSelection selection) {
+    _anchor = WoTextPosition(selection.anchor.paragraph, selection.anchor.offset);
+    _caret = WoTextPosition(selection.caret.paragraph, selection.caret.offset);
+    _goalX = null;
+    _caretMoved();
+  }
+
   /// Selects the whole document (the text laid out so far while the
   /// layout runs).
   void selectAll() {
@@ -222,6 +240,26 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _goalX = null;
     _caretMoved(scroll: false);
   }
+
+  // The table cells selected as a block (the ends of the selection are in
+  // different cells of a table), null otherwise; kept for the selection
+  // they belong to.
+  Set<WoTableCell>? get _selectedCells {
+    final WoDocument? document = _document;
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    if (document == null || caret == null || anchor == null || caret.paragraph == anchor.paragraph) return null;
+    final (WoParagraph, WoParagraph) ends = (anchor.paragraph, caret.paragraph);
+    if (ends != _cellsFor) {
+      _cellsFor = ends;
+      final WoCellRange? range = document.cellRange(ends.$1, ends.$2);
+      _cells = range == null || range.isSingleCell ? null : range.allCells.toSet();
+    }
+    return _cells;
+  }
+
+  (WoParagraph, WoParagraph)? _cellsFor;
+  Set<WoTableCell>? _cells;
 
   // Whether Tab changes the level of a list, as in Word: at the start of an
   // item, or with several paragraphs selected.
@@ -517,6 +555,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _focused = false;
     _dragging = false;
     _cancelTextDrag();
+    _endColumnDrag();
     _blink?.cancel();
     _blink = null;
     refresh();
@@ -564,8 +603,14 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // The text position at [point] (pixels in the window), null without
   // text.
   WoTextPosition? _positionAt(WxPoint point) {
-    final WoTextMap? map = _map;
-    if (map == null || _pageTops.isEmpty) return null;
+    final (int index, int x, int y)? at = _pagePoint(point);
+    return at == null ? null : _map?.positionAt(at.$1, at.$2, at.$3);
+  }
+
+  // The page at [point] (pixels in the window), or the nearest one, and the
+  // place on it in twips.
+  (int, int, int)? _pagePoint(WxPoint point) {
+    if (_pageTops.isEmpty) return null;
     final WxPoint start = getViewStartPixels();
     final int x = point.x + start.x;
     final int y = point.y + start.y;
@@ -576,7 +621,109 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoPage page = pages[index];
     final int tx = ((x - _pageLeft(page)) * _twipsPerPixel / _zoom).round();
     final int ty = ((y - _pageTops[index]) * _twipsPerPixel / _zoom).round();
-    return map.positionAt(index, tx, ty);
+    return (index, tx, ty);
+  }
+
+  // ---- column widths by dragging the borders between table cells
+
+  // The border being dragged: that on the right of the column, on a page,
+  // where it was and where it is.
+  ({int page, WoCellRange range, WoTextPoint at, int x})? _columnDrag;
+  int _columnDragX = 0;
+  // where on the border the button went down (twips)
+  int _columnDragFrom = 0;
+  ({WoTextPoint at, List<int> widths})? _columnWidths;
+  bool _columnCursor = false;
+  // columns do not get narrower than this by dragging (twips)
+  static const int _narrowColumn = 300;
+
+  // The cell whose right border is at [point].
+  ({int page, WoPlacedCell cell, int x})? _borderAt(WxPoint point) {
+    final (int index, int x, int y)? at = _pagePoint(point);
+    if (at == null) return null;
+    final int near = (3 * _twipsPerPixel / _zoom).round();
+    for (final WoPlacedCell cell in pages[at.$1].cells.reversed) {
+      if (at.$3 < cell.y || at.$3 >= cell.y + cell.height) continue;
+      if ((at.$2 - cell.x - cell.width).abs() <= near) return (page: at.$1, cell: cell, x: at.$2);
+      // inside a cell of a nested table: not a border of the outer one
+      if (at.$2 > cell.x + near && at.$2 < cell.x + cell.width) return null;
+    }
+    return null;
+  }
+
+  bool _startColumnDrag(WxPoint point) {
+    final ({int page, WoPlacedCell cell, int x})? border = _borderAt(point);
+    if (border == null) return false;
+    final WoParagraph? paragraph = border.cell.cell.paragraphs.firstOrNull;
+    final WoCellRange? range = paragraph == null ? null : _document?.cellRange(paragraph);
+    if (paragraph == null || range == null) return false;
+    _columnDrag =
+        (page: border.page, range: range, at: (paragraph: paragraph, offset: 0), x: border.cell.x + border.cell.width);
+    _columnDragX = _columnDrag!.x;
+    _columnDragFrom = border.x;
+    captureMouse();
+    refresh();
+    return true;
+  }
+
+  // The widths with the border where it is now: the column before it and the
+  // one after it change, at the right edge the table.
+  List<int> _draggedWidths(({int page, WoCellRange range, WoTextPoint at, int x}) drag, int by) {
+    final List<int> widths = drag.range.columnWidths.toList();
+    final int column = drag.range.lastColumn;
+    int least(int width) => width < _narrowColumn ? width : _narrowColumn;
+    int d = by;
+    if (widths[column] + d < least(widths[column])) d = least(widths[column]) - widths[column];
+    if (column + 1 < widths.length) {
+      final int next = widths[column + 1];
+      if (next - d < least(next)) d = next - least(next);
+      widths[column + 1] -= d;
+    } else {
+      final int most = pages[drag.page].width - drag.x;
+      if (d > most) d = most < 0 ? 0 : most;
+    }
+    widths[column] += d;
+    return widths;
+  }
+
+  void _onColumnDragMotion(WxMouseEvent event) {
+    final ({int page, WoCellRange range, WoTextPoint at, int x}) drag = _columnDrag!;
+    if (!event.leftIsDown()) {
+      _endColumnDrag();
+      return;
+    }
+    final (int, int, int)? at = _pagePoint(event.getPosition());
+    if (at == null) return;
+    final int column = drag.range.lastColumn;
+    final int by = _draggedWidths(drag, at.$2 - _columnDragFrom)[column] - drag.range.columnWidths[column];
+    if (drag.x + by == _columnDragX) return;
+    _columnDragX = drag.x + by;
+    refresh();
+  }
+
+  void _onColumnDragUp() {
+    final ({int page, WoCellRange range, WoTextPoint at, int x}) drag = _columnDrag!;
+    final int by = _columnDragX - drag.x;
+    _endColumnDrag();
+    if (by == 0) return;
+    _columnWidths = (at: drag.at, widths: _draggedWidths(drag, by));
+    onCommand?.call('table.column_widths');
+    _columnWidths = null;
+  }
+
+  void _endColumnDrag() {
+    if (_columnDrag == null) return;
+    _columnDrag = null;
+    if (hasCapture()) releaseMouse();
+    refresh();
+  }
+
+  // The cursor over the borders between columns.
+  void _updateColumnCursor(WxPoint point) {
+    final bool over = _borderAt(point) != null;
+    if (over == _columnCursor) return;
+    _columnCursor = over;
+    setCursor(WxCursor(over ? wxCURSOR_SIZEWE : wxCURSOR_IBEAM));
   }
 
   void _onLeftDown(WxMouseEvent event) {
@@ -584,9 +731,14 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _focused = true;
     // a click ends a composition of an input method
     if (_composition.isNotEmpty) resetTextInput();
+    if (!event.shiftDown() && _startColumnDrag(event.getPosition())) {
+      event.skip();
+      return;
+    }
     final WoTextPosition? hit = _positionAt(event.getPosition());
-    // a press in the selection may begin dragging it (drag and drop)
-    if (hit != null && !event.shiftDown() && _inSelection(hit)) {
+    // a press in the selection may begin dragging it (drag and drop; not of
+    // table cells)
+    if (hit != null && !event.shiftDown() && _selectedCells == null && _inSelection(hit)) {
       _textDragFrom = event.getPosition();
       _textDragging = false;
       captureMouse();
@@ -610,6 +762,8 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoTextPosition? caret = _caret;
     final WoTextPosition? anchor = _anchor;
     if (map == null || caret == null || anchor == null || caret == anchor) return false;
+    final Set<WoTableCell>? cells = _selectedCells;
+    if (cells != null) return cells.contains(_document?.cellOf(position.paragraph));
     final bool forward = map.compare(anchor, caret) <= 0;
     final WoTextPosition start = forward ? anchor : caret;
     final WoTextPosition end = forward ? caret : anchor;
@@ -683,7 +837,12 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       _onTextDragMotion(event);
       return;
     }
+    if (_columnDrag != null) {
+      _onColumnDragMotion(event);
+      return;
+    }
     if (!_dragging) {
+      _updateColumnCursor(event.getPosition());
       event.skip();
       return;
     }
@@ -708,6 +867,11 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   void _onLeftUp(WxMouseEvent event) {
     if (_textDragFrom != null) {
       _onTextDragUp(event);
+      event.skip();
+      return;
+    }
+    if (_columnDrag != null) {
+      _onColumnDragUp();
       event.skip();
       return;
     }
@@ -854,7 +1018,16 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         }
         return;
       case WXK_TAB when !event.cmdDown() && !event.altDown():
-        // in a list the level (Shift+Tab: back), else a tab character
+        // in a table the next cell (Shift+Tab: the one before; Ctrl+Tab: a tab
+        // character), in a list the level, else a tab character
+        if (_document?.cellOf(caret.paragraph) != null) {
+          if (event.controlDown()) {
+            onCommand?.call('edit.insert_text', <String, Object?>{'text': '\t'});
+          } else {
+            onCommand?.call(shift ? 'table.previous_cell' : 'table.next_cell');
+          }
+          return;
+        }
         if (_tabChangesLevel()) {
           onCommand?.call(shift ? 'para.decrease_indent' : 'para.increase_indent');
           return;
@@ -984,6 +1157,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _ScreenPainter(this, dc, gc).drawPage(page, left, top, drawBehindText: () => _drawSelection(gc, index, left, top));
     _drawCaret(gc, index, left, top);
     _drawComposition(dc, gc, index, left, top);
+    final ({int page, WoCellRange range, WoTextPoint at, int x})? drag = _columnDrag;
+    if (drag != null && drag.page == index) {
+      _fill(gc, WxColour(0x60, 0x60, 0x60), (left + _pixels(_columnDragX)).roundToDouble(), top, 1, height);
+    }
   }
 
   // The selection on page [index]: light blue behind the text, grey when
@@ -994,7 +1171,14 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoTextPosition? anchor = _anchor;
     if (map == null || caret == null || anchor == null || caret == anchor) return;
     final WxColour colour = _focused ? WxColour(0xb3, 0xd7, 0xff) : WxColour(0xd9, 0xd9, 0xd9);
-    for (final WoSelectionRect r in map.selectionRects(anchor, caret, index)) {
+    final Set<WoTableCell>? cells = _selectedCells;
+    final Iterable<WoSelectionRect> rects = cells == null
+        ? map.selectionRects(anchor, caret, index)
+        : <WoSelectionRect>[
+            for (final WoPlacedCell c in pages[index].cells)
+              if (cells.contains(c.cell)) (x: c.x, y: c.y, width: c.width, height: c.height),
+          ];
+    for (final WoSelectionRect r in rects) {
       // whole pixels, so that the rectangles of neighbouring lines meet
       final double x1 = (left + _pixels(r.x)).roundToDouble();
       final double x2 = (left + _pixels(r.x + r.width)).roundToDouble();

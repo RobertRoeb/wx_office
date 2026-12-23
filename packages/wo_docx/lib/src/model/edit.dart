@@ -20,6 +20,11 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoSetParagraphStyle] | gives paragraphs a paragraph style (Heading 1, …) |
 /// | [WoInsertFragment] | inserts formatted text copied with [WoDocumentFragments.copyFragment] |
 /// | [WoSetPageSetup] | gives a section paper size, orientation and margins |
+/// | [WoInsertTable] | inserts a table |
+/// | [WoEditTable] | inserts and deletes rows and columns, merges cells, … ([WoTableAction]) |
+/// | [WoSplitCell] | splits a table cell |
+/// | [WoSetColumnWidths] | sets the widths of the columns of a table |
+/// | [WoFormatCells] | gives table cells background, borders and vertical alignment |
 ///
 /// Edits change only the runs and paragraphs they concern: text (`w:t`),
 /// runs (`w:r`) and paragraphs (`w:p`). Drawings, bookmarks, fields and
@@ -102,8 +107,11 @@ final class WoSplitParagraph extends WoEdit {
 /// ```
 class WoChange {
   WoChange._(this.document, this.edit, this._parent, this._start, this._before, this._after,
-      this._caretBefore, this._caretAfter, {WoTextPoint? fixedCaret})
-      : _fixedCaret = fixedCaret;
+      this._caretBefore, this._caretAfter,
+      {WoTextPoint? fixedCaret, WoTextPoint? undoneCaret, Map<XmlElement, XmlElement>? moved})
+      : _fixedCaret = fixedCaret,
+        _undoneCaret = undoneCaret ?? fixedCaret,
+        _moved = moved;
 
   /// The document.
   final WoDocument document;
@@ -121,8 +129,12 @@ class WoChange {
   final (int, int) _caretBefore;
   final (int, int) _caretAfter;
   bool _undone = false;
-  // the caret of a change outside the text (page setup): it stays
+  // the caret of a change outside the text (page setup: it stays) or in a
+  // table: after the change, and when it is undone
   final WoTextPoint? _fixedCaret;
+  final WoTextPoint? _undoneCaret;
+  // the paragraphs of a table: before the change, after it
+  final Map<XmlElement, XmlElement>? _moved;
 
   /// Whether the change is undone.
   bool get isUndone => _undone;
@@ -131,7 +143,7 @@ class WoChange {
   /// inserted text, at the place of deleted text, at the start of the new
   /// paragraph of a split; when undone, where the edit was made.
   WoTextPoint get caret {
-    final WoTextPoint? fixed = _fixedCaret;
+    final WoTextPoint? fixed = _undone ? _undoneCaret : _fixedCaret;
     if (fixed != null) return fixed;
     final (int, int) c = _undone ? _caretBefore : _caretAfter;
     final List<XmlNode> nodes = _undone ? _before : _after;
@@ -148,6 +160,17 @@ class WoChange {
         for (final XmlNode node in _undone ? _before : _after)
           if (_isW(node, 'p')) WoParagraph._(document, node as XmlElement),
       ];
+
+  /// The place [point], from before the change of a table, in the table as
+  /// it is after it (the paragraphs of the table are new nodes). Null if the
+  /// text is no longer there; [point] itself outside of the table.
+  WoTextPoint? moved(WoTextPoint point) {
+    final Map<XmlElement, XmlElement>? moved = _moved;
+    if (moved == null || !moved.containsKey(point.paragraph._element)) return point;
+    final XmlElement now = moved[point.paragraph._element]!;
+    final bool there = _after.any((XmlNode n) => identical(n, now) || now.ancestors.any((XmlNode a) => identical(a, n)));
+    return there ? (paragraph: WoParagraph._(document, now), offset: point.offset) : null;
+  }
 
   /// Puts the paragraphs back as they were before the edit.
   void undo() {
@@ -181,10 +204,15 @@ extension on WoDocument {
         WoSplitParagraph() => _splitParagraph(edit),
         WoFormatText() => _formatText(edit),
         WoFormatParagraphs() => _formatParagraphs(edit),
-      WoSetList() => _setList(edit),
-      WoSetParagraphStyle() => _setParagraphStyle(edit),
-      WoInsertFragment() => _insertFragment(edit),
-      WoSetPageSetup() => _setPageSetup(edit),
+        WoSetList() => _setList(edit),
+        WoSetParagraphStyle() => _setParagraphStyle(edit),
+        WoInsertFragment() => _insertFragment(edit),
+        WoSetPageSetup() => _setPageSetup(edit),
+        WoInsertTable() => _insertTable(edit),
+        WoEditTable() => _editTable(edit),
+        WoSplitCell() => _splitCell(edit),
+        WoSetColumnWidths() => _setColumnWidths(edit),
+        WoFormatCells() => _formatCells(edit),
       };
 
   // Lets [change] edit copies of the sibling nodes from [first] to [last]

@@ -41,6 +41,12 @@ class WxMainRibbon {
       for (final WoRibbonGroup group in tab.groups) {
         _buildGroup(page, group);
       }
+      final bool Function()? isShown = tab.isShown;
+      if (isShown != null) {
+        final int index = bar.getPageCount() - 1;
+        bar.showPage(index, false);
+        _contextual.add((index, isShown));
+      }
     }
     registry.addStateListener(update);
     // The touch mode (larger controls) can change while running, e.g. when
@@ -157,8 +163,31 @@ class WxMainRibbon {
     update();
   }
 
-  /// Shows the current state of the commands in all controls.
+  // The contextual tabs: index of the page, whether it is to be shown.
+  final List<(int, bool Function())> _contextual = <(int, bool Function())>[];
+  // The page to go back to when a contextual tab goes.
+  int _pageBefore = 0;
+
+  // Shows and hides the contextual tabs. A tab that comes up does not
+  // become the active one, as in Word.
+  void _updateTabs() {
+    bool changed = false;
+    final int active = bar.getActivePage();
+    if (active >= 0 && !_contextual.any(((int, bool Function()) c) => c.$1 == active)) _pageBefore = active;
+    for (final (int index, bool Function() isShown) in _contextual) {
+      final bool show = isShown();
+      if (show == bar.isPageShown(index)) continue;
+      changed = true;
+      if (!show && bar.getActivePage() == index) bar.setActivePage(_pageBefore);
+      bar.showPage(index, show);
+    }
+    if (changed) bar.realize();
+  }
+
+  /// Shows the current state of the commands in all controls, and the
+  /// contextual tabs.
   void update() {
+    _updateTabs();
     for (final void Function() updater in _updaters) {
       updater();
     }

@@ -17,6 +17,48 @@ WoTextSelection woSelectionOf(WoViewSelection selection) =>
 
 WoTextSelection _collapsed(WoTextPoint point) => (anchor: point, caret: point);
 
+/// The table cells that [selection] selects as a block: where its two ends
+/// are in different cells of a table, null otherwise. The editing commands
+/// then change these cells, not the text from one end to the other.
+WoCellRange? woSelectedCells(WoDocument document, WoViewSelection selection) {
+  if (selection.anchor.paragraph == selection.caret.paragraph) return null;
+  final WoCellRange? range = document.cellRange(selection.anchor.paragraph, selection.caret.paragraph);
+  return range == null || range.isSingleCell ? null : range;
+}
+
+// Deletes the selected text from [start] to [end] (of selected cells what
+// is in them), in the open transaction. Returns the place of the caret.
+WoTextPoint _deleteSelected(WoHistory history, WoViewSelection selection, WoTextPosition start, WoTextPosition end) {
+  if (start == end) return _point(start);
+  if (woSelectedCells(history.document, selection) != null) {
+    return history.apply(WoEditTable(_point(start), _point(end), WoTableAction.clearCells)).caret;
+  }
+  return history.apply(WoDeleteText(_point(start), _point(end))).caret;
+}
+
+// Applies an edit of whole paragraphs or their text to each of [cells], as
+// one step named [label]. [edit] gets the first and the last place in a
+// cell and the last paragraph changed before. Returns the same selection.
+WoTextSelection _overCells(WoHistory history, WoViewSelection selection, WoCellRange cells, String label,
+    WoEdit Function(WoTextPoint start, WoTextPoint end, WoParagraph? before) edit) {
+  final Map<WoParagraph, WoParagraph> moved = <WoParagraph, WoParagraph>{};
+  history.transact(label, () {
+    WoParagraph? before;
+    for (final WoTableCell cell in cells.cells) {
+      final List<WoParagraph> paragraphs = cell.blocks.whereType<WoParagraph>().toList();
+      if (paragraphs.isEmpty) continue;
+      final List<WoParagraph> after = history.apply(edit((paragraph: paragraphs.first, offset: 0),
+          (paragraph: paragraphs.last, offset: paragraphs.last.text.length), before)).paragraphs;
+      for (int i = 0; i < paragraphs.length && i < after.length; i++) {
+        moved[paragraphs[i]] = after[i];
+      }
+      if (after.isNotEmpty) before = after.last;
+    }
+  }, selection: woSelectionOf(selection));
+  WoTextPoint now(WoTextPosition p) => (paragraph: moved[p.paragraph] ?? p.paragraph, offset: p.offset);
+  return (anchor: now(selection.anchor), caret: now(selection.caret));
+}
+
 /// Backspace: deletes the selection, or the character before the caret (at
 /// the start of a paragraph: joins it to the paragraph before). Returns the
 /// selection after it, null if nothing was deleted. Throws a
@@ -58,10 +100,7 @@ WoTextSelection woInsertText(WoHistory history, WoViewSelection selection, Strin
   final WoTextPosition start = forward ? anchor : caret;
   final WoTextPosition end = forward ? caret : anchor;
   final WoTextPoint after = history.transact(woTrMark('Typing'), () {
-    WoTextPoint at = _point(start);
-    if (start != end) {
-      at = history.apply(WoDeleteText(at, _point(end))).caret;
-    }
+    final WoTextPoint at = _deleteSelected(history, selection, start, end);
     if (text.isEmpty) return at;
     final WoTextPoint typed = history.apply(WoInsertText(at.paragraph, at.offset, text)).caret;
     if (format == null || format.isEmpty) return typed;
@@ -88,23 +127,49 @@ WoTextSelection? _delete(WoHistory history, WoViewSelection selection, String la
   final bool forward = map.compare(from, to) <= 0;
   final WoTextPosition start = forward ? from : to;
   final WoTextPosition end = forward ? to : from;
-  final WoChange change = history.transact(label, () => history.apply(WoDeleteText(_point(start), _point(end))),
+  // at the start or end of a table cell, and beside a table, a character
+  // is not deleted: that would join two cells (as in Word)
+  if (!selected && !_sameContainer(history.document, start.paragraph, end.paragraph)) return null;
+  final WoTextPoint after = history.transact(label, () {
+    if (selected) return _deleteSelected(history, selection, start, end);
+    return history.apply(WoDeleteText(_point(start), _point(end))).caret;
+  },
       selection: woSelectionOf(selection),
       // characters deleted one after another undo together, as in Word
       mergeKey: selected ? null : key);
-  return _collapsed(change.caret);
+  return _collapsed(after);
+}
+
+// Whether [a] and [b] can be joined: both outside of tables or in the same
+// cell, with no table between them.
+bool _sameContainer(WoDocument document, WoParagraph a, WoParagraph b) {
+  if (a == b) return true;
+  final WoCellRange? cellA = document.cellRange(a);
+  final WoCellRange? cellB = document.cellRange(b);
+  if (cellA == null || cellB == null) return cellA == null && cellB == null;
+  return cellA.isSame(cellB);
 }
 
 /// The selected text as plain text for the clipboard: paragraphs and line
 /// breaks end with `\n`, tabs stay; drawings and other objects, page
 /// breaks and soft hyphens are left out, a non-breaking hyphen becomes
-/// `-`. Empty for an empty selection.
+/// `-`. Between selected table cells there are tabs, after a row `\n`.
+/// Empty for an empty selection.
 String woSelectedText(WoViewSelection selection) {
   final WoTextMap map = selection.map;
   final bool forward = map.compare(selection.anchor, selection.caret) <= 0;
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
   if (start == end) return '';
+  final WoCellRange? cells = woSelectedCells(start.paragraph.document, selection);
+  if (cells != null) {
+    return cells.cellRows
+        .map((List<WoTableCell?> row) => row
+            .map((WoTableCell? cell) =>
+                cell?.paragraphs.map((WoParagraph p) => _plainText(p.text)).join('\n') ?? '')
+            .join('\t'))
+        .join('\n');
+  }
   final int first = map.indexOf(start.paragraph);
   final int last = map.indexOf(end.paragraph);
   if (first < 0 || last < 0) return '';
@@ -113,17 +178,23 @@ String woSelectedText(WoViewSelection selection) {
     final String text = map.paragraphs[i].text;
     final int from = i == first ? start.offset : 0;
     final int to = i == last ? end.offset : text.length;
-    for (final int c in text.substring(from.clamp(0, text.length), to.clamp(from, text.length)).runes) {
-      switch (c) {
-        case 0x0C || 0x00AD || 0xFFFC:
-          break;
-        case 0x2011:
-          out.write('-');
-        default:
-          out.writeCharCode(c);
-      }
-    }
+    out.write(_plainText(text.substring(from.clamp(0, text.length), to.clamp(from, text.length))));
     if (i < last) out.write('\n');
+  }
+  return out.toString();
+}
+
+String _plainText(String text) {
+  final StringBuffer out = StringBuffer();
+  for (final int c in text.runes) {
+    switch (c) {
+      case 0x0C || 0x00AD || 0xFFFC:
+        break;
+      case 0x2011:
+        out.write('-');
+      default:
+        out.writeCharCode(c);
+    }
   }
   return out.toString();
 }
@@ -149,10 +220,7 @@ WoTextSelection woPasteFragment(WoHistory history, WoViewSelection selection, Wo
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
   final WoTextPoint after = history.transact(woTrMark('Paste'), () {
-    WoTextPoint at = _point(start);
-    if (start != end) {
-      at = history.apply(WoDeleteText(at, _point(end))).caret;
-    }
+    final WoTextPoint at = _deleteSelected(history, selection, start, end);
     return history.apply(WoInsertFragment(at.paragraph, at.offset, fragment)).caret;
   }, selection: woSelectionOf(selection));
   return _collapsed(after);
@@ -234,10 +302,7 @@ WoTextSelection? woPasteText(WoHistory history, WoViewSelection selection, Strin
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
   final WoTextPoint after = history.transact(woTrMark('Paste'), () {
-    WoTextPoint at = _point(start);
-    if (start != end) {
-      at = history.apply(WoDeleteText(at, _point(end))).caret;
-    }
+    WoTextPoint at = _deleteSelected(history, selection, start, end);
     for (int i = 0; i < lines.length; i++) {
       if (lines[i].isNotEmpty) {
         at = history.apply(WoInsertText(at.paragraph, at.offset, lines[i])).caret;
@@ -264,10 +329,7 @@ WoTextSelection woNewParagraph(WoHistory history, WoViewSelection selection) {
   final WoTextPosition start = forward ? anchor : caret;
   final WoTextPosition end = forward ? caret : anchor;
   final WoChange change = history.transact(woTrMark('New paragraph'), () {
-    WoTextPoint at = _point(start);
-    if (start != end) {
-      at = history.apply(WoDeleteText(at, _point(end))).caret;
-    }
+    final WoTextPoint at = _deleteSelected(history, selection, start, end);
     final String? next = at.offset == at.paragraph.text.length
         ? history.document.formats.nextParagraphStyleName(at.paragraph)
         : null;
@@ -301,6 +363,11 @@ WoTextSelection? woFormatText(WoHistory history, WoViewSelection selection, WoCh
       has(format.color?.toUpperCase(), now.color) &&
       has(format.highlight, now.highlight)) {
     return null;
+  }
+  final WoCellRange? cells = woSelectedCells(history.document, selection);
+  if (cells != null) {
+    return _overCells(history, selection, cells, woTrMark('Format'),
+        (WoTextPoint a, WoTextPoint b, WoParagraph? _) => WoFormatText(a, b, format, withMark: true));
   }
   final bool forward = map.compare(anchor, caret) <= 0;
   final WoTextPosition start = forward ? anchor : caret;
@@ -343,16 +410,17 @@ WoCharacterFormat woFormatOf(WoDocument document, WoViewSelection selection) {
     return _describe(run == null ? formats.paragraphMarkFormat(paragraph) : formats.runFormat(paragraph, run));
   }
   // the paragraphs of the selection in reading order
-  final List<WoParagraph> all = document.body.paragraphs.toList();
-  final int first = all.indexOf(start.paragraph);
-  final int last = all.indexOf(end.paragraph);
+  final WoCellRange? cells = woSelectedCells(document, selection);
+  final List<WoParagraph> all = _allParagraphs(document, cells);
+  final int first = cells != null ? 0 : all.indexOf(start.paragraph);
+  final int last = cells != null ? all.length - 1 : all.indexOf(end.paragraph);
   if (first < 0 || last < first) return const WoCharacterFormat();
   WoCharacterFormat? result;
   int counted = 0;
   for (int i = first; i <= last; i++) {
     final WoParagraph paragraph = all[i];
-    final int from = i == first ? start.offset : 0;
-    final int to = i == last ? end.offset : 1 << 30;
+    final int from = i == first && cells == null ? start.offset : 0;
+    final int to = i == last && cells == null ? end.offset : 1 << 30;
     int position = 0;
     for (final WoRun run in paragraph.runs) {
       final int length = run.text.length;
@@ -368,6 +436,11 @@ WoCharacterFormat woFormatOf(WoDocument document, WoViewSelection selection) {
   }
   return result ?? const WoCharacterFormat();
 }
+
+// The paragraphs of [cells], or all of the document.
+List<WoParagraph> _allParagraphs(WoDocument document, WoCellRange? cells) => cells == null
+    ? document.body.paragraphs.toList()
+    : <WoParagraph>[for (final WoTableCell cell in cells.cells) ...cell.paragraphs];
 
 // A selection of more runs (paragraphs) is not looked at as a whole: it
 // counts as mixed.
@@ -424,6 +497,11 @@ WoTextSelection? woFormatParagraphs(WoHistory history, WoViewSelection selection
       return null;
     }
   }
+  final WoCellRange? cells = woSelectedCells(history.document, selection);
+  if (cells != null) {
+    return _overCells(history, selection, cells, woTrMark('Paragraph'),
+        (WoTextPoint a, WoTextPoint b, WoParagraph? _) => WoFormatParagraphs(a, b, settings));
+  }
   final WoChange change = history.transact(woTrMark('Paragraph'),
       () => history.apply(WoFormatParagraphs(_point(selection.anchor), _point(selection.caret), settings)),
       selection: woSelectionOf(selection));
@@ -436,6 +514,11 @@ WoTextSelection? woFormatParagraphs(WoHistory history, WoViewSelection selection
 /// start (as `WoFormatParagraphs` and `WoSetList` do). Empty where the
 /// selection is not in the body or spans more than [_maxRuns] paragraphs.
 List<WoParagraph> _selectedParagraphs(WoDocument document, WoViewSelection selection) {
+  final WoCellRange? cells = woSelectedCells(document, selection);
+  if (cells != null) {
+    final List<WoParagraph> all = _allParagraphs(document, cells);
+    return all.length >= _maxRuns ? const <WoParagraph>[] : all;
+  }
   final bool forward = selection.map.compare(selection.anchor, selection.caret) <= 0;
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
@@ -466,7 +549,13 @@ WoListKind? woListKindOfSelection(WoDocument document, WoViewSelection selection
 /// text). See [woDeleteBackward] for the exception.
 WoTextSelection woToggleList(WoHistory history, WoViewSelection selection, WoListKind kind) {
   final WoListKind? now = woListKindOfSelection(history.document, selection);
-  final WoChange change = history.transact(kind == WoListKind.bullet ? woTrMark('Bullets') : woTrMark('Numbering'),
+  final String label = kind == WoListKind.bullet ? woTrMark('Bullets') : woTrMark('Numbering');
+  final WoCellRange? cells = woSelectedCells(history.document, selection);
+  if (cells != null) {
+    return _overCells(history, selection, cells, label, (WoTextPoint a, WoTextPoint b, WoParagraph? before) =>
+        WoSetList(a, b, now == kind ? null : kind, continued: before));
+  }
+  final WoChange change = history.transact(label,
       () => history.apply(WoSetList(_point(selection.anchor), _point(selection.caret), now == kind ? null : kind)),
       selection: woSelectionOf(selection));
   return _sameText(change, selection);
@@ -491,6 +580,11 @@ WoTextSelection _sameText(WoChange change, WoViewSelection selection) {
 /// See [woDeleteBackward] for the exception.
 WoTextSelection? woSetParagraphStyle(WoHistory history, WoViewSelection selection, String name) {
   if (woParagraphStyleOf(history.document, selection)?.toLowerCase() == name.toLowerCase()) return null;
+  final WoCellRange? cells = woSelectedCells(history.document, selection);
+  if (cells != null) {
+    return _overCells(history, selection, cells, woTrMark('Style'),
+        (WoTextPoint a, WoTextPoint b, WoParagraph? _) => WoSetParagraphStyle(a, b, name));
+  }
   final WoChange change = history.transact(woTrMark('Style'),
       () => history.apply(WoSetParagraphStyle(_point(selection.anchor), _point(selection.caret), name)),
       selection: woSelectionOf(selection));
@@ -532,9 +626,10 @@ WoParagraphSettings woParagraphFormatOf(WoDocument document, WoViewSelection sel
         shading: f.shading ?? 'none',
       );
   if (start == end) return describe(formats.paragraphFormat(start));
-  final List<WoParagraph> all = document.body.paragraphs.toList();
-  final int first = all.indexOf(start);
-  final int last = all.indexOf(end);
+  final WoCellRange? cells = woSelectedCells(document, selection);
+  final List<WoParagraph> all = _allParagraphs(document, cells);
+  final int first = cells != null ? 0 : all.indexOf(start);
+  final int last = cells != null ? all.length - 1 : all.indexOf(end);
   if (first < 0 || last < first) return describe(formats.paragraphFormat(start));
   T? same<T>(T? x, T? y) => x == y ? x : null;
   WoParagraphSettings? result;

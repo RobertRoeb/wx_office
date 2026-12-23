@@ -185,11 +185,15 @@ class WoRibbonGroup {
 /// A tab of the ribbon (a WxRibbonPage).
 class WoRibbonTab {
   /// Creates the tab.
-  const WoRibbonTab(this.label, this.groups);
+  const WoRibbonTab(this.label, this.groups, {this.isShown});
 
   /// English label, marked with woTrMark().
   final String label;
 
   /// The groups, left to right.
   final List<WoRibbonGroup> groups;
+
+  /// Whether the tab is shown now, for a contextual tab (such as Table,
+  /// while the caret is in a table); null: always.
+  final bool Function()? isShown;
 }

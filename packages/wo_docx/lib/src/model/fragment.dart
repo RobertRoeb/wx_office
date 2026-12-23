@@ -1,5 +1,5 @@
 // Fragments: formatted text copied out of a document (paragraphs with
-// their runs and properties) and inserted into one, for the clipboard and
+// their runs and properties, tables between them) and inserted into one, for the clipboard and
 // drag and drop.
 
 part of '../../wo_docx.dart';
@@ -8,7 +8,7 @@ part of '../../wo_docx.dart';
 /// to be inserted with [WoInsertFragment] (copy and paste, drag and drop).
 ///
 /// A fragment is a list of paragraphs (`w:p` with their properties and
-/// runs). Inserted, the first one continues the paragraph at the point and
+/// runs) and tables between them. Inserted, the first one continues the paragraph at the point and
 /// the last one is continued by the text after it, as with text copied in
 /// Word: a fragment of one paragraph is inserted into the line; one of
 /// several splits the paragraph, and the paragraph marks copied come with
@@ -16,10 +16,9 @@ part of '../../wo_docx.dart';
 ///
 /// Only text and its formatting are kept: runs with text, tabs, breaks,
 /// hyphens and symbols, with character formatting and the properties of
-/// their paragraphs (styles, lists, alignment, …). Hyperlinks, fields,
+/// their paragraphs (styles, lists, alignment, …), in tables too. Hyperlinks, fields,
 /// content controls and revisions give their text; pictures, objects,
-/// notes, bookmarks, comments and tables between the paragraphs are left
-/// out. Styles and lists refer to the document copied from: inserted into
+/// notes, bookmarks and comments are left out. Styles and lists refer to the document copied from: inserted into
 /// another one, styles are found by name (or dropped), lists are dropped.
 ///
 /// ```dart
@@ -28,7 +27,7 @@ part of '../../wo_docx.dart';
 /// other.apply(WoInsertFragment(caret.paragraph, caret.offset, WoFragment.fromXml(xml)));
 /// ```
 final class WoFragment {
-  WoFragment._(this._paragraphs, this._styleNames, this._source);
+  WoFragment._(this._blocks, this._styleNames, this._source);
 
   /// Reads a fragment written by [toXml]. Throws a [WoDocxException] if
   /// [xml] is not one.
@@ -43,35 +42,51 @@ final class WoFragment {
       throw const WoDocxException('not a fragment');
     }
     final Map<String, String> names = <String, String>{};
-    final List<XmlElement> paragraphs = <XmlElement>[];
+    final List<XmlElement> blocks = <XmlElement>[];
     for (final XmlElement child in root.childElements) {
       if (child.name.local == 'style' && child.name.namespaceUri == _nsFragment) {
         final String? key = child.getAttribute('key');
         final String? name = child.getAttribute('name');
         if (key != null && name != null) names[key] = name;
-      } else if (_isW(child, 'p')) {
-        paragraphs.add(_detached(child));
+      } else if (_isW(child, 'p') || _isW(child, 'tbl')) {
+        blocks.add(_detached(child));
       }
     }
-    if (paragraphs.isEmpty) throw const WoDocxException('a fragment without paragraphs');
-    return WoFragment._(paragraphs, names, null);
+    if (blocks.isEmpty || !_isW(blocks.first, 'p') || !_isW(blocks.last, 'p')) {
+      throw const WoDocxException('a fragment that does not start and end with a paragraph');
+    }
+    return WoFragment._(blocks, names, null);
   }
 
-  // the paragraphs, detached (each the root of its own copy)
-  final List<XmlElement> _paragraphs;
+  // the paragraphs and tables, detached (each the root of its own copy);
+  // the first and the last one are paragraphs
+  final List<XmlElement> _blocks;
   // names of the styles referred to: "type:id" -> w:name
   final Map<String, String> _styleNames;
   // the document copied from (null when read from XML)
   final WoDocument? _source;
 
-  /// The number of paragraphs (at least one).
-  int get length => _paragraphs.length;
+  /// The number of paragraphs and tables (at least one paragraph).
+  int get length => _blocks.length;
 
   /// The text of the fragment: the paragraphs joined with `\n`, as
-  /// [WoParagraph.text] gives them.
-  String get text => <String>[
-        for (final XmlElement p in _paragraphs) WoParagraph._runElements(p).map<String>(WoRun._textOf).join(),
-      ].join('\n');
+  /// [WoParagraph.text] gives them; the cells of a table with tabs between
+  /// them, its rows with `\n`.
+  String get text => _blocks.map<String>(_textOf).join('\n');
+
+  static String _textOf(XmlElement block) {
+    if (_isW(block, 'p')) return WoParagraph._runElements(block).map<String>(WoRun._textOf).join();
+    return <String>[
+      for (final XmlElement tr in _childrenW(block, 'tr'))
+        <String>[
+          for (final XmlElement tc in _childrenW(tr, 'tc'))
+            <String>[
+              for (final XmlElement e in tc.childElements)
+                if (_isW(e, 'p') || _isW(e, 'tbl')) _textOf(e),
+            ].join('\n'),
+        ].join('\t'),
+    ].join('\n');
+  }
 
   /// The fragment as XML (a `fragment` element of its own namespace with
   /// the paragraphs and the names of the styles they use), for
@@ -86,7 +101,7 @@ final class WoFragment {
       buffer.write(style.toXmlString());
     }
     final XmlElement holder = XmlDocument.parse('<w:x xmlns:w="$woNsW"/>').rootElement;
-    for (final XmlElement p in _paragraphs) {
+    for (final XmlElement p in _blocks) {
       final XmlElement imported = _importW(holder, p);
       holder.children.add(imported);
       buffer.write(imported.toXmlString());
@@ -125,6 +140,11 @@ const Set<String> _fragmentUnwrapped = <String>{
   'hyperlink', 'smartTag', 'ins', 'customXml', 'moveTo', 'dir', 'bdo', 'fldSimple', 'sdt', 'sdtContent', //
 };
 
+// The elements that refer to a style, and its type.
+const Map<String, String> _fragmentStyles = <String, String>{
+  'pStyle': 'paragraph', 'rStyle': 'character', 'tblStyle': 'table', //
+};
+
 /// Copying fragments.
 extension WoDocumentFragments on WoDocument {
   /// The formatted text from [start] to [end] (in either order, in the same
@@ -139,30 +159,42 @@ extension WoDocumentFragments on WoDocument {
     final List<XmlElement> originals = <XmlElement>[
       for (final XmlNode node in container.children.sublist(
           container.children.indexOf(first), container.children.indexOf(last) + 1))
-        if (_isW(node, 'p')) node as XmlElement,
+        if (_isW(node, 'p') || _isW(node, 'tbl')) node as XmlElement,
     ];
     final Map<String, String> names = <String, String>{};
-    final List<XmlElement> paragraphs = <XmlElement>[];
+    final List<XmlElement> blocks = <XmlElement>[];
     for (final XmlElement original in originals) {
       final XmlElement p = _detached(original);
+      blocks.add(p);
+      if (_isW(p, 'tbl')) {
+        for (final XmlElement e in p.descendantElements.toList()) {
+          if (_isW(e, 'p')) _cleanFragmentParagraph(e);
+        }
+        _nameStyles(p, names);
+        continue;
+      }
       final int length = _lengthOf(p);
       final int to = identical(original, last) ? b.offset : length;
       final int from = identical(original, first) ? a.offset : 0;
       _deleteIn(p, to, length);
       _deleteIn(p, 0, from);
       _cleanFragmentParagraph(p);
-      for (final XmlElement e in p.descendantElements) {
-        final String type = e.name.local == 'pStyle' ? 'paragraph' : 'character';
-        if (!_isW(e, 'pStyle') && !_isW(e, 'rStyle')) continue;
-        final String? id = _attrW(e, 'val');
-        if (id == null) continue;
-        final XmlElement? style = formats._styles['$type:$id'];
-        final String? name = style == null ? null : _childValW(style, 'name');
-        if (name != null) names['$type:$id'] = name;
-      }
-      paragraphs.add(p);
+      _nameStyles(p, names);
     }
-    return WoFragment._(paragraphs, names, this);
+    return WoFragment._(blocks, names, this);
+  }
+
+  // Notes the names of the styles that [block] refers to.
+  void _nameStyles(XmlElement block, Map<String, String> names) {
+    for (final XmlElement e in block.descendantElements) {
+      final String? type = _fragmentStyles[e.name.local];
+      if (type == null || !_isW(e, e.name.local)) continue;
+      final String? id = _attrW(e, 'val');
+      if (id == null) continue;
+      final XmlElement? style = formats._styles['$type:$id'];
+      final String? name = style == null ? null : _childValW(style, 'name');
+      if (name != null) names['$type:$id'] = name;
+    }
   }
 }
 
@@ -242,14 +274,13 @@ extension on WoDocument {
     final XmlElement target = edit.paragraph._element;
     _checkOffset(target, edit.offset);
     final WoFragment fragment = edit.fragment;
-    final int n = fragment._paragraphs.length;
+    final int n = fragment._blocks.length;
     final String? w14 = n > 1 ? _ensureW14(_root) : null;
-    final List<String> ids = <String>[for (int i = 1; i < n; i++) newParaId()];
     final bool foreign = !identical(fragment._source, this);
     return _record(edit, target, target, (List<XmlElement> working) {
       final XmlElement q = working.first;
       final List<XmlElement> pasted = <XmlElement>[
-        for (final XmlElement p in fragment._paragraphs) _importW(q, p),
+        for (final XmlElement p in fragment._blocks) _importW(q, p),
       ];
       if (foreign) {
         for (final XmlElement p in pasted) {
@@ -303,15 +334,21 @@ extension on WoDocument {
         result.add(pasted[i]);
       }
       result.add(second);
-      for (int i = 1; i < result.length; i++) {
-        result[i].attributes.add(XmlAttribute(XmlName.parse('$w14:paraId', namespaceUri: woNsW14), ids[i - 1]));
+      for (final XmlElement block in result.skip(1)) {
+        for (final XmlElement p in <XmlElement>[block, ...block.descendantElements]) {
+          if (!_isW(p, 'p')) continue;
+          p.attributes.add(XmlAttribute(XmlName.parse('$w14:paraId', namespaceUri: woNsW14), newParaId()));
+        }
       }
       final XmlElement container = q.parent! as XmlElement;
       container.children.insertAll(container.children.indexOf(q) + 1, result.skip(1));
+      int paragraphs = 0;
       for (final XmlElement p in result) {
+        if (!_isW(p, 'p')) continue;
+        paragraphs++;
         _dropEmptyRuns(p);
       }
-      return (result, (0, edit.offset), (n - 1, _textLength(lastContent)));
+      return (result, (0, edit.offset), (paragraphs - 1, _textLength(lastContent)));
     });
   }
 
@@ -322,11 +359,14 @@ extension on WoDocument {
         e.parent!.children.remove(e);
         continue;
       }
-      final bool paragraph = _isW(e, 'pStyle');
-      if (!paragraph && !_isW(e, 'rStyle')) continue;
-      final String type = paragraph ? 'paragraph' : 'character';
+      final String? type = _fragmentStyles[e.name.local];
+      if (type == null || !_isW(e, e.name.local)) continue;
       final String? name = names['$type:${_attrW(e, 'val')}'];
-      final String? id = name == null ? null : formats._styleIdByName(type, name);
+      final String? id = name == null
+          ? null
+          : type == 'table' && name.toLowerCase() == 'table grid'
+              ? _tableGridStyle()
+              : formats._styleIdByName(type, name);
       if (id == null) {
         e.parent!.children.remove(e);
       } else {

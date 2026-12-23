@@ -95,6 +95,21 @@ class WoEditorState {
   /// Last colour chosen for paragraph shading.
   String shadingColour = '#d9d9d9';
 
+  // ---- Table ----
+
+  /// The caret is in a table.
+  bool inTable = false;
+
+  /// Several table cells are selected.
+  bool severalCells = false;
+
+  /// Vertical alignment of the cell of the caret: `top`, `center` or
+  /// `bottom`.
+  String cellAlignment = 'top';
+
+  /// Last colour chosen for the background of cells.
+  String cellColour = '#deeaf6';
+
   /// Last colour chosen for the page colour.
   String pageColour = '#fff2cc';
 
@@ -124,6 +139,9 @@ class WoEditorState {
     spaceBefore = d.spaceBefore;
     spaceAfter = d.spaceAfter;
     style = d.style;
+    inTable = d.inTable;
+    severalCells = d.severalCells;
+    cellAlignment = d.cellAlignment;
     formatPainter = d.formatPainter;
   }
 

@@ -78,7 +78,7 @@ characters).
 | Group           | Controls |
 |-----------------|----------|
 | Pages           | Blank page, Breaks ▾ |
-| Tables          | Table ▾ |
+| Tables          | Table ▾ (sizes, Insert table …) |
 | Illustrations   | Picture ▾, Shape ▾, SmartArt ▾, Chart ▾ |
 | Comments, links | Comment *(disabled)*, Smart Picker (Nextcloud specific, left out), Link |
 | Header & footer | Header & footer ▾, Page number ▾ |
@@ -134,6 +134,19 @@ characters).
 | Appearance | Interface theme ▾ (sun icon), Dark document *(?)* |
 | Show       | Check boxes: Always show toolbar, Status bar, Left panel, Right panel, Rulers |
 | Macros     | Macros *(?)*, Record macro, Pause recording *(disabled)* |
+
+## Table
+
+Not in the screenshots; shown at the end of the tabs while the caret is in a
+table.
+
+| Group          | Controls |
+|----------------|----------|
+| Clipboard      | as on every tab |
+| Rows & columns | Insert row above, Insert row below, Insert column left, Insert column right, Delete ▾ (rows, columns, table) |
+| Cells          | Select ▾ (cell, row, column, table), Merge cells, Split cell …, Distribute columns |
+| Alignment      | Align top, Align middle, Align bottom |
+| Design         | Cell colour ▾, Cell borders ▾ |
 
 ## Notes for the implementation
 

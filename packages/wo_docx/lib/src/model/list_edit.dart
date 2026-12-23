@@ -34,7 +34,7 @@ enum WoListKind {
 /// ```
 final class WoSetList extends WoEdit {
   /// Creates the edit.
-  const WoSetList(this.start, this.end, this.kind);
+  const WoSetList(this.start, this.end, this.kind, {this.continued});
 
   /// One end of the range.
   final WoTextPoint start;
@@ -44,6 +44,10 @@ final class WoSetList extends WoEdit {
 
   /// The kind of list, null to take the paragraphs out of their lists.
   final WoListKind? kind;
+
+  /// A paragraph whose list is continued if it is one of [kind] (for table
+  /// cells one after the other).
+  final WoParagraph? continued;
 }
 
 /// The kind of list [paragraph] is in, null for none (see
@@ -80,7 +84,11 @@ extension on WoDocument {
     // paragraph, or a new one (defined before the paragraphs are recorded)
     int? numId;
     if (kind != null) {
-      for (final XmlElement? p in <XmlElement?>[_previousParagraph(a.paragraph._element), a.paragraph._element]) {
+      for (final XmlElement? p in <XmlElement?>[
+        edit.continued?._element,
+        _previousParagraph(a.paragraph._element),
+        a.paragraph._element,
+      ]) {
         if (p == null) continue;
         final WoParagraph paragraph = WoParagraph._(this, p);
         if (woListKindOf(this, paragraph) == kind) {

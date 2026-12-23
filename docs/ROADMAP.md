@@ -2255,7 +2255,45 @@ Split into steps on 2026-12-23; the order may change.
   A paragraph that holds only a page break makes an empty line on the next
   page here, not in Word.
 - ☐ **M8.6 Editing headers and footers**
-- ☐ **M8.7 Inserting and editing tables**
+- ☑ **M8.7 Inserting and editing tables** (2026-12-23, before M8.4 to M8.6)
+  - wo_docx: `src/model/table_grid.dart` (`WoCellRange`: a block of cells,
+    `WoDocument.cellRange`, `cellOf`) and `table_edit.dart` (`WoInsertTable`,
+    `WoEditTable` with rows, columns, merge, distribute, clear; `WoSplitCell`,
+    `WoSetColumnWidths`, `WoFormatCells`). `WoChange.moved` finds a place in
+    the changed table again. Fragments (copy, paste, drag) carry tables.
+  - Writer: `commands/table_edits.dart`; Insert → Table with sizes and a
+    dialog; the Table tab of the ribbon is shown while the caret is in a
+    table (`WoRibbonTab.isShown`); the same commands in the context menu.
+    Tab and Shift+Tab go from cell to cell (after the last a new row),
+    Ctrl+Tab types a tab. Dragging the border between two columns changes
+    both, that at the right edge the table.
+  - A selection from one cell to another selects the block of cells. Text and
+    paragraph formatting, lists, styles, Delete, typing and copying as text
+    work on it. Backspace and Delete do not join cells. A click in an
+    empty part of a cell stays in the cell.
+  - Rules of Word, measured with the commands of Word for Mac: new rows copy
+    the row beside them (height, header, cell and paragraph formatting); one
+    inside merged cells joins them. New columns have the width of the column
+    beside them. Merging joins the paragraphs without the empty ones; rows
+    merged as a whole become one. Splitting makes equal widths.
+  - On purpose not as Word: a table that would get wider than the text by a
+    new column is made narrower; a cell that spans the place of a new column
+    gets wider; between two tables stays an empty paragraph; new cells get no
+    list and no page break.
+  - Tests: 21 for the model and 7 for the commands
+    (`apps/office/test/table_commands_test.dart`, Flutter port). A table with
+    merged, split and formatted cells opened in Word: the same structure.
+    Tried in the browser (dialog, typing, Tab, block of cells, merge, colour,
+    dragging a border, context menu, undo); the views of Native and Flutter
+    were only analyzed, not looked at.
+  - Gaps: columns do not get wider with their text while typing; copied
+    cells are pasted as paragraphs or text, not as cells; no row heights by
+    mouse, no table styles gallery, no moving of rows, no text to table.
+  - Found, still open: Word showed a document made from `WoDocument.blank()`
+    (no settings and hardly any styles) in Aptos and with the table at the
+    edge of the text; here it is Times New Roman 10 pt and the table starts
+    a cell margin further left. New documents should be saved with settings
+    (mode 15) and the styles that they are shown with.
 - ☐ **M8.8 Table of contents**: leaders (Doc_08), making and updating it.
 - ☐ **M8.9 Move to page and search**: "Move to page" mini dialog when
   clicking on the page in the status bar; search and replace dialog or

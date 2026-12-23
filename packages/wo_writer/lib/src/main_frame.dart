@@ -10,6 +10,7 @@ import 'package:wx_dart/wx_dart.dart';
 
 import 'commands/editor_state.dart';
 import 'commands/main_commands.dart';
+import 'commands/table_edits.dart';
 import 'commands/text_edits.dart';
 import 'export/pdf_export.dart';
 import 'ribbon/ribbon_content.dart';
@@ -18,6 +19,7 @@ import 'window/document_session.dart';
 import 'window/margins_dialog.dart';
 import 'window/progress_panel.dart';
 import 'window/status_bar.dart';
+import 'window/table_size_dialog.dart';
 
 /// A top level window showing one document, its [document].
 ///
@@ -205,6 +207,21 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     add('edit.copy');
     add('edit.paste');
     menu.appendSeparator();
+    if (state.inTable) {
+      add('table.insert_row_above');
+      add('table.insert_row_below');
+      add('table.insert_column_left');
+      add('table.insert_column_right');
+      menu.appendSeparator();
+      add('table.delete_rows');
+      add('table.delete_columns');
+      add('table.delete');
+      menu.appendSeparator();
+      add('table.merge_cells');
+      add('table.split_cell_into');
+      add('table.distribute_columns');
+      menu.appendSeparator();
+    }
     add('edit.select_all');
     _document.popupMenu(menu, pos: position);
   }
@@ -346,6 +363,84 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   }
 
   @override
+  void insertTable({required int rows, required int columns}) {
+    if (rows < 1 || rows > WoInsertTable.maxRows || columns < 1 || columns > WoInsertTable.maxColumns) {
+      showMessage(woTr('A table has 1 to {rows} rows and 1 to {columns} columns.',
+          args: <String, String>{'rows': '${WoInsertTable.maxRows}', 'columns': '${WoInsertTable.maxColumns}'}));
+      return;
+    }
+    _edit((WoHistory history, WoViewSelection selection) =>
+        woInsertTable(history, selection, rows: rows, columns: columns));
+  }
+
+  @override
+  void insertTableOfSize() => woShowTableSizeDialog(this, woTr('Insert table'),
+      rows: 3,
+      columns: 3,
+      maxRows: WoInsertTable.maxRows,
+      maxColumns: WoInsertTable.maxColumns,
+      onDone: ({required int rows, required int columns}) => insertTable(rows: rows, columns: columns));
+
+  @override
+  void editTable(WoTableAction action) =>
+      _editTable((WoHistory history, WoViewSelection selection) => woEditTable(history, selection, action));
+
+  @override
+  void splitCell({required int rows, required int columns}) => _editTable((WoHistory history, WoViewSelection selection) =>
+      woSplitCell(history, selection, rows: rows, columns: columns));
+
+  @override
+  void splitCellInto() => woShowTableSizeDialog(this, woTr('Split cell'),
+      rows: 1,
+      columns: 2,
+      maxRows: WoSplitCell.maxRows,
+      maxColumns: WoInsertTable.maxColumns,
+      onDone: ({required int rows, required int columns}) => splitCell(rows: rows, columns: columns));
+
+  @override
+  void formatCells(WoCellSettings settings) =>
+      _editTable((WoHistory history, WoViewSelection selection) => woFormatCells(history, selection, settings));
+
+  @override
+  void setColumnWidths() {
+    final ({WoTextPoint at, List<int> widths})? dragged = _document.columnWidths;
+    if (dragged == null) return;
+    _editTable((WoHistory history, WoViewSelection selection) =>
+        woSetColumnWidths(history, selection, dragged.at, dragged.widths));
+  }
+
+  @override
+  void nextCell({bool back = false}) {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null || woCellsOf(_session.document, selection) == null) return;
+    final WoTextSelection? next = woNextCell(_session.document, selection, back: back);
+    if (next != null) {
+      _document.select(next);
+    } else if (!back) {
+      editTable(WoTableAction.insertRowsBelow);
+    }
+  }
+
+  @override
+  void selectInTable(WoTablePart part) {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null) return;
+    final WoTextSelection? cells = woSelectInTable(_session.document, selection, part);
+    if (cells != null) _document.select(cells);
+  }
+
+  // As [_edit], with a message for what a table does not allow.
+  void _editTable(WoTextSelection? Function(WoHistory history, WoViewSelection selection) edit) =>
+      _edit((WoHistory history, WoViewSelection selection) {
+        try {
+          return edit(history, selection);
+        } on WoDocxException {
+          showMessage(woTr('The table cannot be changed like this.'));
+          return null;
+        }
+      });
+
+  @override
   void formatCharacters(WoCharacterFormat format) {
     final WoViewSelection? selection = _document.selection;
     if (selection == null) return;
@@ -437,6 +532,10 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         '';
     state.bullets = list == WoListKind.bullet;
     state.numbering = list == WoListKind.number;
+    final WoTableCell? cell = _session.document.cellOf(selection.caret.paragraph);
+    state.inTable = cell != null && _session.document.cellOf(selection.anchor.paragraph) != null;
+    state.severalCells = state.inTable && woSelectedCells(_session.document, selection) != null;
+    state.cellAlignment = cell == null ? 'top' : _session.document.formats.cellFormat(cell).verticalAlignment;
     // the ribbon is updated only when something changed (not on every key)
     final Object shown = _formatShown();
     if (shown != _lastShown) {
@@ -467,6 +566,9 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         state.spaceBefore,
         state.spaceAfter,
         state.lineSpacing,
+        state.inTable,
+        state.severalCells,
+        state.cellAlignment,
       );
 
   // Applies an edit to the selection of the view.

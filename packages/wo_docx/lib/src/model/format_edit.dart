@@ -134,7 +134,7 @@ class WoCharacterFormat {
 /// between them are formatted as a whole. An empty range changes nothing.
 final class WoFormatText extends WoEdit {
   /// Creates the edit.
-  const WoFormatText(this.start, this.end, this.format);
+  const WoFormatText(this.start, this.end, this.format, {this.withMark = false});
 
   /// One end of the text.
   final WoTextPoint start;
@@ -144,6 +144,10 @@ final class WoFormatText extends WoEdit {
 
   /// The formatting.
   final WoCharacterFormat format;
+
+  /// Whether the mark of the last paragraph gets the formatting in any case
+  /// (for the whole content of a table cell, which may be empty).
+  final bool withMark;
 }
 
 // Every paragraph from [first] to [last] (in the same container), also
@@ -197,7 +201,7 @@ extension on WoDocument {
       // the last one: its mark too, so that the label of the last item of
       // a list follows its text (a single paragraph keeps its mark, as
       // before; whether Word changes the label there is not checked).
-      final bool lastWhole = !identical(first, last) && to == _lengthOf(last);
+      final bool lastWhole = !identical(first, last) && to == _lengthOf(last) || edit.withMark;
       for (final XmlElement p in _paragraphsFromTo(first, last)) {
         final int start = identical(p, first) ? from : 0;
         final int end = identical(p, last) ? to : _lengthOf(p);

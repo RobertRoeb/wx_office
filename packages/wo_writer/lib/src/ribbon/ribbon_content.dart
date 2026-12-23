@@ -235,6 +235,8 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
                 for (final (int rows, int columns) in <(int, int)>[(2, 2), (3, 3), (4, 4), (5, 3), (6, 4)])
                   WoMenuEntry('insert.table',
                       label: '$columns × $rows', params: <String, Object?>{'rows': rows, 'columns': columns}),
+                const WoMenuEntry.separator(),
+                const WoMenuEntry('insert.table_size'),
               ]),
             ])),
         WoRibbonGroup(
@@ -458,4 +460,65 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
             ], columns: true),
             icon: 'view.navigation'),
       ]),
+
+      // --------------------------------------------------------------- Table
+      // shown while the caret is in a table
+      WoRibbonTab(woTrMark('Table'), <WoRibbonGroup>[
+        _clipboard(),
+        WoRibbonGroup(
+            woTrMark('Rows & columns'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('table.insert_row_above'),
+              WoRibbonButton('table.insert_row_below'),
+              WoRibbonButton('table.insert_column_left'),
+              WoRibbonButton('table.insert_column_right'),
+              WoRibbonButton('table.delete', menu: <WoMenuEntry>[
+                WoMenuEntry('table.delete_rows'),
+                WoMenuEntry('table.delete_columns'),
+                WoMenuEntry('table.delete'),
+              ]),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Cells'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('table.select',
+                  menu: _stringMenu('table.select', 'part', <(String, String)>[
+                    ('cell', woTrMark('Cell')),
+                    ('row', woTrMark('Row')),
+                    ('column', woTrMark('Column')),
+                    ('table', woTrMark('Table')),
+                  ])),
+              const WoRibbonButton('table.merge_cells'),
+              const WoRibbonButton('table.split_cell_into'),
+              const WoRibbonButton('table.distribute_columns'),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Alignment'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('table.align_top'),
+              WoRibbonButton('table.align_middle'),
+              WoRibbonButton('table.align_bottom'),
+            ], small: true),
+            icon: 'table.align_middle'),
+        WoRibbonGroup(
+            woTrMark('Design'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('table.shading',
+                  menu: _colourMenu('table.shading', _lightColours, none: woTrMark('No colour')),
+                  mainParams: () => <String, Object?>{'colour': state.cellColour},
+                  colour: () => state.cellColour),
+              WoRibbonButton('table.borders',
+                  menu: _stringMenu('table.borders', 'kind', <(String, String)>[
+                    ('all', woTrMark('All borders')),
+                    ('outside', woTrMark('Outside borders')),
+                    ('inside', woTrMark('Inside borders')),
+                    ('none', woTrMark('No border')),
+                    ('top', woTrMark('Top border')),
+                    ('bottom', woTrMark('Bottom border')),
+                    ('left', woTrMark('Left border')),
+                    ('right', woTrMark('Right border')),
+                  ])),
+            ], small: true),
+            icon: 'paragraph.borders'),
+      ], isShown: () => state.inTable),
     ];

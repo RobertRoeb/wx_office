@@ -9,6 +9,7 @@ import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
 
 import 'editor_state.dart';
+import 'table_edits.dart' show WoTablePart;
 
 /// What the commands need from the window.
 abstract interface class WoMainCommandHost {
@@ -135,6 +136,35 @@ abstract interface class WoMainCommandHost {
 
   /// Margins → Custom margins: asks for the margins.
   void customMargins();
+
+  /// Inserts a table at the caret.
+  void insertTable({required int rows, required int columns});
+
+  /// Table → Insert table: asks for the size, then inserts it.
+  void insertTableOfSize();
+
+  /// Changes the table of the caret, or of the selected cells.
+  void editTable(WoTableAction action);
+
+  /// Splits the cell of the caret.
+  void splitCell({required int rows, required int columns});
+
+  /// Split cell: asks for the numbers of rows and columns.
+  void splitCellInto();
+
+  /// Gives the selected cells (that of the caret) [settings].
+  void formatCells(WoCellSettings settings);
+
+  /// Gives the columns of a table the widths that the user has dragged
+  /// their borders to (the view's `columnWidths`).
+  void setColumnWidths();
+
+  /// Tab in a table ([back]: Shift+Tab): selects the text of the next cell;
+  /// after the last one it adds a row.
+  void nextCell({bool back = false});
+
+  /// Selects a part of the table of the caret.
+  void selectInTable(WoTablePart part);
 }
 
 /// The margins of the Margins menu, in twips (top, bottom, left, right),
@@ -301,6 +331,17 @@ class _MainCommandFactory {
       icon: icon,
       codec: const WoIntParamCodec('twips', description: 'Length in twips (1/1440 inch)'),
       execute: set);
+
+  WoSimpleCommand table(String id, String label, WoTableAction action, String icon) => WoSimpleCommand(
+      id: id, label: label, icon: icon, execute: () => host.editTable(action), isEnabled: () => state.inTable);
+
+  WoSimpleCommand cellAlign(String id, String label, String alignment, String icon) => WoSimpleCommand(
+      id: id,
+      label: label,
+      icon: icon,
+      execute: () => host.formatCells(WoCellSettings(verticalAlignment: alignment)),
+      isChecked: () => state.inTable && state.cellAlignment == alignment,
+      isEnabled: () => state.inTable);
 
   void setZoom(int percent, {WoZoomFit fit = WoZoomFit.none}) {
     state.zoomFit = fit;
@@ -599,7 +640,12 @@ class _MainCommandFactory {
             label: woTrMark('Table'),
             icon: 'insert.table',
             codec: const WoTableSizeCodec(),
-            execute: (WoTableSize size) => _notImplemented(woTrMark('Table'))),
+            execute: (WoTableSize size) => host.insertTable(rows: size.rows, columns: size.columns)),
+        WoSimpleCommand(
+            id: 'insert.table_size',
+            label: woTrMark('Insert table …'),
+            icon: 'insert.table',
+            execute: host.insertTableOfSize),
         todoString('insert.picture', woTrMark('Picture'), 'source', icon: 'insert.picture'),
         todoString('insert.shape', woTrMark('Shape'), 'kind', icon: 'insert.shape'),
         todoString('insert.chart', woTrMark('Chart'), 'kind', icon: 'insert.chart'),
@@ -614,6 +660,76 @@ class _MainCommandFactory {
         todo('insert.text_from_file', woTrMark('Text from file'), icon: 'insert.text_from_file'),
         todo('insert.field', woTrMark('Field'), icon: 'insert.field'),
         todoString('insert.symbol', woTrMark('Symbol'), 'char', icon: 'insert.symbol'),
+
+        // ---- Table ----
+        table('table.insert_row_above', woTrMark('Insert row above'), WoTableAction.insertRowsAbove, 'table.row_above'),
+        table('table.insert_row_below', woTrMark('Insert row below'), WoTableAction.insertRowsBelow, 'table.row_below'),
+        table('table.insert_column_left', woTrMark('Insert column left'), WoTableAction.insertColumnsLeft,
+            'table.column_left'),
+        table('table.insert_column_right', woTrMark('Insert column right'), WoTableAction.insertColumnsRight,
+            'table.column_right'),
+        table('table.delete_rows', woTrMark('Delete rows'), WoTableAction.deleteRows, 'table.delete'),
+        table('table.delete_columns', woTrMark('Delete columns'), WoTableAction.deleteColumns, 'table.delete'),
+        table('table.delete', woTrMark('Delete table'), WoTableAction.deleteTable, 'table.delete'),
+        WoSimpleCommand(
+            id: 'table.merge_cells',
+            label: woTrMark('Merge cells'),
+            icon: 'table.merge',
+            execute: () => host.editTable(WoTableAction.mergeCells),
+            isEnabled: () => state.severalCells),
+        WoCommand<WoTableSize>(
+            id: 'table.split_cell',
+            label: woTrMark('Split cell'),
+            icon: 'table.split',
+            codec: const WoTableSizeCodec(),
+            execute: (WoTableSize size) => host.splitCell(rows: size.rows, columns: size.columns),
+            isEnabled: () => state.inTable && !state.severalCells),
+        WoSimpleCommand(
+            id: 'table.split_cell_into',
+            label: woTrMark('Split cell …'),
+            icon: 'table.split',
+            execute: host.splitCellInto,
+            isEnabled: () => state.inTable && !state.severalCells),
+        table('table.distribute_columns', woTrMark('Distribute columns'), WoTableAction.distributeColumns,
+            'table.distribute'),
+        WoCommand<String>(
+            id: 'table.shading',
+            label: woTrMark('Cell colour'),
+            icon: 'paragraph.shading',
+            codec: const WoStringParamCodec('colour', description: 'CSS colour like #ff0000, or "none"'),
+            execute: (String c) {
+              if (c != 'none') state.cellColour = c;
+              host.formatCells(WoCellSettings(shading: c == 'none' ? 'none' : woRunColour(c)));
+            },
+            isEnabled: () => state.inTable),
+        WoCommand<String>(
+            id: 'table.borders',
+            label: woTrMark('Cell borders'),
+            icon: 'paragraph.borders',
+            codec: const WoStringParamCodec('kind', description: 'none, all, outside, inside, top, bottom, left or right'),
+            execute: (String kind) {
+              final WoCellBorders? borders = WoCellBorders.values.asNameMap()[kind];
+              if (borders != null) host.formatCells(WoCellSettings(borders: borders));
+            },
+            isEnabled: () => state.inTable),
+        cellAlign('table.align_top', woTrMark('Align top'), 'top', 'table.align_top'),
+        cellAlign('table.align_middle', woTrMark('Align middle'), 'center', 'table.align_middle'),
+        cellAlign('table.align_bottom', woTrMark('Align bottom'), 'bottom', 'table.align_bottom'),
+        WoCommand<String>(
+            id: 'table.select',
+            label: woTrMark('Select'),
+            icon: 'table.select',
+            codec: const WoStringParamCodec('part', description: 'cell, row, column or table'),
+            execute: (String name) {
+              final WoTablePart? part = WoTablePart.values.asNameMap()[name];
+              if (part != null) host.selectInTable(part);
+            },
+            isEnabled: () => state.inTable),
+        // the keys and the mouse of the document view
+        WoSimpleCommand(id: 'table.next_cell', label: woTrMark('Next cell'), execute: host.nextCell),
+        WoSimpleCommand(
+            id: 'table.previous_cell', label: woTrMark('Previous cell'), execute: () => host.nextCell(back: true)),
+        WoSimpleCommand(id: 'table.column_widths', label: woTrMark('Column width'), execute: host.setColumnWidths),
 
         // ---- Layout ----
         WoCommand<String>(

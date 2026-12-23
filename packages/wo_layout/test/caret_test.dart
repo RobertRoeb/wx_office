@@ -212,4 +212,16 @@ void main() {
     expect(m.paragraphs.length, 30);
     expect(m.paragraphs.map((WoParagraph q) => q.text).toSet().length, 30);
   });
+
+  test('a click in an empty part of a table cell stays in the cell', () {
+    String tc(String content) => '<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>$content</w:tc>';
+    final WoTextMap m = map('<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>'
+        '<w:tr>${tc(p('a') + p('b') + p('c') + p('d'))}${tc(p('short'))}</w:tr>'
+        '<w:tr>${tc(p('e'))}${tc(p('below'))}</w:tr></w:tbl>${p('end')}');
+    // below "short", nearer to the line "below"
+    final WoPlacedCell cell = m.pages.first.cells[1];
+    final WoTextPosition hit = m.positionAt(0, cell.x + 1500, cell.y + cell.height - 10)!;
+    expect((hit.paragraph.text, hit.offset), ('short', 5));
+    expect(m.positionAt(0, cell.x + 1500, cell.y + cell.height + 10)!.paragraph.text, 'below');
+  });
 }

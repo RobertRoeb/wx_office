@@ -186,10 +186,21 @@ class WoTextMap {
     if (page < 0 || page >= pages.length) return null;
     final List<WoPlacedLine> lines = pages[page].lines;
     if (lines.isEmpty) return null;
+    // in a table the innermost cell at the point, if it has lines there
+    Iterable<WoPlacedLine> candidates = lines;
+    for (final WoPlacedCell cell in pages[page].cells.reversed) {
+      if (x < cell.x || x >= cell.x + cell.width || y < cell.y || y >= cell.y + cell.height) continue;
+      final List<WoPlacedLine> inside = <WoPlacedLine>[
+        for (final WoPlacedLine l in lines)
+          if (!l.repeated && l.x >= cell.x && l.x < cell.x + cell.width && l.y >= cell.y && l.y < cell.y + cell.height) l,
+      ];
+      if (inside.isNotEmpty) candidates = inside;
+      break;
+    }
     // a line in the column (or cell) at x wins, then the nearest one
     WoPlacedLine? best;
     (int, int, int)? bestKey;
-    for (final WoPlacedLine placed in lines) {
+    for (final WoPlacedLine placed in candidates) {
       if (placed.repeated) continue;
       final int top = placed.y;
       final int bottom = placed.y + placed.line.height;

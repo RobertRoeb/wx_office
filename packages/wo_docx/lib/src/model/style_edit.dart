@@ -71,11 +71,8 @@ extension on WoDocument {
     });
   }
 
-  // Adds the built-in style [name] (and Normal, which it is based on, if
-  // that is missing too) to the styles part; returns its id.
-  String _addBuiltInStyle(String name) {
-    final String? key = woBuiltInParagraphStyles.where((String n) => n.toLowerCase() == name.toLowerCase()).firstOrNull;
-    if (key == null) throw WoDocxException('the document has no paragraph style "$name"');
+  // The styles part (made if there is none) and its root.
+  (String, XmlElement) _stylesRoot() {
     String? part = package.stylesPart;
     if (part == null) {
       part = 'word/styles.xml';
@@ -92,7 +89,23 @@ extension on WoDocument {
           contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml');
       package.addRelationship(mainPart, woRelStyles, part);
     }
-    final XmlElement root = package.xmlOf(part).rootElement;
+    return (part, package.xmlOf(part).rootElement);
+  }
+
+  // Adds the styles [xml] (`w:style` elements) at the end of the styles.
+  void _addStyles(XmlElement root, String xml) {
+    final XmlElement parsed = XmlDocument.parse('<w:styles xmlns:w="$woNsW">$xml</w:styles>').rootElement;
+    for (final XmlElement style in parsed.childElements.toList()) {
+      root.children.add(style.copy());
+    }
+  }
+
+  // Adds the built-in style [name] (and Normal, which it is based on, if
+  // that is missing too) to the styles part; returns its id.
+  String _addBuiltInStyle(String name) {
+    final String? key = woBuiltInParagraphStyles.where((String n) => n.toLowerCase() == name.toLowerCase()).firstOrNull;
+    if (key == null) throw WoDocxException('the document has no paragraph style "$name"');
+    final (String part, XmlElement root) = _stylesRoot();
     final Set<String> ids = <String>{
       for (final XmlElement style in _childrenW(root, 'style')) ?_attrW(style, 'styleId'),
     };
@@ -106,12 +119,7 @@ extension on WoDocument {
       return id;
     }
 
-    void add(String xml) {
-      final XmlElement parsed = XmlDocument.parse('<w:styles xmlns:w="$woNsW">$xml</w:styles>').rootElement;
-      for (final XmlElement style in parsed.childElements.toList()) {
-        root.children.add(style.copy());
-      }
-    }
+    void add(String xml) => _addStyles(root, xml);
 
     String normal = formats.paragraphStyleId('Normal') ?? '';
     final bool hasDefault = formats._defaultStyles['paragraph'] != null;
