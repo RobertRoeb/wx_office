@@ -58,7 +58,7 @@ String plain(String text) => '<w:p><w:r><w:t>$text</w:t></w:r></w:p>';
 
 void main() {
   test('a built-in style in a document without styles, undo, save', () {
-    final WoDocument d = WoDocument.blank(random: Random(1));
+    final WoDocument d = WoDocument.blank(random: Random(1), bare: true);
     final WoHistory history = WoHistory(d);
     history.transact('t', () => history.apply(WoInsertText(d.paragraphs.first, 0, 'Titel')));
     final String before = d.package.xmlOf(d.mainPart).toXmlString();
@@ -106,7 +106,7 @@ void main() {
   });
 
   test('the style that follows a heading', () {
-    final WoDocument d = WoDocument.blank(random: Random(1));
+    final WoDocument d = WoDocument.blank(random: Random(1), bare: true);
     d.apply(WoSetParagraphStyle(at(d, 0, 0), at(d, 0, 0), 'Heading 2'));
     expect(d.formats.nextParagraphStyleName(d.paragraphs.first), 'Normal');
     d.apply(WoSetParagraphStyle(at(d, 0, 0), at(d, 0, 0), 'Normal'));

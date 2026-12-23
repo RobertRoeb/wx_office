@@ -92,7 +92,7 @@ void main() {
   });
 
   test('a new part with its relationship', () {
-    final WoDocument d = WoDocument.blank(random: Random(1));
+    final WoDocument d = WoDocument.blank(random: Random(1), bare: true);
     d.package.addPart('word/numbering.xml', '<w:numbering xmlns:w="$_w"/>'.codeUnits,
         contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml');
     final String id = d.package.addRelationship(d.mainPart, woRelNumbering, 'word/numbering.xml');
@@ -108,7 +108,7 @@ void main() {
     List<String?> labels(WoDocument d) => <String?>[for (final WoParagraph p in d.paragraphs) d.listLabel(p)?.text];
 
     test('a new numbered list, undo, redo', () {
-      final WoDocument d = WoDocument.blank(random: Random(1));
+      final WoDocument d = WoDocument.blank(random: Random(1), bare: true);
       final WoHistory history = WoHistory(d);
       history.transact('t', () {
         history.apply(WoInsertText(d.paragraphs.first, 0, 'eins'));
@@ -147,7 +147,7 @@ void main() {
     });
 
     test('the indent buttons change the level: 3a. below 3., then 4.', () {
-      final WoDocument d = WoDocument.blank(random: Random(1));
+      final WoDocument d = WoDocument.blank(random: Random(1), bare: true);
       final WoHistory history = WoHistory(d);
       history.transact('t', () {
         history.apply(WoInsertText(d.paragraphs.first, 0, 'x'));

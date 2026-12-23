@@ -117,9 +117,28 @@ void main() {
     expect((section.pageWidth, section.pageHeight, section.marginLeft), (11906, 16838, 1440));
     final WoDocument again = WoDocument.read(doc.save());
     expect(again.paragraphs.single.paraId, paragraph.paraId);
-    expect(again.package.partNames, <String>['[Content_Types].xml', '_rels/.rels', 'word/document.xml']);
+    expect(again.package.partNames, containsAll(<String>['word/styles.xml', 'word/settings.xml', 'word/theme/theme1.xml']));
+    expect(WoDocument.blank(bare: true).package.partNames, <String>['[Content_Types].xml', '_rels/.rels', 'word/document.xml']);
     expect(woComparePackages(doc.package, again.package), isEmpty);
     expect(again.ensureParaIds(), 0);
+  });
+
+  test('a blank document says how it looks', () {
+    final WoDocument doc = WoDocument.blank(random: Random(7));
+    expect(doc.formats.compatibilityMode, 15);
+    WoParagraph paragraph() => doc.paragraphs.first;
+    doc.apply(WoInsertText(paragraph(), 0, 'text'));
+    WoRunFormat run() => doc.formats.runFormat(paragraph(), paragraph().runs.first);
+    expect((run().font, run().fontSize), ('Calibri', 22));
+    final WoParagraphFormat format = doc.formats.paragraphFormat(paragraph());
+    expect((format.spaceAfter, format.lineSpacing, format.widowControl), (160, 259, true));
+    // styles added later fit in
+    doc.apply(WoSetParagraphStyle((paragraph: paragraph(), offset: 0), (paragraph: paragraph(), offset: 4), 'Heading 1'));
+    expect((run().font, run().fontSize, run().color), ('Calibri Light', 32, '2F5496'));
+    doc.apply(WoInsertTable(paragraph(), 4, rows: 1, columns: 1));
+    final String styles = doc.package.xmlOf(doc.package.stylesPart!).toXmlString();
+    expect(styles, contains('<w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/>'));
+    expect('w:default="1" w:styleId="Normal"'.allMatches(styles), hasLength(1));
   });
 
   group('changing', () {

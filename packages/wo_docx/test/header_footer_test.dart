@@ -12,7 +12,7 @@ String _run(String content, [String rPr = '']) => '<w:r><w:rPr>$rPr</w:rPr>$cont
 void main() {
   // the first paragraph of a new document, with [content]
   WoParagraph paragraph(String content) {
-    final WoDocxPackage package = WoDocument.blank().package;
+    final WoDocxPackage package = WoDocument.blank(bare: true).package;
     final String xml = utf8.decode(package.bytesOf('word/document.xml')!).replaceFirst(RegExp('<w:p [^>]*/>|<w:p/>'), '<w:p>$content</w:p>');
     package.setBytes('word/document.xml', utf8.encode(xml));
     return WoDocument.fromPackage(package).paragraphs.first;

@@ -197,6 +197,7 @@ void main() {
 
   test('fonts without metrics use a free font of the same kind', () {
     expect(woLayoutMetrics(const WoRunFormat(font: 'Aptos', fontKind: 'swiss'), 0x41).family, 'Liberation Sans');
+    expect(woLayoutMetrics(const WoRunFormat(font: 'Calibri Light'), 0x41).family, 'Carlito');
     expect(woLayoutMetrics(const WoRunFormat(font: 'Garamond', fontKind: 'roman', bold: true), 0x41).family,
         'Liberation Serif');
     expect(woLayoutMetrics(const WoRunFormat(font: 'Calibri', fontOther: 'Cambria'), 0xE4).family, 'Caladea');

@@ -24,6 +24,7 @@ import 'package:xml/xml.dart';
 
 part 'src/compare.dart';
 part 'src/content_types.dart';
+part 'src/model/blank_parts.dart';
 part 'src/model/blocks.dart';
 part 'src/model/document.dart';
 part 'src/model/edit.dart';

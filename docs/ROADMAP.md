@@ -2289,11 +2289,15 @@ Split into steps on 2026-12-23; the order may change.
   - Gaps: columns do not get wider with their text while typing; copied
     cells are pasted as paragraphs or text, not as cells; no row heights by
     mouse, no table styles gallery, no moving of rows, no text to table.
-  - Found, still open: Word showed a document made from `WoDocument.blank()`
-    (no settings and hardly any styles) in Aptos and with the table at the
-    edge of the text; here it is Times New Roman 10 pt and the table starts
-    a cell margin further left. New documents should be saved with settings
-    (mode 15) and the styles that they are shown with.
+  - Found on the way and corrected: `WoDocument.blank()` had neither styles nor
+    settings, so Word showed new documents in Aptos and laid out tables
+    differently. It now has the styles, settings (mode 15) and theme of Word
+    2013 to 2021 (`src/model/blank_parts.dart`): Calibri 11 pt, 8 pt after a
+    paragraph, 1.08 lines; `bare: true` gives the smallest package. The
+    language is not set. Calibri Light (headings) is measured and shown with
+    Carlito instead of Liberation Sans (same heights, widths within 1 %).
+    A new document with headings, title, quote and a table looks the same in
+    Word and in the browser.
 - ☐ **M8.8 Table of contents**: leaders (Doc_08), making and updating it.
 - ☐ **M8.9 Move to page and search**: "Move to page" mini dialog when
   clicking on the page in the status bar; search and replace dialog or

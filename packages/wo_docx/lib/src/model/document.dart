@@ -51,11 +51,13 @@ class WoDocument {
       WoDocument.fromPackage(WoDocxPackage.read(bytes), random: random);
 
   /// A new, empty document: one empty paragraph on an A4 page with margins
-  /// of one inch, as the smallest package Word opens ([Content_Types].xml,
-  /// the package relationships and `word/document.xml`; no styles part, so
-  /// Word and LibreOffice use their defaults). The paragraph has an id; the
-  /// document is not [isModified].
-  factory WoDocument.blank({Random? random}) {
+  /// of one inch, with the styles, settings and theme of Word 2013 to 2021
+  /// (Calibri 11 pt, 8 pt after a paragraph, compatibility mode 15). The
+  /// paragraph has an id; the document is not [isModified].
+  ///
+  /// [bare]: the smallest package Word opens, with nothing but the text
+  /// part; every program then uses its own defaults.
+  factory WoDocument.blank({Random? random, bool bare = false}) {
     final Archive archive = Archive();
     void add(String name, String text) => archive.addFile(ArchiveFile.bytes(name, utf8.encode(text)));
     const String declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
@@ -77,6 +79,17 @@ class WoDocument {
         '<w:cols w:space="708"/></w:sectPr>'
         '</w:body></w:document>');
     final WoDocument document = WoDocument.read(ZipEncoder().encodeBytes(archive), random: random);
+    if (!bare) {
+      const String office = 'application/vnd.openxmlformats-officedocument';
+      for (final (String part, String xml, String type, String relationship) in <(String, String, String, String)>[
+        ('word/styles.xml', _blankStyles, '$office.wordprocessingml.styles+xml', woRelStyles),
+        ('word/settings.xml', _blankSettings, '$office.wordprocessingml.settings+xml', woRelSettings),
+        ('word/theme/theme1.xml', _blankTheme, '$office.theme+xml', woRelTheme),
+      ]) {
+        document.package.addPart(part, utf8.encode('$declaration$xml'), contentType: type);
+        document.package.addRelationship(document.mainPart, relationship, part);
+      }
+    }
     document.ensureParaIds();
     document._modified = false;
     return document;
