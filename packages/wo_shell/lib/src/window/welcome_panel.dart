@@ -22,16 +22,20 @@ const int _frame = 5;
 /// ```
 class WxWelcomePanel extends WxScrolledWindow {
   /// Creates the panel.
-  WxWelcomePanel(WxWindow parent) : super(parent, -1, style: wxBORDER_NONE) {
-    setScrollRate(0, 10);
+  WxWelcomePanel(WxWindow parent) : super(parent, -1, style: wxBORDER_NONE|wxVSCROLL) {
     _picture = WxStaticBitmap(this, -1, wxWelcomePicture(_width));
-    _sizer.add(_picture, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
+    _sizer.add(_picture, flag: wxALIGN_CENTER_HORIZONTAL| wxLEFT | wxRIGHT | wxTOP, border: _border);
     _addText('WxOffice', heading: true);
-    _addText(woTr('This is a proof of concept: keep a copy of your data.'));
-    _addText(woTr('The goal is a word processor and a paint program that run in a browser and natively on the '
-        'desktop, and that work on DOCX and PNG files without loss of data.'));
-    _addText(woTr('Writer: new, open and save, text formatting, paragraph formatting, lists, copy and paste, '
-        'drag and drop.'));
+    _addText(woTr('This is a proof of concept: keep a copy of your data. '
+                  'This project show-cases the incredible capabilities of wxDart as cross-platform toolkit.'));
+    if (wxIsWeb()) {
+      _addText(woTr('All your data is kept in your browser - nothing gets sent to any server.'));
+    }
+    _addText(woTr('The key goal of WxOffice is to handle MS Office files (*.docx) without loss of data.'));
+    _addText(woTr('Writer: new, open and save, print to PDF, '
+        'text formatting, paragraph formatting, page layout, '
+        'lists, tables, headers, footnotes, table of contents, page breaks, '
+        'copy and paste, drag and drop, infinite undo and redo.'));
     _addText(woTr('Paint: new, open and save PNG images, lines and rectangles in colours and widths.'));
     _addText(woTr('This is free software, feel free to contribute. Have a look at the projects:'));
     final WxBoxSizer links = WxBoxSizer(wxHORIZONTAL);
@@ -39,8 +43,6 @@ class WxWelcomePanel extends WxScrolledWindow {
     links.add(WxHyperlinkCtrl(this, -1, woTr('wxDart on GitHub'), _wxDartUrl));
     _sizer.addSizer(links, flag: wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, border: _border);
     setSizer(_sizer);
-    fitInside();
-    bindSizeEvent(_onSize);
   }
 
   /// The widest the text gets.
@@ -52,36 +54,12 @@ class WxWelcomePanel extends WxScrolledWindow {
   final WxBoxSizer _sizer = WxBoxSizer(wxVERTICAL);
 
   void _addText(String text, {bool heading = false}) {
-    final WxStaticText label = WxStaticText(this, -1, text);
+    final WxStaticText label = WxStaticText(this, -1, text, style: wxST_WRAP );
     if (heading) {
       label.setFont(WxFont(16, weight: wxFONTWEIGHT_BOLD));
     }
-    label.wrap(_width);
     _texts.add((label, text));
     _sizer.add(label, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
-  }
-
-  // the text follows the width of the panel (a phone, a narrow window)
-  void _onSize(WxSizeEvent event) {
-    event.skip();
-    final int client = getClientSize().x;
-    if (client <= 0) {
-      return;
-    }
-    final int width = (client - 2 * _border - 20).clamp(200, maxWidth);
-    if ((width - _width).abs() < 8) {
-      return;
-    }
-    _width = width;
-    final WxBitmapBundle picture = wxWelcomePicture(width);
-    _picture.setBitmap(picture);
-    // (the control would keep the size of the old picture)
-    _picture.setMinSize(picture.getDefaultSize());
-    for (final (WxStaticText label, String text) in _texts) {
-      label.setLabel(text);
-      label.wrap(width);
-    }
-    fitInside();
   }
 }
 
