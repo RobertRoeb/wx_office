@@ -28,7 +28,7 @@ wxDart itself, in all three ports.
 - `packages/wo_writer/` — the word processor (wxDart, no document logic): `WxMainFrame`
   (`main_frame.dart`, one document at a time), `commands/` (all commands of the main window,
   `WoEditorState`, the edits of the UI in `text_edits.dart`), `ribbon/ribbon_content.dart`
-  (its ribbon), `view/` (`WxDocumentView`, the pages; `WxPagePainter`, draws a page on the screen and for the PDF), `export/` (`woExportPdf`), `window/` (status bar, `WoDocumentSession`)
+  (its ribbon), `view/` (`WxDocumentView`, the pages; `WxPagePainter`, draws a page on the screen and for the PDF), `export/` (`woExportPdf`), `window/` (status bar, `WxProgressPanel`, `WoDocumentSession`)
 - `packages/wo_paint/` — the paint program (wxDart): `WxPaintFrame` (window, backstage, files,
   `WoImageSession`), `WxPaintView` (draws with the mouse), commands and ribbon, `WoPaintState`.
   The app registers both programs in `woAppKinds` of wo_shell (start page; the writer's New page

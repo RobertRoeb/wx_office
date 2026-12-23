@@ -175,6 +175,24 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// Whether the whole document has been laid out.
   bool get isLayoutDone => _job?.isDone ?? true;
 
+  // Who waits for the layout to be done, see [finishedPages].
+  Completer<List<WoPage>?>? _finished;
+
+  /// All pages of the document, once the layout is done: at once, or when
+  /// the layout that runs now has ended (with the edits made until then).
+  /// Null if another document is shown before that. The list and its
+  /// pages do not change any more; later edits make new ones.
+  Future<List<WoPage>?> finishedPages() {
+    if (isLayoutDone) return Future<List<WoPage>?>.value(pages);
+    return (_finished ??= Completer<List<WoPage>?>()).future;
+  }
+
+  void _completeFinished(List<WoPage>? pages) {
+    final Completer<List<WoPage>?>? finished = _finished;
+    _finished = null;
+    finished?.complete(pages);
+  }
+
   /// The page in the middle of the view, from 1.
   int get currentPage => _currentPage;
 
@@ -245,6 +263,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// Lays out [document] and shows it from its first page, with the caret
   /// at its start.
   void setDocument(WoDocument document) {
+    _completeFinished(null);
     _document = document;
     _caret = null;
     _anchor = null;
@@ -342,7 +361,11 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final int first = before > 0 ? before - 1 : 0;
     if (first < _pageTops.length && _pageTops[first] <= end) refresh();
     if (!job.isDone) {
-      _timer = Timer(Duration.zero, () => _layoutSlice(job));
+      // (not Duration.zero: in wxDart Flutter on macOS mouse clicks would
+      // only arrive when the layout is done)
+      _timer = Timer(const Duration(milliseconds: 1), () => _layoutSlice(job));
+    } else {
+      _completeFinished(job.pages);
     }
   }
 

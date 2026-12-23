@@ -17,6 +17,7 @@ const Map<String, ({int grid, String body})> woIcons = <String, ({int grid, Stri
   'file.recent': (grid: 32, body: r'''<path d="M28.5 16a12.5 12.5 0 1 1-25 0 12.5 12.5 0 0 1 25 0z"/><path d="M16.5 8v8.5l5 3" stroke="#3d7dca" stroke-width="2"/>'''),
   'file.save': (grid: 32, body: r'''<path d="M4.5 4.5h19l4 4v19h-23z M9.5 4.5v7h12v-7 M8.5 27.5v-9h15v9"/>'''),
   'file.save_as': (grid: 32, body: r'''<path d="M4.5 4.5h19l4 4v8 M15.5 27.5h-11v-23 M9.5 4.5v7h12v-7 M8.5 27.5v-9h7"/><path d="M18.5 28.5v-3l8-8 3 3-8 8z" stroke="#3d7dca"/>'''),
+  'file.export': (grid: 32, body: r'''<path d="M20.5 28.5h-15v-25h11l6 6v5 M16.5 3.5v6h6"/><path d="M12.5 20.5h15M23 15.5l5 5-5 5" stroke="#3d7dca" stroke-width="2"/>'''),
   'file.print': (grid: 32, body: r'''<path d="M9.5 4.5h13v7h-13z M9.5 22.5h-5v-11h23v11h-5 M9.5 17.5h13v10h-13z"/><path d="M23 14.5h2" stroke="#3d7dca" stroke-width="2"/>'''),
   'file.info': (grid: 32, body: r'''<path d="M28.5 16a12.5 12.5 0 1 1-25 0 12.5 12.5 0 0 1 25 0z"/><path d="M16 14v9M16 9v2" stroke="#3d7dca" stroke-width="2"/>'''),
   'file.close': (grid: 32, body: r'''<path d="M9 9l14 14M23 9L9 23" stroke-width="2"/>'''),

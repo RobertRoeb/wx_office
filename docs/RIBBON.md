@@ -56,6 +56,8 @@ Not a ribbon panel but a full page view ("backstage") with a list on the left:
 - New document (Neues Dokument erstellen), From template (Von Vorlage erstellen)
 - Open (Öffnen), Open recent (Zuletzt benutztes Dokument öffnen)
 - Save (Speichern), Save as (Speichern als)
+- Export (not in Euro Office's list): a page with "Browse" and "Export to
+  other places", writes a PDF
 - … (further entries below, cut off in the screenshot)
 
 The right side shows the selected page, by default "Document information"

@@ -81,12 +81,19 @@ void main() {
     WoParagraphLayout l = layout('A', 1000);
     expect((l.lines.single.ascent, l.lines.single.descent, l.lines.single.height), (188, 42, 230));
     expect(l.lines.single.baseline, 188);
-    // 1.5 lines: the extra space goes above the text.
+    // 1.5 lines: the extra space goes below the text.
     l = layout('A\nA', 1000, format: const WoParagraphFormat(lineSpacing: 360));
     expect(l.lines.map((WoLayoutLine x) => (x.top, x.height, x.baseline)).toList(),
-        <(int, int, int)>[(0, 345, 303), (345, 345, 303)]);
+        <(int, int, int)>[(0, 345, 188), (345, 345, 188)]);
     l = layout('A', 1000, format: const WoParagraphFormat(lineSpacing: 300, lineRule: 'exact'));
-    expect(l.lines.single.height, 300);
+    // the baseline at 4/5, whatever the font
+    expect((l.lines.single.height, l.lines.single.baseline), (300, 240));
+    // less than single: ascent and descent shrink in proportion
+    l = layout('A', 1000, format: const WoParagraphFormat(lineSpacing: 120));
+    expect((l.lines.single.height, l.lines.single.baseline), (115, 94));
+    // atLeast: the extra space goes above the text
+    l = layout('A', 1000, format: const WoParagraphFormat(lineSpacing: 300, lineRule: 'atLeast'));
+    expect((l.lines.single.height, l.lines.single.baseline), (300, 258));
     l = layout('A', 1000, format: const WoParagraphFormat(lineSpacing: 100, lineRule: 'atLeast'));
     expect(l.lines.single.height, 230);
     expect(l.height, 230);

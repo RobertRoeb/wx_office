@@ -39,6 +39,14 @@ abstract interface class WoMainCommandHost {
   /// chooser of the system or in other places (see [openDocument]).
   void saveDocumentAs({bool otherPlaces = false});
 
+  /// Asks for a .pdf file and writes the pages of the document to it, with
+  /// the file chooser of the system or in other places (see
+  /// [openDocument]).
+  void exportPdf({bool otherPlaces = false});
+
+  /// Whether an export runs; only one does at a time.
+  bool get isExporting;
+
   /// Switches the appearance: `light`, `dark` or `system`.
   void setTheme(String mode);
 
@@ -341,6 +349,18 @@ class _MainCommandFactory {
             label: woTrMark('Save to other places'),
             icon: 'file.save_as',
             execute: () => host.saveDocumentAs(otherPlaces: true)),
+        WoSimpleCommand(
+            id: 'file.export_pdf',
+            label: woTrMark('Export as PDF'),
+            icon: 'file.export',
+            execute: host.exportPdf,
+            isEnabled: () => !host.isExporting),
+        WoSimpleCommand(
+            id: 'file.export_pdf_other_places',
+            label: woTrMark('Export to other places'),
+            icon: 'file.export',
+            execute: () => host.exportPdf(otherPlaces: true),
+            isEnabled: () => !host.isExporting),
         todo('file.print', woTrMark('Print'), icon: 'file.print', shortcut: const WoShortcut('P', primary: true)),
         WoSimpleCommand(
             id: 'file.close',

@@ -1,6 +1,8 @@
 // The PDF export of the writer. Needs the Flutter port:
 //   dart tool/port.dart flutter && flutter test
-// With PDF_OUT=/some/folder the PDFs are saved there.
+// With PDF_OUT=/some/folder the PDFs are saved there; with
+// PDF_IN=/some/folder the .docx files there are exported instead of the
+// corpus.
 
 import 'dart:convert';
 import 'dart:io';
@@ -17,7 +19,7 @@ List<WoPage> layout(String file) => woLayoutDocument(WoDocument.read(File(file).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  final List<File> corpus = Directory('../../test/corpus')
+  final List<File> corpus = Directory(Platform.environment['PDF_IN'] ?? '../../test/corpus')
       .listSync(recursive: true)
       .whereType<File>()
       .where((File f) => f.path.endsWith('.docx'))

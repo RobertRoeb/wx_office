@@ -4,17 +4,19 @@ import 'dart:async';
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
-import 'package:wo_layout/wo_layout.dart' show WoTextPosition;
+import 'package:wo_layout/wo_layout.dart' show WoPage, WoTextPosition;
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import 'commands/editor_state.dart';
 import 'commands/main_commands.dart';
 import 'commands/text_edits.dart';
+import 'export/pdf_export.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
 import 'window/document_session.dart';
 import 'window/margins_dialog.dart';
+import 'window/progress_panel.dart';
 import 'window/status_bar.dart';
 
 /// A top level window showing one document, its [document].
@@ -53,6 +55,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     // always above the document
     _ribbon = WxMainRibbon(this, commands, woMainRibbonTabs(state), onError: showMessage, onClicked: _onRibbonClicked);
     _buildBackstage();
+    _progress = WxProgressPanel(this);
     _statusBar = WxOfficeStatusBar(this, commands, state);
     _ribbon.addIconMaker(_statusBar.makeIcons);
     // after the status bar, which shows the pages
@@ -62,6 +65,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
     sizer.add(_ribbon.bar, flag: wxEXPAND);
     sizer.add(_document, proportion: 1, flag: wxEXPAND);
+    sizer.add(_progress, flag: wxEXPAND);
     sizer.add(_statusBar, flag: wxEXPAND);
     setSizer(sizer);
 
@@ -89,6 +93,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   WoDocumentSession _session;
   late final WxMainRibbon _ribbon;
   late final WxDocumentView _document;
+  late final WxProgressPanel _progress;
   late final WxOfficeStatusBar _statusBar;
 
   // the labels of the document information that show the document
@@ -542,7 +547,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       }
     }, newListId);
 
-    // Open and Save as: the file chooser of the system, or other places
+    // Open, Save as and Export: the file chooser of the system, or other places
     WxRibbonBackstageList placesList(String title, String browse, String browseText, String otherCommand,
         String otherText, String browseCommand) {
       final int listId = id++;
@@ -571,6 +576,9 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     final WxRibbonBackstageList saveAsList = placesList(woTr('Save as'), woTr('Browse'),
         wxIsWeb() ? woTr('Download the document') : woTr('A file on this computer'), 'file.save_other_places',
         otherPlaces, 'file.save_as');
+    final WxRibbonBackstageList exportList = placesList(woTr('Export as PDF'), woTr('Browse'),
+        wxIsWeb() ? woTr('Download the PDF') : woTr('A file on this computer'), 'file.export_pdf_other_places',
+        otherPlaces, 'file.export_pdf');
 
     // Open recent: empty until it is implemented
     final int recentId = id++;
@@ -610,7 +618,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     addItem(recentItem, woTr('Open recent'), 'file.recent', short: woTr('Recent'), page: recent);
     backstage.addSeparator();
     addCommand('file.save');
-    addCommand('file.save_as', short: woTr('Export'), page: saveAsList);
+    addCommand('file.save_as', page: saveAsList);
+    addItem(id++, woTr('Export'), 'file.export', page: exportList);
     addCommand('file.print');
     backstage.addSeparator();
     addItem(infoItem, woTr('Document information'), 'file.info', short: woTr('Info'), page: info);
@@ -763,6 +772,10 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // this one goes: wxDart Native would end the application otherwise)
   void _destroyFrame() {
     _openFrames.remove(this);
+    // an export that runs ends without a file
+    _destroyed = true;
+    _exportCancelled = true;
+    _progress.stopTimer();
     woDocumentWindowClosed(this);
     destroy();
   }
@@ -896,36 +909,42 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     if (known != null) {
       return _writeDocument(session, known);
     }
-    final WxFileStoreFile? chosen = await _chooseFileToSave(session, otherPlaces: otherPlaces);
+    final WxFileStoreFile? chosen = await _chooseFileToSave(woTr('Save document'),
+        name: session.fileName, wildcard: _wildcard, otherPlaces: otherPlaces);
     if (chosen == null) {
       return false;
     }
-    return _writeDocument(session, _withExtension(chosen), newFile: true);
+    return _writeDocument(session, _withExtension(chosen, '.docx'), newFile: true);
   }
 
-  Future<WxFileStoreFile?> _chooseFileToSave(WoDocumentSession session, {required bool otherPlaces}) {
+  Future<WxFileStoreFile?> _chooseFileToSave(String title,
+      {required String name, required String wildcard, required bool otherPlaces}) {
     final Completer<WxFileStoreFile?> chosen = Completer<WxFileStoreFile?>();
+    // From a timer: what waits for a future after an event of wxWidgets
+    // runs in wxDart Native only with the next message to Dart, which may
+    // not come (without the caret blinking, e.g. in an inactive window).
+    void done(WxFileStoreFile? file) => Timer.run(() => chosen.complete(file));
     if (otherPlaces) {
-      final WxFileStoreDialog dialog = WxFileStoreDialog(this, woTr('Save document'),
-          wildcard: _wildcard, defaultFile: session.fileName, style: wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+      final WxFileStoreDialog dialog = WxFileStoreDialog(this, title,
+          wildcard: wildcard, defaultFile: name, style: wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
       dialog.showModal((int ret, Object? _) {
         final WxFileStoreFile? file = dialog.getFile();
-        chosen.complete(ret == wxID_OK ? file : null);
+        done(ret == wxID_OK ? file : null);
       });
     } else {
-      final WxFileDialog dialog = WxFileDialog(this, woTr('Save document'),
-          defaultFile: session.fileName, defaultWildCard: _wildcard, style: wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+      final WxFileDialog dialog = WxFileDialog(this, title,
+          defaultFile: name, defaultWildCard: wildcard, style: wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
       dialog.showModal((int ret, Object? _) {
         // taken in the callback: wxDart Native destroys the dialog after it
-        chosen.complete(ret == wxID_OK ? dialog.getStoreFile() : null);
+        done(ret == wxID_OK ? dialog.getStoreFile() : null);
       });
     }
     return chosen.future;
   }
 
-  // a name typed without .docx gets it
-  static WxFileStoreFile _withExtension(WxFileStoreFile file) =>
-      file.name.toLowerCase().endsWith('.docx') ? file : WxFileStoreFile(file.store, '${file.path}.docx');
+  // a name typed without the extension gets it
+  static WxFileStoreFile _withExtension(WxFileStoreFile file, String extension) =>
+      file.name.toLowerCase().endsWith(extension) ? file : WxFileStoreFile(file.store, '${file.path}$extension');
 
   Future<bool> _writeDocument(WoDocumentSession session, WxFileStoreFile file, {bool newFile = false}) async {
     showMessage(woTr('Saving {name} ...', args: <String, String>{'name': file.name}));
@@ -948,6 +967,80 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     }
     showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
     return true;
+  }
+
+  // ---- Export ----
+
+  bool _exporting = false;
+  bool _exportCancelled = false;
+  // the window has gone while an export ran
+  bool _destroyed = false;
+
+  @override
+  bool get isExporting => _exporting;
+
+  @override
+  void exportPdf({bool otherPlaces = false}) => unawaited(_exportPdf(otherPlaces: otherPlaces));
+
+  // Writes the document as it is when the file has been chosen; the user
+  // may go on working. The file is written at the end, so a cancelled or
+  // failed export leaves none (and keeps the old one).
+  Future<void> _exportPdf({required bool otherPlaces}) async {
+    if (_exporting) return;
+    _setExporting(true);
+    WxFileStoreFile? file;
+    try {
+      final WoDocumentSession session = _session;
+      final String title = session.fileName.replaceFirst(RegExp(r'\.docx$', caseSensitive: false), '');
+      final WxFileStoreFile? chosen = await _chooseFileToSave(woTr('Export as PDF'),
+          name: '$title.pdf', wildcard: 'PDF (*.pdf)|*.pdf', otherPlaces: otherPlaces);
+      // (the file dialog may have outlived the window or the document)
+      if (chosen == null || _exportCancelled || !identical(session, _session)) return;
+      file = _withExtension(chosen, '.pdf');
+      final String name = file.name;
+      showMessage('');
+      _progress.begin(woTr('Exporting {name} ...', args: <String, String>{'name': name}), () {
+        _exportCancelled = true;
+        _progress.end();
+      });
+
+      final List<WoPage>? pages = await _document.finishedPages();
+      final WxPDFUint8ListOutput output = WxPDFUint8ListOutput();
+      final bool done = pages != null &&
+          !_exportCancelled &&
+          await woExportPdf(pages, output, title: title, isCancelled: () => _exportCancelled,
+              onProgress: (WxPDFProgress progress) {
+            if (_exportCancelled) return;
+            _progress.setProgress(
+                woTr('Page {page} of {pages}: {name}', args: <String, String>{
+                  'name': name,
+                  'page': '${progress.page}',
+                  'pages': '${progress.pageCount}',
+                }),
+                progress.fraction);
+          });
+      if (!done || _exportCancelled) {
+        if (!_destroyed) showMessage(woTr('Export cancelled'));
+        return;
+      }
+      await file.write(await output.result);
+      if (!_destroyed) showMessage(woTr('Exported {name}', args: <String, String>{'name': name}));
+    } on Object catch (e) {
+      if (_destroyed) return;
+      showMessage('');
+      _showError(woTr('{name} could not be exported.', args: <String, String>{'name': file?.name ?? 'PDF'}), e);
+    } finally {
+      if (!_destroyed) {
+        _progress.end();
+        _setExporting(false);
+      }
+    }
+  }
+
+  void _setExporting(bool exporting) {
+    _exporting = exporting;
+    if (exporting) _exportCancelled = false;
+    commands.notifyStateChanged();
   }
 
   void _showError(String message, Object error) {

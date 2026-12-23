@@ -276,8 +276,9 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
 ///   the external leading of GDI above them (the part of the hhea height
 ///   with its line gap beyond them: 87 units for Times New Roman, 0 for
 ///   Calibri), as Word does (measured);
-///   multiple spacing (`auto`) scales it and puts the extra space above
-///   the text; `exact` and `atLeast` as named;
+///   multiple spacing (`auto`) scales it and puts the extra space below
+///   the text, `atLeast` above it; `exact` puts the baseline at 4/5 of
+///   the height (all measured in PDFs of Word);
 /// - justified lines (`both`) stretch the spaces after the last tab, all
 ///   lines but the last; `distribute` also the last;
 /// - small capitals at 4/5, superscript and subscript at 2/3 of the size;
@@ -909,12 +910,21 @@ class _LineBreaker {
         'atLeast' => format.lineSpacing > natural ? format.lineSpacing : natural,
         _ => (natural * format.lineSpacing + 120) ~/ 240,
       };
+      // Measured in PDFs of Word: the extra space of multiple spacing is
+      // below the text, that of atLeast above; less than single spacing
+      // takes from both in proportion; with exact spacing the baseline is
+      // at 4/5 of the height, whatever the font.
+      final int baseline = switch (format.lineRule) {
+        'exact' => (height * 4 + 2) ~/ 5,
+        'atLeast' => height - descent,
+        _ => height >= natural ? ascent : (ascent * height / natural).round(),
+      };
       line
         ..ascent = ascent
         ..descent = descent
         ..top = top
         ..height = height
-        ..baseline = height - descent;
+        ..baseline = baseline;
       top += height;
     }
   }

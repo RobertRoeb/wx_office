@@ -780,7 +780,8 @@ Goals:
     characters; tabs left/right/center/decimal, default stops, the
     hanging indent as a stop, a tab beyond the right edge starts a new
     line; alignment left/center/right/both/distribute (spaces after the
-    last tab); line spacing auto (extra space above the text), exact,
+    last tab); line spacing auto (extra space above the text; below
+    it since M7.3), exact,
     atLeast; single = win ascent + descent; capitals, small capitals (4/5),
     super/subscript (2/3, shifted), hidden text skipped, character
     spacing, scale, kerning when `w:kern` ≤ size. Widths: font units of a
@@ -901,8 +902,9 @@ Goals:
       off in the other); the spaces then shrink evenly. Not in mode 14,
       12 or without mode, nor for other alignments.
       `WoFormats.compatibilityMode`, `woLayoutParagraph(compressSpaces:)`.
-  - Confirmed: extra space of multiple spacing above the text, per
-    fragment rounding (no line differs), kerning with `w:kern`.
+  - Confirmed: per fragment rounding (no line differs), kerning with `w:kern`.
+    (Extra space of multiple spacing was taken as confirmed above the text
+    here; that was wrong, see M7.3.)
   - Corpus against Word: the line breaks of plain paragraphs agree;
     differences only where layout is not done yet: list labels (Doc_04),
     header and footnotes (Doc_07, LO_07), tab leaders (Doc_08), tables
@@ -1999,7 +2001,7 @@ Proposed 2026-12-20 (may change as the work shows):
 - Need suggestions how image embedded into word precessor could be edited
 - Selection later
 
-## M7 — PDF export ☐
+## M7 — PDF export ☑
 - European scripts first
 - later CJK; fonts embedded as subsets (in wxDart)
 - ☑ **M7.1 Embedded fonts in wxDart** (2026-12-23, for a wxDart PR, not
@@ -2037,8 +2039,45 @@ Proposed 2026-12-20 (may change as the work shows):
     its positions (the PDF does). As in the view: drawings are placeholders;
     no header row shading from table styles, so the white heading of Doc_05
     is invisible. Characters the fonts lack (CJK) are boxes in the PDF.
-- ☐ **M7.3** Command and backstage page "Export", progress and cancel,
-  comparison with the PDF of Word
+- ☑ **M7.3 Export command** (2026-12-23): backstage page "Export" with
+  "Browse" and "Export to other places", commands `file.export_pdf` and
+  `file.export_pdf_other_places`.
+  - The file is chosen first, then the pages are written from the state at
+    that moment; the user can go on typing. The file is written at the end:
+    a cancelled or failed export, or closing the window, leaves no file (and
+    keeps an old one).
+  - `WxProgressPanel` (`window/progress_panel.dart`): a row above the
+    status bar with text, gauge and Cancel, shown after 0.3 s. Not a modal
+    dialog, because wxDart Native runs no asynchronous Dart code behind one.
+  - `WxDocumentView.finishedPages()` waits for a layout that still runs.
+  - Found on the way:
+    - wxDart Native: what waits for a future after an event of wxWidgets
+      runs only with the next message to Dart (a timer, the blinking
+      caret). In a window without the caret, Save and Export stood still
+      after the file dialog. The result of the dialogs now comes from a
+      timer.
+    - wxDart Flutter on macOS: a chain of `Duration.zero` timers starves
+      mouse clicks, so Cancel did nothing until the export was done.
+      `WxPDFGraphicsContext.generate()` (for a wxDart PR) and the layout
+      of the view now pause for 1 ms.
+  - Compared with PDFs of Word for Mac (positions read with PDFKit):
+    - `word_compare.dart` document: 225 of 225 lines and 6 pages the same,
+      left and right edges within 10 twips (except the decimal tab below).
+    - Corrected in wo_layout: the extra space of multiple line spacing is
+      below the text, not above; below single, ascent and descent shrink in
+      proportion; with `exact` the baseline is at 4/5 of the height.
+      Baselines were up to 275 twips off, now at most 30, mostly below 10.
+    - Differences left: header row shading and paragraph spacing of table
+      styles (Doc_05: rows too high, white heading invisible); headers,
+      footnotes (Doc_07), leaders of the table of contents (Doc_08) are M8;
+      Aptos is replaced by Liberation Sans, which is wider.
+    - Decimal tabs: Word takes the decimal separator of the system (a
+      German Word aligns "333.8" as text to the left of the stop); we take
+      the point. Left so, the layout must not depend on the computer.
+  - Checked: export, cancel and typing meanwhile in the browser (also at
+    phone width), export, cancel and closing the window in Native macOS,
+    export and cancel in Flutter macOS; 334 and 1667 pages. Not checked:
+    Windows, Linux, phones, Acrobat.
 
 ## M8 — Tables, headers/footers, table of contents ☐
 - Page breaks, column breaks, section breaks
