@@ -98,6 +98,18 @@ abstract interface class WoMainCommandHost {
   /// Typing: replaces the selection by [text].
   void insertText(String text);
 
+  /// Opens the row to find text, or to find and [replace] it.
+  void find({bool replace = false});
+
+  /// Selects the next place where the text was found, or the previous one.
+  void findNext({bool back = false});
+
+  /// Goes to the start of [page] (from 1).
+  void goToPage(int page);
+
+  /// Asks for a page and goes to it.
+  void askForPage();
+
   /// Whether text is selected (for Cut and Copy).
   bool get hasSelection;
 
@@ -301,14 +313,16 @@ const int woZoomMin = 10;
 /// The largest zoom in percent.
 const int woZoomMax = 500;
 
-/// Creates all commands of a main window.
-List<WoCommand<Object>> woCreateMainCommands(WoMainCommandHost host) =>
-    _MainCommandFactory(host).create();
+/// Creates all commands of a main window, with the shortcuts of macOS if
+/// [mac].
+List<WoCommand<Object>> woCreateMainCommands(WoMainCommandHost host, {bool mac = false}) =>
+    _MainCommandFactory(host, mac: mac).create();
 
 class _MainCommandFactory {
-  _MainCommandFactory(this.host);
+  _MainCommandFactory(this.host, {required this.mac});
 
   final WoMainCommandHost host;
+  final bool mac;
   WoEditorState get state => host.state;
 
   void _notImplemented(String label) =>
@@ -551,8 +565,31 @@ class _MainCommandFactory {
         toggle('edit.format_painter', woTrMark('Format painter'), () => state.formatPainter,
             (bool v) => state.formatPainter = v,
             icon: 'edit.format_painter'),
-        todo('edit.find', woTrMark('Find'), icon: 'edit.find', shortcut: const WoShortcut('F', primary: true)),
-        todo('edit.replace', woTrMark('Replace'), icon: 'edit.replace', shortcut: const WoShortcut('H', primary: true)),
+        WoSimpleCommand(
+            id: 'edit.find',
+            label: woTrMark('Find'),
+            icon: 'edit.find',
+            shortcut: const WoShortcut('F', primary: true),
+            execute: () => host.find()),
+        WoSimpleCommand(
+            id: 'edit.replace',
+            label: woTrMark('Replace'),
+            icon: 'edit.replace',
+            // (Cmd+H hides the application on macOS)
+            shortcut: WoShortcut('H', primary: true, shift: mac),
+            execute: () => host.find(replace: true)),
+        WoSimpleCommand(
+            id: 'edit.find_next',
+            label: woTrMark('Find next'),
+            icon: 'edit.find_next',
+            shortcut: mac ? const WoShortcut('G', primary: true) : const WoShortcut('F3'),
+            execute: () => host.findNext()),
+        WoSimpleCommand(
+            id: 'edit.find_previous',
+            label: woTrMark('Find previous'),
+            icon: 'edit.find_previous',
+            shortcut: mac ? const WoShortcut('G', primary: true, shift: true) : const WoShortcut('F3', shift: true),
+            execute: () => host.findNext(back: true)),
         WoSimpleCommand(
             id: 'edit.select_all',
             label: woTrMark('Select all'),
@@ -942,6 +979,16 @@ class _MainCommandFactory {
         // ---- View ----
         toggle('view.navigation', woTrMark('Navigation'), () => state.navigation, (bool v) => state.navigation = v,
             icon: 'view.navigation'),
+        WoCommand<int>(
+            id: 'view.go_to_page',
+            label: woTrMark('Go to page'),
+            codec: const WoIntParamCodec('page', description: 'The number of the page, from 1'),
+            execute: host.goToPage),
+        WoSimpleCommand(
+            id: 'view.ask_for_page',
+            label: woTrMark('Go to page'),
+            shortcut: WoShortcut('G', primary: true, alt: mac),
+            execute: host.askForPage),
         WoCommand<int>(
             id: 'view.zoom',
             label: woTrMark('Zoom'),

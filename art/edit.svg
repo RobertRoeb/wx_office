@@ -27,6 +27,15 @@
   <symbol id="replace" viewBox="0 0 16 16">
     <path d="M1.5 5.5h11l-2.5-2.5 M14.5 10.5h-11l2.5 2.5"/>
   </symbol>
+  <symbol id="find_previous" viewBox="0 0 16 16">
+    <path d="M3 10.5l5-5 5 5"/>
+  </symbol>
+  <symbol id="find_next" viewBox="0 0 16 16">
+    <path d="M3 5.5l5 5 5-5"/>
+  </symbol>
+  <symbol id="find_close" viewBox="0 0 16 16">
+    <path d="M3.5 3.5l9 9 M12.5 3.5l-9 9"/>
+  </symbol>
   <symbol id="select" viewBox="0 0 16 16">
     <path d="M4.5 1.5v11l3-2.5 2 4.5 1.5-.7-2-4.3h3.8z"/>
   </symbol>

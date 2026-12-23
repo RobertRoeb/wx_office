@@ -139,6 +139,8 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // Milliseconds of layout at once after an edit.
   static const int _editSliceMilliseconds = 300;
 
+  /// The document shown, null before [setDocument].
+  WoDocument? get document => _document;
   WoDocument? _document;
   WoLayoutJob? _job;
   Timer? _timer;
@@ -349,8 +351,12 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _anchor = WoTextPosition(selection.anchor.paragraph, selection.anchor.offset);
     _caret = WoTextPosition(selection.caret.paragraph, selection.caret.offset);
     _goalX = null;
+    // text not laid out yet is shown when it is
+    _scrollWhenLaidOut = !(_map?.contains(selection.caret.paragraph) ?? false);
     _caretMoved();
   }
+
+  bool _scrollWhenLaidOut = false;
 
   /// Selects the whole document (the text laid out so far while the
   /// layout runs).
@@ -489,6 +495,34 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     return (width < height ? width : height).floor();
   }
 
+  /// Puts the caret at the start of the text of page [number] (from 1; the
+  /// last one laid out if there are not so many) and scrolls the page to the
+  /// top of the view.
+  void goToPage(int number) {
+    if (pages.isEmpty) return;
+    editBody();
+    final int index = (number - 1).clamp(0, pages.length - 1);
+    final WoTextPosition? start = _map?.positionAt(index, 0, 0);
+    if (start != null) {
+      _caret = start;
+      _anchor = start;
+      _goalX = null;
+      _caretMoved(scroll: false);
+    }
+    showPage(index + 1);
+  }
+
+  /// Marks places in the text: those of each paragraph in [matches] (what a
+  /// search has found), none with null. Paragraphs that are changed lose
+  /// their marks.
+  void showMatches(Map<WoParagraph, List<({int start, int end})>>? matches) {
+    if (identical(matches, _matches)) return;
+    _matches = matches;
+    refresh();
+  }
+
+  Map<WoParagraph, List<({int start, int end})>>? _matches;
+
   /// Scrolls so that page [number] (from 1) starts at the top of the view.
   void showPage(int number) {
     if (pages.isEmpty) return;
@@ -528,6 +562,12 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final int complete = job.isDone ? job.pages.length : job.pages.length - 1;
     _updatePositions(before > 0 ? before - 1 : 0);
     _updateVirtualSize();
+    if (_scrollWhenLaidOut && _caret != null && (_map?.contains(_caret!.paragraph) ?? false)) {
+      _scrollWhenLaidOut = false;
+      _scrollToCaret();
+      refresh();
+      onSelectionChanged?.call();
+    }
     _loadFonts(job.pages, complete);
     _updateCurrentPage(notify: false);
     onPagesChanged?.call();
@@ -860,7 +900,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         (page: border.page, range: range, at: (paragraph: paragraph, offset: 0), x: border.cell.x + border.cell.width);
     _columnDragX = _columnDrag!.x;
     _columnDragFrom = border.x;
-    captureMouse();
+    _capture();
     refresh();
     return true;
   }
@@ -925,6 +965,12 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     setCursor(WxCursor(over ? wxCURSOR_SIZEWE : wxCURSOR_IBEAM));
   }
 
+  // The release of the button before may have been lost (e.g. to another
+  // window): wxWidgets does not allow capturing the mouse twice.
+  void _capture() {
+    if (!hasCapture()) captureMouse();
+  }
+
   void _onLeftDown(WxMouseEvent event) {
     setFocus();
     _focused = true;
@@ -948,7 +994,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     if (hit != null && !event.shiftDown() && _selectedCells == null && _inSelection(hit)) {
       _textDragFrom = event.getPosition();
       _textDragging = false;
-      captureMouse();
+      _capture();
       event.skip();
       return;
     }
@@ -957,7 +1003,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       if (!event.shiftDown() || _anchor == null) _anchor = hit;
       _goalX = null;
       _dragging = true;
-      captureMouse();
+      _capture();
       _caretMoved(scroll: false);
     }
     event.skip();
@@ -1454,14 +1500,48 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     }
   }
 
+  // The places of [showMatches] on page [index], yellow behind the text.
+  void _drawMatches(WxGraphicsContext gc, int index, double left, double top) {
+    final Map<WoParagraph, List<({int start, int end})>>? matches = _matches;
+    final WoTextMap? map = _map;
+    if (matches == null || matches.isEmpty || map == null) return;
+    final Set<WoParagraph> done = <WoParagraph>{};
+    for (final WoPlacedLine line in _editedOn(index)?.lines ?? const <WoPlacedLine>[]) {
+      if (!done.add(line.paragraph)) continue;
+      for (final ({int start, int end}) m in matches[line.paragraph] ?? const <({int start, int end})>[]) {
+        _fillRects(
+            gc,
+            WxColour(0xff, 0xec, 0x8c),
+            map.selectionRects(WoTextPosition(line.paragraph, m.start), WoTextPosition(line.paragraph, m.end), index),
+            left,
+            top);
+      }
+    }
+  }
+
+  // Whether the selection is one of the places of [showMatches].
+  bool get _matchSelected {
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    if (caret == null || anchor == null || caret.paragraph != anchor.paragraph) return false;
+    final int start = min(caret.offset, anchor.offset);
+    final int end = max(caret.offset, anchor.offset);
+    return _matches?[caret.paragraph]?.any((({int start, int end}) m) => m.start == start && m.end == end) ?? false;
+  }
+
   // The selection on page [index]: light blue behind the text, grey when
-  // the view does not have the focus.
+  // the view does not have the focus; orange for a place of [showMatches].
   void _drawSelection(WxGraphicsContext gc, int index, double left, double top) {
+    _drawMatches(gc, index, left, top);
     final WoTextMap? map = _map;
     final WoTextPosition? caret = _caret;
     final WoTextPosition? anchor = _anchor;
     if (map == null || caret == null || anchor == null || caret == anchor) return;
-    final WxColour colour = _focused ? WxColour(0xb3, 0xd7, 0xff) : WxColour(0xd9, 0xd9, 0xd9);
+    final WxColour colour = _matchSelected
+        ? WxColour(0xff, 0xa9, 0x40)
+        : _focused
+            ? WxColour(0xb3, 0xd7, 0xff)
+            : WxColour(0xd9, 0xd9, 0xd9);
     final Set<WoTableCell>? cells = _selectedCells;
     final Iterable<WoSelectionRect> rects = cells == null
         ? map.selectionRects(anchor, caret, index)
@@ -1469,6 +1549,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
             for (final WoPlacedCell c in _editedOn(index)?.cells ?? const <WoPlacedCell>[])
               if (cells.contains(c.cell)) (x: c.x, y: c.y, width: c.width, height: c.height),
           ];
+    _fillRects(gc, colour, rects, left, top);
+  }
+
+  void _fillRects(WxGraphicsContext gc, WxColour colour, Iterable<WoSelectionRect> rects, double left, double top) {
     for (final WoSelectionRect r in rects) {
       // whole pixels, so that the rectangles of neighbouring lines meet
       final double x1 = (left + _pixels(r.x)).roundToDouble();

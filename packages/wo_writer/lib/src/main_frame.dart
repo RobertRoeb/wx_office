@@ -18,7 +18,9 @@ import 'export/pdf_export.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
 import 'window/document_session.dart';
+import 'window/find_panel.dart';
 import 'window/margins_dialog.dart';
+import 'window/page_dialog.dart';
 import 'window/progress_panel.dart';
 import 'window/status_bar.dart';
 import 'window/table_size_dialog.dart';
@@ -49,7 +51,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     // On a touch device (a phone, a tablet) pages are shown at the width of
     // the view; the zoom can be changed afterwards.
     if (wxTheApp.isTouch()) state.zoomFit = WoZoomFit.width;
-    commands.addAll(woCreateMainCommands(this));
+    commands.addAll(woCreateMainCommands(this, mac: wxTheApp.usesCommandKey()));
 
     _document = WxDocumentView(this,
         onPagesChanged: _onPagesChanged,
@@ -61,6 +63,11 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     // always above the document
     _ribbon = WxMainRibbon(this, commands, woMainRibbonTabs(state), onError: showMessage, onClicked: _onRibbonClicked);
     _buildBackstage();
+    final WxFindPanel find = _find = WxFindPanel(this, _document,
+        edit: (WoTextSelection? Function(WoHistory history, WoTextSelection selection) edit) =>
+            _edit((WoHistory history, WoViewSelection selection) => edit(history, woSelectionOf(selection))),
+        onMessage: showMessage);
+    _ribbon.addIconMaker(find.makeIcons);
     _progress = WxProgressPanel(this);
     _statusBar = WxOfficeStatusBar(this, commands, state);
     _ribbon.addIconMaker(_statusBar.makeIcons);
@@ -71,6 +78,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
     sizer.add(_ribbon.bar, flag: wxEXPAND);
     sizer.add(_document, proportion: 1, flag: wxEXPAND);
+    sizer.add(find, flag: wxEXPAND);
     sizer.add(_progress, flag: wxEXPAND);
     sizer.add(_statusBar, flag: wxEXPAND);
     setSizer(sizer);
@@ -101,6 +109,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   WoDocumentSession _session;
   late final WxMainRibbon _ribbon;
   late final WxDocumentView _document;
+  // (null while the window is made: its parts may send events already)
+  WxFindPanel? _find;
   late final WxProgressPanel _progress;
   late final WxOfficeStatusBar _statusBar;
 
@@ -119,6 +129,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _session = document;
     _session.history.addListener(_onHistoryChanged);
     _document.setDocument(document.document);
+    _find?.documentChanged();
     showMessage('');
     _showDocumentInfo();
     state.resetFormatting();
@@ -640,6 +651,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     if (now != _selectionShown) {
       _selectionShown = now;
       _typingFormat = null;
+      _find?.selectionChanged();
     }
     _updateFormatState();
   }
@@ -757,6 +769,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   void _showChange(WoTextSelection selection, {int? page}) {
     showMessage('');
     _document.showChange(selection, page: page);
+    _find?.documentChanged();
     _infoTimer?.cancel();
     _infoTimer = Timer(const Duration(milliseconds: 400), () {
       _infoTimer = null;
@@ -992,6 +1005,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   static const Set<String> _textFieldKeys = <String>{'A', 'C', 'V', 'X', 'Y', 'Z'};
 
   void _onCharHook(WxKeyEvent event) {
+    if (_find?.onKey(event) ?? false) return;
     final int code = event.getKeyCode();
     final String? key = (code >= 65 && code <= 90) || (code >= 48 && code <= 57)
         ? String.fromCharCode(code)
@@ -1064,6 +1078,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _destroyed = true;
     _exportCancelled = true;
     _progress.stopTimer();
+    _find?.stopTimer();
     woDocumentWindowClosed(this);
     destroy();
   }
@@ -1380,7 +1395,25 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // a dialog or the backstage, which keep the focus.)
   void _onRibbonClicked(String command) {
     final bool editing = command.startsWith('header.') || command.startsWith('edit.') || command.startsWith('format.') || command.startsWith('para.');
-    if (editing && command != 'edit.find' && command != 'edit.replace') _document.setFocus();
+    if (editing && !command.startsWith('edit.find') && command != 'edit.replace') _document.setFocus();
+  }
+
+  @override
+  void find({bool replace = false}) => _find?.open(replace: replace);
+
+  @override
+  void findNext({bool back = false}) => _find?.next(back: back);
+
+  @override
+  void goToPage(int page) {
+    _document.goToPage(page);
+    _document.setFocus();
+  }
+
+  @override
+  void askForPage() {
+    if (_document.pageCount == 0) return;
+    woShowPageDialog(this, page: _document.currentPage, pages: _document.pageCount, onDone: goToPage);
   }
 
   @override
@@ -1405,6 +1438,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
 
   // Fit width and whole page follow the size of the view.
   void _onViewResized() {
+    _find?.windowResized();
     if (state.zoomFit == WoZoomFit.none) return;
     final int zoom = _document.fitZoom(state.zoomFit).clamp(woZoomMin, woZoomMax);
     if (zoom == state.zoom) return;

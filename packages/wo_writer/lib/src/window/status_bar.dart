@@ -17,14 +17,18 @@ class WxOfficeStatusBar extends WxPanel {
   /// Creates the status bar in [parent], showing [state] and executing the
   /// zoom commands of [registry].
   WxOfficeStatusBar(WxWindow parent, this.registry, this.state) : super(parent, -1) {
-    _page = WxStaticText(this, -1, '');
+    // a button: a click asks for the page to go to
+    _page = WxButton(this, 5917, '', style: wxBORDER_NONE | wxBU_EXACTFIT);
+    _page.setToolTip(woTr('Go to page'));
+    _page.bindButtonEvent((_) => registry.executeById('view.ask_for_page'), 5917);
     _words = WxStaticText(this, -1, '');
     _language = WxStaticText(this, -1, woTr('English (United States)'));
     _message = WxStaticText(this, -1, '');
     _zoom = WxStaticText(this, -1, '', size: const WxSize(48, -1), style: wxALIGN_CENTER_HORIZONTAL);
 
     final WxBoxSizer sizer = _row = WxBoxSizer(wxHORIZONTAL);
-    for (final WxStaticText text in <WxStaticText>[_page, _words, _language]) {
+    sizer.add(_page, flag: wxALIGN_CENTER_VERTICAL | wxLEFT, border: 6);
+    for (final WxStaticText text in <WxStaticText>[_words, _language]) {
       sizer.add(text, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 8);
     }
     sizer.add(_message, proportion: 1, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 8);
@@ -127,7 +131,7 @@ class WxOfficeStatusBar extends WxPanel {
   /// The state shown.
   final WoEditorState state;
 
-  late final WxStaticText _page;
+  late final WxButton _page;
   late final WxStaticText _words;
   late final WxStaticText _language;
   late final WxStaticText _message;
@@ -186,7 +190,14 @@ class WxOfficeStatusBar extends WxPanel {
   void updateState() {
     // while the layout runs, the number of pages so far with an ellipsis
     final String pages = state.layoutDone ? '${state.pageCount}' : '${state.pageCount}…';
-    _page.setLabel(woTr('Page {page} of {pages}', args: <String, String>{'page': '${state.currentPage}', 'pages': pages}));
+    final String page =
+        woTr('Page {page} of {pages}', args: <String, String>{'page': '${state.currentPage}', 'pages': pages});
+    if (page != _page.getLabel()) {
+      final int width = _page.getBestSize().x;
+      _page.setLabel(page);
+      _page.invalidateBestSize();
+      if (_page.getBestSize().x != width) layout();
+    }
     _words.setLabel(woTr('{count} words', args: <String, String>{'count': '$_wordCount'}));
     _zoom.setLabel('${state.zoom} %');
     if (_sliderZoom(_slider.getValue()) != state.zoom) _slider.setValue(_sliderPosition(state.zoom));

@@ -2450,9 +2450,42 @@ Split into steps on 2026-12-23; the order may change.
     `\t` are not known in other languages; long documents are laid out
     in one go while updating; undo leaves the added styles in the file;
     footnotes and captions of the References tab are not built.
-- ☐ **M8.9 Move to page and search**: "Move to page" mini dialog when
-  clicking on the page in the status bar; search and replace dialog or
-  mini-window.
+- ☑ **M8.9 Move to page and search** (2026-12-23)
+  - Find and replace is a row above the status bar, shown only while it is
+    needed: it never covers the text that was found, and works the same in
+    all ports and on phones. It searches while typing, marks all matches
+    yellow and the current one orange, and shows "2 of 6". Enter: next,
+    Shift+Enter: previous, Escape: closes; Enter in the second field
+    replaces and goes to the next match. "Replace all" is one undo step.
+  - Page in the status bar: a button, opens "Go to page".
+  - Shortcuts: Ctrl/Cmd+F; replace Ctrl+H, on macOS Cmd+Shift+H (Cmd+H hides
+    the application); next and previous F3 and Shift+F3, on macOS Cmd+G and
+    Cmd+Shift+G; go to page Ctrl+G, on macOS Cmd+Alt+G. Commands with
+    parameter: `view.go_to_page`.
+  - wo_docx: `search.dart` (`WoSearch`, `WoDocument.find`,
+    `WoHistory.replaceMatch`). wo_writer: `find_edits.dart`,
+    `find_panel.dart`, `page_dialog.dart`, `showMatches` and `goToPage` in
+    the view. Icons: `art/edit.svg`.
+  - Rules measured in Word: a space finds a no-break space, `-` a no-break
+    hyphen, a straight apostrophe a curly one (not the other way round);
+    soft hyphens are skipped; accents and ß are exact; hidden text is not
+    found; for whole words only letters and digits are word characters. The
+    replacement has the formatting of the first replaced character and,
+    without "Match case", the capitals of the text found. On purpose other
+    than Word: a straight double quote finds all curly ones (Word: only some),
+    and hyphens are the same as characters and as elements.
+  - Fixed on the way: the view captured the mouse twice when the release of
+    the button was lost (assert in Native).
+  - Tests: 5 for the model, replacing and undoing in all corpus documents, 3
+    for the commands (Flutter port). A text of 6000 long paragraphs is
+    searched in 30 to 70 ms, 72000 replacements take 5.6 s (Dart VM, not
+    measured in the browser). Tried in Web (desktop and phone width) and
+    Native (macOS); Flutter only analyzed.
+  - Gaps: headers and footers are searched only while they are edited,
+    footnotes not at all; no search across paragraphs, no special codes
+    (`^p`, `^t`), wildcards or search for formatting.
+  - wxDart: `WxSpinCtrl` has no `setSelection` (wxWidgets has it), so the
+    dialog has a text field; for a wxDart PR.
 
 ## M9 — Drag and Drop and complex Copy/Paste ☐
 - within app
