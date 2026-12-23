@@ -28,7 +28,7 @@ wxDart itself, in all three ports.
 - `packages/wo_writer/` — the word processor (wxDart, no document logic): `WxMainFrame`
   (`main_frame.dart`, one document at a time), `commands/` (all commands of the main window,
   `WoEditorState`, the edits of the UI in `text_edits.dart`), `ribbon/ribbon_content.dart`
-  (its ribbon), `view/` (`WxDocumentView`, the pages), `window/` (status bar, `WoDocumentSession`)
+  (its ribbon), `view/` (`WxDocumentView`, the pages; `WxPagePainter`, draws a page on the screen and for the PDF), `export/` (`woExportPdf`), `window/` (status bar, `WoDocumentSession`)
 - `packages/wo_paint/` — the paint program (wxDart): `WxPaintFrame` (window, backstage, files,
   `WoImageSession`), `WxPaintView` (draws with the mouse), commands and ribbon, `WoPaintState`.
   The app registers both programs in `woAppKinds` of wo_shell (start page; the writer's New page
@@ -62,6 +62,9 @@ cd packages/wo_shell && dart analyze   # likewise wo_writer, wo_paint and apps/o
 
 # choose the port: sources in ../wx_dart if there, otherwise (or with --pub) pub.dev
 cd apps/office && dart tool/port.dart web   # or flutter, native; writes pubspec_overrides.yaml (app, wo_shell, wo_writer, wo_paint), runs flutter pub get
+
+# tests of the app (PDF export), only with the Flutter port:
+cd apps/office && dart tool/port.dart flutter && flutter test   # PDF_OUT=DIR saves the PDFs; afterwards: dart tool/port.dart web
 
 # wxDart Web:
 cd apps/office && ./web_build.sh    # -> apps/office/build/html, -O2; ./web_build.sh -O0 for debugging

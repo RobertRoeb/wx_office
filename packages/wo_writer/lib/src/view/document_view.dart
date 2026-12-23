@@ -11,6 +11,7 @@ import 'package:wx_dart/wx_dart.dart';
 
 import '../commands/editor_state.dart';
 import '../commands/text_edits.dart';
+import 'page_painter.dart';
 
 /// Shows the pages of a document, one below the other, and draws every
 /// word at the position the layout engine (`wo_layout`) computed in twips.
@@ -956,44 +957,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     gc.setBrush(wxWHITE_BRUSH);
     gc.drawRectangle(left, top, width, height);
     gc.setPen(wxTRANSPARENT_PEN);
-    // backgrounds: table cells, paragraphs, text
-    for (final WoPlacedCell cell in page.cells) {
-      final WxColour? colour = _optionalColour(cell.cell.shading);
-      if (colour == null) continue;
-      _fill(gc, colour, left + _pixels(cell.x), top + _pixels(cell.y), _pixels(cell.width), _pixels(cell.height));
-    }
-    for (final WoPlacedLine placed in page.lines) {
-      final WoParagraphFormat format = placed.layout.format;
-      final WxColour? colour = _optionalColour(format.shading);
-      if (colour == null) continue;
-      final int x = placed.x + format.indentLeft;
-      final int right = placed.x + placed.layout.width - format.indentRight;
-      _fill(gc, colour, left + _pixels(x), top + _pixels(placed.y), _pixels(right - x), _pixels(placed.line.height));
-    }
-    for (final WoPlacedLine placed in page.lines) {
-      _drawTextBackgrounds(gc, placed, left, top);
-    }
-    _drawSelection(gc, index, left, top);
-    for (final WoPlacedLine placed in page.lines) {
-      for (final WoLayoutBox box in placed.line.boxes) {
-        final double x = left + _pixels(placed.x + box.x);
-        final double baseline = top + _pixels(placed.y + placed.line.baseline - box.baselineShift);
-        switch (box.kind) {
-          case WoBoxKind.text || WoBoxKind.hyphen || WoBoxKind.label:
-            if (box.text.isNotEmpty) _drawBox(dc, gc, box, x, baseline);
-          case WoBoxKind.tab:
-            if (box.leader != null) _drawLeader(gc, box, x, baseline);
-          case WoBoxKind.object:
-            _drawObject(gc, box, x, baseline);
-          case WoBoxKind.space:
-            break;
-        }
-      }
-      _drawLines(gc, placed, left, top);
-    }
-    for (final WoPlacedCell cell in page.cells) {
-      _drawCellBorders(gc, cell, left, top);
-    }
+    _ScreenPainter(this, dc, gc).drawPage(page, left, top, drawBehindText: () => _drawSelection(gc, index, left, top));
     _drawCaret(gc, index, left, top);
     _drawComposition(dc, gc, index, left, top);
   }
@@ -1155,292 +1119,12 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     return WxRect(x.floor(), y.floor(), max(1, width.ceil()), max(1, _pixels(from.height).ceil()));
   }
 
-  // ---- decorations
-
-  // Highlight colours of Word (`w:highlight`).
-  static const Map<String, String> _highlights = <String, String>{
-    'yellow': 'FFFF00', 'green': '00FF00', 'cyan': '00FFFF', 'magenta': 'FF00FF', 'blue': '0000FF',
-    'red': 'FF0000', 'darkBlue': '000080', 'darkCyan': '008080', 'darkGreen': '008000',
-    'darkMagenta': '800080', 'darkRed': '800000', 'darkYellow': '808000', 'darkGray': '808080',
-    'lightGray': 'C0C0C0', 'black': '000000', 'white': 'FFFFFF',
-  };
+  // ---- drawing the text
 
   void _fill(WxGraphicsContext gc, WxColour colour, double x, double y, double width, double height) {
     gc.setBrush(WxBrush(colour));
     gc.drawRectangle(x, y, width, height);
   }
-
-  // The boxes of a line that text decorations cover: all but the spaces
-  // at its end (which hang over the margin).
-  static int _decoratedEnd(List<WoLayoutBox> boxes) {
-    int end = boxes.length;
-    while (end > 0 && boxes[end - 1].kind == WoBoxKind.space) {
-      end--;
-    }
-    return end;
-  }
-
-  // Shading and highlight of the text, from the ascent to the descent of
-  // its font (shading first, the highlight above it, as in Word).
-  void _drawTextBackgrounds(WxGraphicsContext gc, WoPlacedLine placed, double left, double top) {
-    final List<WoLayoutBox> boxes = placed.line.boxes;
-    final int end = _decoratedEnd(boxes);
-    for (int i = 0; i < end; i++) {
-      final WoLayoutBox box = boxes[i];
-      if (box.kind == WoBoxKind.object) continue;
-      final WoRunFormat format = box.format;
-      final String? highlight = format.highlight == null ? null : _highlights[format.highlight];
-      if (format.shading == null && highlight == null) continue;
-      final WoFontMetrics m = box.metrics;
-      final int baseline = placed.y + placed.line.baseline - box.baselineShift;
-      final double y = top + _pixels(baseline - m.unitsToTwips(m.winAscent, box.fontSize));
-      final double height = _pixels(m.unitsToTwips(m.winAscent + m.winDescent, box.fontSize));
-      final double x = left + _pixels(placed.x + box.x);
-      // round to whole pixels so that neighbouring boxes leave no gap
-      final double w = (left + _pixels(placed.x + box.x + box.width)).roundToDouble() - x.roundToDouble();
-      for (final String? colour in <String?>[format.shading, highlight]) {
-        final WxColour? c = _optionalColour(colour);
-        if (c != null) _fill(gc, c, x.roundToDouble(), y, w, height);
-      }
-    }
-  }
-
-  // Underline and strikethrough of a line. Neighbouring boxes with the same
-  // line are drawn as one, so that dashes and waves go on across them.
-  void _drawLines(WxGraphicsContext gc, WoPlacedLine placed, double left, double top) {
-    final List<WoLayoutBox> boxes = placed.line.boxes;
-    final int end = _decoratedEnd(boxes);
-    // pending underline: kind, colour, y and thickness in twips, from, to
-    (String, WxColour, int, int, int, int)? pending;
-    void flush() {
-      final (String, WxColour, int, int, int, int)? p = pending;
-      pending = null;
-      if (p == null) return;
-      _decorationLine(gc, p.$1, p.$2, left + _pixels(placed.x + p.$5), left + _pixels(placed.x + p.$6),
-          top + _pixels(p.$3), _pixels(p.$4));
-    }
-
-    for (int i = 0; i < end; i++) {
-      final WoLayoutBox box = boxes[i];
-      final WoRunFormat format = box.format;
-      final String? kind = format.underline;
-      final bool covered = kind != null &&
-          box.kind != WoBoxKind.object &&
-          (kind != 'words' || box.kind == WoBoxKind.text || box.kind == WoBoxKind.hyphen);
-      if (covered) {
-        // at the baseline of the line (not raised with superscript), with
-        // the metrics of the run's size
-        final WoFontMetrics m = box.metrics;
-        final int thickness = m.unitsToTwips(m.underlineThickness, format.fontSize);
-        final int y = placed.y + placed.line.baseline - m.unitsToTwips(m.underlinePosition, format.fontSize);
-        final WxColour colour = _colour(format.underlineColor ?? format.color);
-        final (String, WxColour, int, int, int, int)? p = pending;
-        if (p != null && p.$1 == kind && p.$2 == colour && p.$6 == box.x) {
-          // the thickest and lowest line of the group
-          pending = (kind, colour, y > p.$3 ? y : p.$3, thickness > p.$4 ? thickness : p.$4, p.$5, box.x + box.width);
-        } else {
-          flush();
-          pending = (kind, colour, y, thickness, box.x, box.x + box.width);
-        }
-      } else {
-        flush();
-      }
-      if ((format.strike || format.doubleStrike) && box.kind != WoBoxKind.object && box.width > 0) {
-        final WoFontMetrics m = box.metrics;
-        final int size = m.unitsToTwips(m.strikeoutSize, box.fontSize);
-        final int y = placed.y + placed.line.baseline - box.baselineShift - m.unitsToTwips(m.strikeoutPosition, box.fontSize);
-        final double x1 = left + _pixels(placed.x + box.x);
-        final double x2 = left + _pixels(placed.x + box.x + box.width);
-        final WxColour colour = _colour(format.color);
-        if (format.doubleStrike) {
-          _decorationLine(gc, 'single', colour, x1, x2, top + _pixels(y - size), _pixels(size));
-          _decorationLine(gc, 'single', colour, x1, x2, top + _pixels(y + size), _pixels(size));
-        } else {
-          _decorationLine(gc, 'single', colour, x1, x2, top + _pixels(y), _pixels(size));
-        }
-      }
-    }
-    flush();
-  }
-
-  // A horizontal line from [x1] to [x2] centred on [y] in the style of an
-  // underline (`single`, `double`, `thick`, `dotted`, `dash`, `wave`, …;
-  // `…Heavy` thick), at least one pixel thick. Lines are filled
-  // rectangles, so that thin lines keep their width at every zoom.
-  void _decorationLine(WxGraphicsContext gc, String kind, WxColour colour, double x1, double x2, double y, double thickness) {
-    if (x2 <= x1) return;
-    final bool heavy = kind == 'thick' || kind.endsWith('Heavy');
-    final double t = (heavy ? 2 * thickness : thickness) < 1 ? 1 : (heavy ? 2 * thickness : thickness);
-    gc.setBrush(WxBrush(colour));
-    void segment(double a, double b, double yy) {
-      if (b > x2) b = x2;
-      if (b > a) gc.drawRectangle(a, yy - t / 2, b - a, t);
-    }
-
-    // dash and gap lengths in multiples of the thickness
-    final List<double>? pattern = switch (kind) {
-      'dotted' || 'dottedHeavy' => <double>[1, 1],
-      'dash' || 'dashedHeavy' => <double>[4, 2],
-      'dashLong' || 'dashLongHeavy' => <double>[8, 3],
-      'dotDash' || 'dashDotHeavy' => <double>[4, 2, 1, 2],
-      'dotDotDash' || 'dashDotDotHeavy' => <double>[4, 2, 1, 2, 1, 2],
-      _ => null,
-    };
-    if (kind == 'double') {
-      segment(x1, x2, y - t);
-      segment(x1, x2, y + t);
-    } else if (kind.startsWith('wav')) {
-      final double amplitude = t * 1.5;
-      final double step = t * 3;
-      final List<WxRealPoint> points = <WxRealPoint>[];
-      bool up = true;
-      for (double x = x1; x <= x2 + step / 2; x += step) {
-        points.add(WxRealPoint(x > x2 ? x2 : x, y + (up ? -amplitude : amplitude) / 2));
-        up = !up;
-      }
-      gc.setPen(WxPen(colour, width: t.round() < 1 ? 1 : t.round()));
-      gc.strokeLines(points);
-      if (kind == 'wavyDouble') {
-        gc.strokeLines(<WxRealPoint>[for (final WxRealPoint p in points) WxRealPoint(p.x, p.y + 2 * t)]);
-      }
-      gc.setPen(wxTRANSPARENT_PEN);
-    } else if (pattern != null) {
-      double x = x1;
-      int k = 0;
-      while (x < x2) {
-        final double length = pattern[k % pattern.length] * t;
-        if (k.isEven) segment(x, x + length, y);
-        x += length;
-        k++;
-      }
-    } else {
-      segment(x1, x2, y);
-    }
-  }
-
-  // The leader of a tab: dots, hyphens or middle dots repeated across it at
-  // the advance of that character, or a line for underscore and heavy.
-  // The marks are small rectangles rather than text, so that they do not
-  // depend on how a port draws the character (fallback fonts).
-  void _drawLeader(WxGraphicsContext gc, WoLayoutBox box, double x, double baseline) {
-    final double width = _pixels(box.width);
-    if (width < 1) return;
-    final WoRunFormat format = box.format;
-    final WoFontMetrics m = box.metrics;
-    final WxColour colour = _colour(format.color);
-    double units(int u) => _pixels(m.unitsToTwips(u, box.fontSize));
-    if (box.leader == 'underscore' || box.leader == 'heavy') {
-      final double t = _pixels(m.unitsToTwips(m.underlineThickness, format.fontSize));
-      final double y = baseline + _pixels(-m.unitsToTwips(m.underlinePosition, format.fontSize));
-      _decorationLine(gc, box.leader == 'heavy' ? 'thick' : 'single', colour, x, x + width, y, t);
-      return;
-    }
-    final String c = box.leader == 'hyphen' ? '-' : (box.leader == 'middleDot' ? '\u00B7' : '.');
-    final double pitch = units(m.widthOf(c));
-    if (pitch <= 0) return;
-    // a dot of about a tenth of an em, a hyphen a third of an em long
-    double dot = units(m.unitsPerEm ~/ 11);
-    if (dot < 1) dot = 1;
-    final double markWidth = box.leader == 'hyphen' ? pitch * 0.6 : dot;
-    final double markY = box.leader == 'dot' ? baseline - dot : baseline - units(m.xHeight ~/ 2) - dot / 2;
-    // a little space before the text after the tab, as in Word
-    final int count = ((width - pitch / 2) / pitch).floor();
-    if (count <= 0) return;
-    final double start = x + width - pitch / 2 - count * pitch;
-    gc.setBrush(WxBrush(colour));
-    for (int k = 0; k < count; k++) {
-      final double cx = start + k * pitch + pitch / 2;
-      gc.drawRectangle(cx - markWidth / 2, markY, markWidth, dot);
-    }
-  }
-
-  // A placeholder for a drawing: a grey box with a cross, as large as the
-  // drawing; a small frame for objects without a size (symbols, footnote
-  // references). Floating drawings are not placed yet.
-  void _drawObject(WxGraphicsContext gc, WoLayoutBox box, double x, double baseline) {
-    final WoObject? object = box.object;
-    if (object != null && object.floating) return;
-    final double width = _pixels(box.width);
-    final int heightTwips = box.objectHeight > 0
-        ? box.objectHeight
-        : box.metrics.unitsToTwips(box.metrics.capHeight, box.fontSize);
-    final double height = _pixels(heightTwips);
-    if (width < 1 || height < 1) return;
-    final double y = baseline - height;
-    gc.setPen(WxPen(WxColour(0xa0, 0xa0, 0xa0)));
-    gc.setBrush(WxBrush(WxColour(0xf0, 0xf0, 0xf0)));
-    gc.drawRectangle(x, y, width, height);
-    if (box.objectHeight > 0) {
-      gc.strokeLine(x, y, x + width, y + height);
-      gc.strokeLine(x, y + height, x + width, y);
-    }
-    gc.setPen(wxTRANSPARENT_PEN);
-  }
-
-  // The borders of a table cell, centred on its edges.
-  void _drawCellBorders(WxGraphicsContext gc, WoPlacedCell cell, double left, double top) {
-    final double x1 = left + _pixels(cell.x);
-    final double y1 = top + _pixels(cell.y);
-    final double x2 = left + _pixels(cell.x + cell.width);
-    final double y2 = top + _pixels(cell.y + cell.height);
-    void edge(WoBorder? border, bool horizontal, double at, double from, double to) {
-      if (!woBorderVisible(border)) return;
-      final WoBorder b = border!;
-      // w:sz is in eighths of a point: 2.5 twips
-      final double t = _pixels((b.size * 5 + 1) ~/ 2);
-      final WxColour colour = _colour(b.color);
-      final String kind = switch (b.style) {
-        'double' || 'triple' => 'double',
-        'dotted' => 'dotted',
-        'dashed' || 'dashSmallGap' => 'dash',
-        'dotDash' => 'dotDash',
-        'dotDotDash' => 'dotDotDash',
-        'wave' || 'doubleWave' => 'wave',
-        _ => 'single',
-      };
-      if (horizontal) {
-        _decorationLine(gc, kind, colour, from, to, at, t);
-      } else {
-        _verticalLine(gc, kind, colour, at, from, to, t);
-      }
-    }
-
-    edge(cell.borders.top, true, y1, x1, x2);
-    edge(cell.borders.bottom, true, y2, x1, x2);
-    edge(cell.borders.left, false, x1, y1, y2);
-    edge(cell.borders.right, false, x2, y1, y2);
-  }
-
-  // A vertical border line (single, double or dashed) centred on [x].
-  void _verticalLine(WxGraphicsContext gc, String kind, WxColour colour, double x, double y1, double y2, double thickness) {
-    final double t = thickness < 1 ? 1 : thickness;
-    gc.setBrush(WxBrush(colour));
-    if (kind == 'double') {
-      gc.drawRectangle(x - 1.5 * t, y1, t, y2 - y1);
-      gc.drawRectangle(x + 0.5 * t, y1, t, y2 - y1);
-      return;
-    }
-    final List<double>? pattern = switch (kind) {
-      'dotted' => <double>[1, 1],
-      'dash' => <double>[4, 2],
-      'dotDash' => <double>[4, 2, 1, 2],
-      'dotDotDash' => <double>[4, 2, 1, 2, 1, 2],
-      _ => null,
-    };
-    if (pattern == null) {
-      gc.drawRectangle(x - t / 2, y1, t, y2 - y1);
-      return;
-    }
-    double y = y1;
-    int k = 0;
-    while (y < y2) {
-      final double length = pattern[k % pattern.length] * t;
-      if (k.isEven) gc.drawRectangle(x - t / 2, y, t, (y + length > y2 ? y2 : y + length) - y);
-      y += length;
-      k++;
-    }
-  }
-
 
   // Draws a text box with its left end at [x]. The ports draw a whole word
   // with the font's kerning and ligatures; where the layout does not do the
@@ -1454,7 +1138,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     // devices, unlike the text of controls).
     final double size = box.fontSize * 10 * _zoom / _twipsPerPixel;
     final (WxFont font, double ascent) = _font(dc, box.metrics, size, format.bold, format.italic);
-    gc.setFont(font, _colour(format.color));
+    gc.setFont(font, WxPagePainter.colourOf(format.color));
     // drawText takes the top of the text; the layout gives the baseline.
     final double top = baseline - ascent;
     final String text = box.text;
@@ -1535,13 +1219,16 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _fonts[key] = result;
     return result;
   }
+}
 
-  static WxColour? _optionalColour(String? rgb) => rgb == null || rgb.length != 6 ? null : _colour(rgb);
+// Draws the text of the pages with the fonts of the view.
+class _ScreenPainter extends WxPagePainter {
+  _ScreenPainter(this._view, this._dc, WxGraphicsContext gc)
+      : super(gc, unitsPerTwip: _view._zoom / WxDocumentView._twipsPerPixel);
 
-  static WxColour _colour(String? rgb) {
-    if (rgb == null || rgb.length != 6) return wxBLACK;
-    final int? value = int.tryParse(rgb, radix: 16);
-    if (value == null) return wxBLACK;
-    return WxColour((value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff);
-  }
+  final WxDocumentView _view;
+  final WxPaintDC _dc;
+
+  @override
+  void drawText(WoLayoutBox box, double x, double baseline) => _view._drawBox(_dc, gc, box, x, baseline);
 }

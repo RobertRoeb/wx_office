@@ -24,6 +24,13 @@ dependencies:
     path: ../../packages/wo_writer
 
 dev_dependencies:
+  # for test/ (needs the Flutter port)
+  flutter_test:
+    sdk: flutter
+  wo_docx:
+    path: ../../packages/wo_docx
+  wo_layout:
+    path: ../../packages/wo_layout
   lints: ^6.0.0
 
 flutter:

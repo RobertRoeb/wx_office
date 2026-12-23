@@ -84,4 +84,13 @@ void main() {
           throwsA(isA<WoFontException>()));
     });
   });
+
+  test('special spaces and hyphens without a glyph have the normal width', () {
+    final WoFontMetrics carlito = woFontMetrics('Carlito')!;
+    expect(carlito.advanceOf(0xA0), carlito.advanceOf(0x20));
+    expect(carlito.advanceOf(0x2011), carlito.advanceOf(0x2D));
+    final WoFontMetrics serif = woFontMetrics('Liberation Serif')!;
+    expect(serif.advanceOf(0x2011), serif.advanceOf(0x2010));
+    expect(serif.shownAs(0x4E00), 0x4E00);
+  });
 }

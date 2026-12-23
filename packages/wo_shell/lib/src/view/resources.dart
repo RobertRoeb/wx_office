@@ -1,6 +1,9 @@
 // Font files and hyphenation patterns that come with the app (lib/assets),
 // loaded when a document needs them.
 
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:wo_hyphen/wo_hyphen.dart';
 import 'package:wx_dart/wx_dart.dart';
 
@@ -55,6 +58,28 @@ class WxBundledResources {
     final bool ok = await WxFont.loadPrivateFont(file);
     if (ok) _loadedFonts.add(file);
     return ok;
+  }
+
+  // Fonts read for embedding, by file.
+  static final Map<String, Future<WxPDFTrueTypeFont>> _pdfFonts = <String, Future<WxPDFTrueTypeFont>>{};
+
+  /// Reads [file] (from [fontFile]) to embed it into a PDF. Completes with
+  /// an error (a [WxPDFFontException] or [TimeoutException]) if it cannot
+  /// be read; the next call tries again.
+  static Future<WxPDFTrueTypeFont> pdfFont(String file) {
+    final Future<WxPDFTrueTypeFont>? known = _pdfFonts[file];
+    if (known != null) return known;
+    final Completer<Uint8List> bytes = Completer<Uint8List>();
+    final int slash = file.lastIndexOf('/');
+    // wxDart logs an error and does not call back if the file is missing
+    wxLoadBytesFromResource(file.substring(slash + 1), bytes.complete, subdir: file.substring(0, slash));
+    final Future<WxPDFTrueTypeFont> font =
+        bytes.future.timeout(const Duration(seconds: 30)).then(WxPDFTrueTypeFont.parse);
+    _pdfFonts[file] = font;
+    font.then((_) {}, onError: (Object _) {
+      _pdfFonts.remove(file);
+    });
+    return font;
   }
 
   // Parsed patterns by pattern id; null if the file could not be read.

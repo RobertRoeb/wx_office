@@ -2012,13 +2012,31 @@ Proposed 2026-12-20 (may change as the work shows):
     same bytes in Web, Flutter macOS and Native macOS; text and picture
     checked with macOS PDFKit, also with 156 fonts of the system.
   - Liberation has no U+2011, Carlito neither U+00A0 nor U+2011: wxDart
-    draws the normal space and hyphen. Check that wo_layout measures them
-    the same way.
+    draws the normal space and hyphen (wo_fonts measures them so since M7.2).
   - Not yet: kerning (the layout measures with it), CFF fonts (`.otf`),
     fallback fonts, shaping. Not tested in Acrobat, on Windows and Linux.
-- ☐ **M7.2 Pages to PDF** in the writer: draw the pages of wo_layout into
-  a `WxPDFGraphicsContext`, positions from the layout incl. kerning,
-  bundled fonts; compression in Web needs package:archive (`deflate:`)
+- ☑ **M7.2 Pages to PDF** (2026-12-23): `woExportPdf(pages, output)` in
+  wo_writer (`export/pdf_export.dart`), with progress and cancel; no command
+  yet.
+  - `WxPagePainter` (`view/page_painter.dart`) draws a page for the view
+    and for the PDF: shading, decorations, leaders, borders. Only the text
+    differs: the view with the fonts of the port, the PDF with the embedded
+    bundled fonts and every character where the layout put it.
+  - New in wxDart (for a PR): `WxPDFGraphicsContext.drawTextWithOffsets()`
+    (kerning, character spacing, stretched text). wx_office needs this
+    wxDart from the sources until it is published.
+  - wo_fonts: U+2011, U+00A0 and the like are measured as the normal hyphen
+    or space if the font lacks them (before: as the replacement glyph).
+  - Checked: the 225 lines of the document of `word_compare.dart` read
+    back from the PDF as in the layout; all documents of the corpus
+    (`apps/office/test`); a document with all decorations looked at in
+    the PDF and in the view of the three ports (macOS, browser). The
+    contents are the same in all ports, the compressed size differs a
+    little in Web.
+  - Differences and gaps: the view does not stretch text with `w:w`, only
+    its positions (the PDF does). As in the view: drawings are placeholders;
+    no header row shading from table styles, so the white heading of Doc_05
+    is invisible. Characters the fonts lack (CJK) are boxes in the PDF.
 - ☐ **M7.3** Command and backstage page "Export", progress and cancel,
   comparison with the PDF of Word
 

@@ -123,8 +123,23 @@ class WoFontMetrics {
   int get characterCount => _advances.length;
 
   /// The advance width of [codePoint] in font units; [missingAdvance] if
-  /// the font has no glyph for it.
-  int advanceOf(int codePoint) => _advances[codePoint] ?? missingAdvance;
+  /// the font has no glyph for it. Special spaces and hyphens the font lacks
+  /// have the width of the normal ones, with which they are drawn (as
+  /// `WxPDFTrueTypeFont` of wxDart does): U+2011 is missing in all bundled
+  /// fonts, U+00A0 in Carlito.
+  int advanceOf(int codePoint) => _advances[codePoint] ?? _advances[shownAs(codePoint)] ?? missingAdvance;
+
+  /// The character to draw for [codePoint]: itself, or the normal space or
+  /// hyphen for a special one without a glyph.
+  int shownAs(int codePoint) {
+    if (_advances.containsKey(codePoint)) return codePoint;
+    return switch (codePoint) {
+      0xA0 => 0x20,
+      0x202F => _advances.containsKey(0x2009) ? 0x2009 : 0x20,
+      0xAD || 0x2010 || 0x2011 => _advances.containsKey(0x2010) ? 0x2010 : 0x2D,
+      _ => codePoint,
+    };
+  }
 
   /// The pair kerning between [left] and [right] in font units (added to
   /// the advance of [left]); 0 for most pairs.
