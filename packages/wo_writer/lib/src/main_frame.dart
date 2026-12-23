@@ -29,7 +29,8 @@ import 'window/status_bar.dart';
 ///
 /// The window may show another document later ([setDocument]): New, Open
 /// and Close follow the [woWindowModel] (in wxDart Flutter there is only
-/// one window, and New replaces the document in it). When the last window
+/// one window, and New replaces the document in it; in wxDart Web the user
+/// chooses between this window and a new browser tab). When the last window
 /// showing a document is closed, the start page comes back.
 class WxMainFrame extends WxFrame implements WoMainCommandHost {
   /// Creates a main window with a new, empty document.
@@ -509,44 +510,52 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     // New: blank document and templates
     final int newListId = id++;
     final WxRibbonBackstageList newList = WxRibbonBackstageList(backstage, id: newListId, title: woTr('New document'));
-    final List<(String?, String, String)> templates = <(String?, String, String)>[
-      (null, woTr('Blank document'), woTr('An empty A4 page')),
-      ('letter', woTr('Letter'), woTr('A letter with sender, address and date')),
-      ('report', woTr('Report'), woTr('Title page, table of contents and chapters')),
-    ];
-    for (final (String? _, String title, String subtitle) in templates) {
-      newList.addEntry(title, subtitle: subtitle, icon: wxArtBitmap('file.template', 32));
+    // the icon of every entry and what a click on it does
+    final List<(String, void Function())> actions = <(String, void Function())>[];
+    void addNew(String title, String subtitle, String icon, void Function() action) {
+      newList.addEntry(title, subtitle: subtitle, icon: wxArtBitmap(icon, 32));
+      actions.add((icon, action));
     }
+
+    String inTab(String name) => woTr('{program} in a new tab', args: <String, String>{'program': name});
+    final String blank = woTr('Blank document');
+    final String blankText = woTr('An empty A4 page');
+    if (woOffersTabs) {
+      addNew(blank, blankText, 'file.template', () => commands.executeById('file.new_in_window'));
+      addNew(inTab(blank), blankText, 'file.template', () => commands.executeById('file.new'));
+    } else {
+      addNew(blank, blankText, 'file.template', () => commands.executeById('file.new'));
+    }
+    void addTemplate(String template, String title, String subtitle) => addNew(title, subtitle, 'file.template',
+        () => commands.executeById('file.new_from_template', <String, Object?>{'template': template}));
+    addTemplate('letter', woTr('Letter'), woTr('A letter with sender, address and date'));
+    addTemplate('report', woTr('Report'), woTr('Title page, table of contents and chapters'));
     // the other programs, e.g. a new image (not with one window: they are
     // reached through the start page then)
-    final List<WoAppKind> kinds = <WoAppKind>[
-      if (woWindowModel != WoWindowModel.single)
-        for (final WoAppKind kind in woAppKinds)
-          if (kind.id != 'writer') kind,
-    ];
-    for (final WoAppKind kind in kinds) {
-      newList.addEntry(woTr(kind.title), subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32));
+    if (woWindowModel != WoWindowModel.single) {
+      for (final WoAppKind kind in woAppKinds) {
+        if (kind.id == 'writer') continue;
+        final String title = woTr(kind.title);
+        final String subtitle = woTr(kind.subtitle);
+        if (woOffersTabs) {
+          addNew(title, subtitle, kind.icon, () => _replaceByOther(kind));
+          addNew(inTab(title), subtitle, kind.icon, () => wxLaunchDefaultBrowser(kind.newTabPage().toString()));
+        } else {
+          addNew(title, subtitle, kind.icon, () => unawaited(kind.newDocument()));
+        }
+      }
     }
     _ribbon.addIconMaker(() {
       final List<WxRibbonBackstageListEntry> entries = newList.getEntries();
       for (int i = 0; i < entries.length; i++) {
-        entries[i].icon = wxArtBitmap(i < templates.length ? 'file.template' : kinds[i - templates.length].icon, 32);
+        entries[i].icon = wxArtBitmap(actions[i].$1, 32);
       }
       newList.refresh();
     });
     newList.bindRibbonBackstageListClickedEvent((WxRibbonBackstageEvent event) {
       final int index = event.getIndex();
       backstage.hideBackstage();
-      if (index >= templates.length && index < templates.length + kinds.length) {
-        _newOther(kinds[index - templates.length]);
-        return;
-      }
-      final String? template = index >= 0 && index < templates.length ? templates[index].$1 : null;
-      if (template == null) {
-        commands.executeById('file.new');
-      } else {
-        commands.executeById('file.new_from_template', <String, Object?>{'template': template});
-      }
+      if (index >= 0 && index < actions.length) actions[index].$2();
     }, newListId);
 
     // Open, Save as and Export: the file chooser of the system, or other places
@@ -556,6 +565,11 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       final WxRibbonBackstageList list = WxRibbonBackstageList(backstage, id: listId, title: title);
       list.addEntry(browse, subtitle: browseText, icon: wxArtBitmap('file.open', 32));
       list.addEntry(woTr(commands.find(otherCommand)!.label), subtitle: otherText, icon: wxArtBitmap('file.open', 32));
+      final String? tabCommand = browseCommand == 'file.open' && woOffersTabs ? 'file.open_in_tab' : null;
+      if (tabCommand != null) {
+        list.addEntry(woTr(commands.find(tabCommand)!.label),
+            subtitle: woTr('The file is chosen in the new tab'), icon: wxArtBitmap('file.open', 32));
+      }
       _ribbon.addIconMaker(() {
         for (final WxRibbonBackstageListEntry entry in list.getEntries()) {
           entry.icon = wxArtBitmap('file.open', 32);
@@ -564,7 +578,12 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       });
       list.bindRibbonBackstageListClickedEvent((WxRibbonBackstageEvent event) {
         backstage.hideBackstage();
-        commands.executeById(event.getIndex() == 1 ? otherCommand : browseCommand);
+        final String? command = switch (event.getIndex()) {
+          0 => browseCommand,
+          1 => otherCommand,
+          _ => tabCommand,
+        };
+        if (command != null) commands.executeById(command);
       }, listId);
       return list;
     }
@@ -797,9 +816,14 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   /// Shows a new empty document, as the [woWindowModel] says: a new frame
   /// on the desktop, a new tab of the browser in wxDart Web (another
   /// instance of wxoffice; the browser allows this because it follows a
-  /// click), or in place of the current document in wxDart Flutter.
+  /// click), or in place of the current document in wxDart Flutter and
+  /// with [inWindow].
   @override
-  void newDocument() {
+  void newDocument({bool inWindow = false}) {
+    if (inWindow) {
+      _closeCurrentDocument(() => setDocument(WoDocumentSession.newEmpty()));
+      return;
+    }
     switch (woWindowModel) {
       case WoWindowModel.browserTabs:
         wxLaunchDefaultBrowser(newPage().toString());
@@ -816,14 +840,19 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         'doc': '${WoDocumentSession.takeNumber()}',
       });
 
-  // A new document of another program: in wxDart Web in a browser tab of
-  // its own (the query app=<id> starts it), otherwise in a new window.
-  void _newOther(WoAppKind kind) {
-    if (woWindowModel == WoWindowModel.browserTabs) {
-      wxLaunchDefaultBrowser(kind.newTabPage().toString());
-      return;
-    }
-    unawaited(kind.newDocument());
+  // A new document of another program in this browser window (wxDart Web),
+  // in place of this one.
+  void _replaceByOther(WoAppKind kind) {
+    _closeCurrentDocument(() async {
+      try {
+        // first the new frame: the start page does not come back
+        await kind.newDocument();
+      } on Object catch (e) {
+        _showError(woTr('{program} could not be started.', args: <String, String>{'program': woTr(kind.title)}), e);
+        return;
+      }
+      if (!_destroyed) _destroyFrame();
+    });
   }
 
   /// Reads the document [file] and shows it in a new window (for the start
@@ -865,6 +894,9 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       }
     });
   }
+
+  @override
+  void openInNewTab() => woOffersTabs ? WxStartFrame.openInNewTab() : openDocument();
 
   Future<void> _readDocument(WxFileStoreFile file) async {
     showMessage(woTr('Opening {name} ...', args: <String, String>{'name': file.name}));

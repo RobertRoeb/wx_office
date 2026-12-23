@@ -10,7 +10,7 @@ import 'start_frame.dart';
 /// | Model | New / Open | Close | Default on |
 /// | --- | --- | --- | --- |
 /// | [windows] | a new window | closes the window | wxDart Native |
-/// | [browserTabs] | a new browser tab | closes the window | wxDart Web |
+/// | [browserTabs] | this window or a new browser tab, as the user chooses | closes the window | wxDart Web |
 /// | [single] | replaces the document in the window, after closing it | closes the window | wxDart Flutter (until it has several windows) |
 ///
 /// When the last document window has been closed, the start page
@@ -33,6 +33,10 @@ enum WoWindowModel {
 
 /// The window model of this run, see [WoWindowModel].
 final WoWindowModel woWindowModel = _chooseWindowModel();
+
+/// Whether New and Open offer a new browser tab as well as this window
+/// (wxDart Web).
+bool get woOffersTabs => woWindowModel == WoWindowModel.browserTabs;
 
 WoWindowModel _chooseWindowModel() {
   const String chosen = String.fromEnvironment('WXOFFICE_WINDOWS');

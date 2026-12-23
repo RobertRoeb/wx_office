@@ -17,6 +17,10 @@ abstract interface class WoPaintCommandHost {
   /// File commands, as in the word processor.
   void newImage();
   void openImage();
+
+  /// Lets the user open an image in a new browser tab (wxDart Web);
+  /// otherwise the same as [openImage].
+  void openInNewTab();
   void saveImage();
   void saveImageAs();
   void closeImage();
@@ -30,6 +34,7 @@ abstract interface class WoPaintCommandHost {
 /// | Id | Does |
 /// | --- | --- |
 /// | `file.new`, `file.open`, `file.save`, `file.save_as`, `file.close` | the image file (PNG) |
+/// | `file.open_in_tab` | open an image in a new browser tab (wxDart Web) |
 /// | `edit.undo`, `edit.redo` | the history of the image |
 /// | `paint.line`, `paint.rectangle`, `paint.filled_rectangle` | choose the tool |
 /// | `paint.colour` | the colour (`colour`: `#rrggbb`) |
@@ -60,6 +65,11 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         icon: 'file.open',
         shortcut: const WoShortcut('O', primary: true),
         execute: host.openImage),
+    WoSimpleCommand(
+        id: 'file.open_in_tab',
+        label: woTrMark('Open in a new tab'),
+        icon: 'file.open',
+        execute: host.openInNewTab),
     WoSimpleCommand(
         id: 'file.save',
         label: woTrMark('Save'),

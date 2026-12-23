@@ -20,8 +20,9 @@ abstract interface class WoMainCommandHost {
   void showMessage(String text);
 
   /// Shows a new empty document: in a new window, a new browser tab or in
-  /// place of the current one, depending on the window model.
-  void newDocument();
+  /// place of the current one, depending on the window model. With
+  /// [inWindow] always in place of the current one.
+  void newDocument({bool inWindow = false});
 
   /// Closes the current document: closes the window, or shows a new empty
   /// document in it, depending on the window model.
@@ -31,6 +32,10 @@ abstract interface class WoMainCommandHost {
   /// system ([otherPlaces] false) or in the documents folder, the storage
   /// of the browser or a cloud service ([otherPlaces] true).
   void openDocument({bool otherPlaces = false});
+
+  /// Lets the user open a file in a new browser tab (wxDart Web);
+  /// otherwise the same as [openDocument].
+  void openInNewTab();
 
   /// Saves the document to its file, or asks for one if it has none.
   void saveDocument();
@@ -319,6 +324,11 @@ class _MainCommandFactory {
             icon: 'file.new',
             shortcut: const WoShortcut('N', primary: true),
             execute: host.newDocument),
+        WoSimpleCommand(
+            id: 'file.new_in_window',
+            label: woTrMark('New document in this window'),
+            icon: 'file.new',
+            execute: () => host.newDocument(inWindow: true)),
         todoString('file.new_from_template', woTrMark('New from template'), 'template', icon: 'file.template'),
         WoSimpleCommand(
             id: 'file.open',
@@ -331,6 +341,11 @@ class _MainCommandFactory {
             label: woTrMark('Open from other places'),
             icon: 'file.open',
             execute: () => host.openDocument(otherPlaces: true)),
+        WoSimpleCommand(
+            id: 'file.open_in_tab',
+            label: woTrMark('Open in a new tab'),
+            icon: 'file.open',
+            execute: host.openInNewTab),
         todoString('file.open_recent', woTrMark('Open recent'), 'path', icon: 'file.recent'),
         WoSimpleCommand(
             id: 'file.save',

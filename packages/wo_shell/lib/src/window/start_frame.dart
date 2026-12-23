@@ -79,8 +79,11 @@ class WxStartFrame extends WxAdaptiveFrame {
   /// The query `page=open` of a browser tab that starts with the Open page.
   static const String openPageQuery = 'open';
 
-  // whether documents can be shown in a new browser tab
-  static final bool _offersTabs = woWindowModel == WoWindowModel.browserTabs;
+  /// Shows the Open page in a new browser tab, where the user chooses the
+  /// file (wxDart Web). Call it at once after a click, otherwise the
+  /// browser may block the tab.
+  static void openInNewTab() =>
+      wxLaunchDefaultBrowser(Uri.base.replace(queryParameters: <String, String>{'page': openPageQuery}).toString());
 
   static const int _startItem = 5960;
   static const int _newItem = 5961;
@@ -116,7 +119,7 @@ class WxStartFrame extends WxAdaptiveFrame {
     for (final WoAppKind kind in woAppKinds) {
       newList.addEntry(woTr(kind.title),
           subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32), data: (kind: kind, inTab: false));
-      if (_offersTabs) {
+      if (woOffersTabs) {
         newList.addEntry(woTr('{program} in a new tab', args: <String, String>{'program': woTr(kind.title)}),
             subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32), data: (kind: kind, inTab: true));
       }
@@ -153,7 +156,7 @@ class WxStartFrame extends WxAdaptiveFrame {
             ? woTr('The storage of this browser, or a cloud service')
             : woTr('The documents folder, or a cloud service'),
         icon: wxArtBitmap('file.open', 32));
-    if (_offersTabs) {
+    if (woOffersTabs) {
       openList.addEntry(woTr('Open in a new tab'),
           subtitle: woTr('The file is chosen in the new tab'), icon: wxArtBitmap('file.open', 32));
     }
@@ -167,8 +170,7 @@ class WxStartFrame extends WxAdaptiveFrame {
         (WxRibbonBackstageEvent event) => switch (event.getIndex()) {
               0 => _open(otherPlaces: false),
               1 => _open(otherPlaces: true),
-              2 => wxLaunchDefaultBrowser(
-                  Uri.base.replace(queryParameters: <String, String>{'page': openPageQuery}).toString()),
+              2 => openInNewTab(),
               _ => null,
             },
         _openList);

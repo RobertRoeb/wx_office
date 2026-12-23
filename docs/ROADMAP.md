@@ -1921,8 +1921,17 @@ Proposed 2026-12-20 (may change as the work shows):
     Open page (`?page=open`), the file is chosen there: handing it over
     would lose where it is saved to, and the browser may block a tab that
     does not follow a click at once. `WoAppKind.newPage`; only with
-    `WoWindowModel.browserTabs`. Inside the programs nothing changed: New
-    opens a tab, Open replaces the document.
+    `WoWindowModel.browserTabs` (`woOffersTabs`).
+    - The same choice on the File pages of the writer and paint, for the
+      other program too (Paint in place of the writer). In this window the
+      document is replaced, after the question whether to save. New
+      commands `file.new_in_window` (writer) and `file.open_in_tab`. The
+      shortcut of New still opens a tab.
+    - Native: always a new window, as before (decided 2026-12-23).
+    - ☐ Flutter: not decided; at the moment New and Open replace the
+      document in the only window.
+    - Checked in the built-in browser with `window.open` intercepted; real
+      new tabs in Chrome and Safari not checked.
   - ☐ Web: a document started from the start page has no focus, one must
     click into it before typing (found 2026-12-23; `setFocus()` is called
     in the constructor, while the frame is still hidden).

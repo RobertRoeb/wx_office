@@ -51,9 +51,9 @@ class WoImageSession {
 /// messages, the pixel under the mouse and the size of the image.
 ///
 /// New and Open follow the [woWindowModel] like the word processor: a new
-/// window on the desktop, a new browser tab in wxDart Web (the query
-/// `app=paint` makes the app start with an image), in place of the image
-/// in wxDart Flutter. When the last document window is closed, the start
+/// window on the desktop, this window or a new browser tab in wxDart Web
+/// (the query `app=paint` makes the app start with an image), in place of
+/// the image in wxDart Flutter. When the last document window is closed, the start
 /// page comes back.
 class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   /// Creates a window with a new image of [width] × [height] pixels.
@@ -169,9 +169,23 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
 
     final int newListId = id++;
     final WxRibbonBackstageList newList = WxRibbonBackstageList(backstage, id: newListId, title: woTr('New image'));
-    for (final (int width, int height) in _sizes) {
-      newList.addEntry(woTr('{width} × {height} pixels', args: <String, String>{'width': '$width', 'height': '$height'}),
+    final List<void Function()> actions = <void Function()>[];
+    void addNew(String title, int width, void Function() action) {
+      newList.addEntry(title,
           subtitle: width == 1240 ? woTr('A4 at 150 dpi') : woTr('A white image'), icon: wxArtBitmap('paint.image', 32));
+      actions.add(action);
+    }
+
+    for (final (int width, int height) in _sizes) {
+      final String size =
+          woTr('{width} × {height} pixels', args: <String, String>{'width': '$width', 'height': '$height'});
+      if (woOffersTabs) {
+        addNew(size, width, () => _replaceByNew(width, height));
+        addNew(woTr('{program} in a new tab', args: <String, String>{'program': size}), width,
+            () => wxLaunchDefaultBrowser(woPaintPage(width, height).toString()));
+      } else {
+        addNew(size, width, () => _newImage(width, height));
+      }
     }
     _ribbon.addIconMaker(() {
       for (final WxRibbonBackstageListEntry entry in newList.getEntries()) {
@@ -182,10 +196,29 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     newList.bindRibbonBackstageListClickedEvent((WxRibbonBackstageEvent event) {
       final int index = event.getIndex();
       backstage.hideBackstage();
-      if (index >= 0 && index < _sizes.length) {
-        _newImage(_sizes[index].$1, _sizes[index].$2);
-      }
+      if (index >= 0 && index < actions.length) actions[index]();
     }, newListId);
+
+    // Open: a page only where there is a choice
+    WxRibbonBackstageList? openList;
+    if (woOffersTabs) {
+      final int openListId = id++;
+      final WxRibbonBackstageList list =
+          openList = WxRibbonBackstageList(backstage, id: openListId, title: woTr('Open'));
+      list.addEntry(woTr('Browse'), subtitle: woTr('A file on this device'), icon: wxArtBitmap('file.open', 32));
+      list.addEntry(woTr('Open in a new tab'),
+          subtitle: woTr('The file is chosen in the new tab'), icon: wxArtBitmap('file.open', 32));
+      _ribbon.addIconMaker(() {
+        for (final WxRibbonBackstageListEntry entry in list.getEntries()) {
+          entry.icon = wxArtBitmap('file.open', 32);
+        }
+        list.refresh();
+      });
+      list.bindRibbonBackstageListClickedEvent((WxRibbonBackstageEvent event) {
+        backstage.hideBackstage();
+        commands.executeById(event.getIndex() == 1 ? 'file.open_in_tab' : 'file.open');
+      }, openListId);
+    }
 
     void addCommand(String commandId, {WxWindow? page}) {
       final WoCommand<Object> command = commands.find(commandId)!;
@@ -202,7 +235,12 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     backstage.addSeparator();
     for (final String command in _backstageCommands) {
       if (command == 'file.save' || command == 'file.close') backstage.addSeparator();
-      addCommand(command, page: command == 'file.new' ? newList : null);
+      addCommand(command,
+          page: switch (command) {
+            'file.new' => newList,
+            'file.open' => openList,
+            _ => null,
+          });
     }
     final List<(int, String)> icons = <(int, String)>[
       (backId, 'file.back'),
@@ -231,6 +269,9 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   @override
   void newImage() => _newImage(defaultWidth, defaultHeight);
 
+  void _replaceByNew(int width, int height) =>
+      _closeCurrentImage(() => _setSession(WoImageSession.blank(width, height)));
+
   void _newImage(int width, int height) {
     switch (woWindowModel) {
       case WoWindowModel.browserTabs:
@@ -240,7 +281,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
         }
         wxLaunchDefaultBrowser(woPaintPage(width, height).toString());
       case WoWindowModel.single:
-        _closeCurrentImage(() => _setSession(WoImageSession.blank(width, height)));
+        _replaceByNew(width, height);
       case WoWindowModel.windows:
         WxPaintFrame(width: width, height: height).show();
     }
@@ -260,6 +301,9 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
       }
     });
   }
+
+  @override
+  void openInNewTab() => woOffersTabs ? WxStartFrame.openInNewTab() : openImage();
 
   Future<void> _readImage(WxFileStoreFile file) async {
     showMessage(woTr('Opening {name} ...', args: <String, String>{'name': file.name}));
