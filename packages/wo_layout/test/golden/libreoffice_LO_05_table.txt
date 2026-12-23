@@ -1,33 +1,48 @@
 page 1 11906x16838
-  1440 1440 276 Stufe
+  1455 1440 276 Stufe
     b225 0+600
-  1440 4440 276 Merkmal
+  1455 4440 276 Merkmal
     b225 0+974
-  1440 7440 276 Status
+  1455 7440 276 Status
     b225 0+733
-  1740 1440 276 1
+  1770 1440 276 1
     b225 0+133
-  1740 4440 276 Einzelner Absatz
+  1770 4440 276 Einzelner Absatz
     b225 0+1001 1001+67 1068+734
-  1740 7440 276 Umgesetzt
+  1770 7440 276 Umgesetzt
     b225 0+1147
-  2040 1440 276 2
+  2080 1440 276 2
     b225 0+133
-  2040 4440 276 Formatierungen
+  2080 4440 276 Formatierungen
     b225 0+1694
-  2040 7440 276 Umgesetzt
+  2080 7440 276 Umgesetzt
     b225 0+1147
-  2340 1440 276 3
+  2390 1440 276 3
     b225 0+133
-  2340 4440 276 Zwei Seiten
+  2390 4440 276 Zwei Seiten
     b225 0+507 507+67 574+681
-  2340 7440 276 Umgesetzt
+  2390 7440 276 Umgesetzt
     b225 0+1147
-  2640 1440 276 4
+  2700 1440 276 4
     b225 0+133
-  2640 4440 276 Tabelle
+  2700 4440 276 Tabelle
     b225 0+787
-  2640 7440 276 Umgesetzt
+  2700 7440 276 Umgesetzt
     b225 0+1147
-  2940 1440 320 
+  3015 1440 320 
     b225
+  cell 1335 1447 3000x315 156082: single 6 156082, single 6 156082, single 6 156082, -
+  cell 4335 1447 3000x315 156082: single 6 156082, -, single 6 156082, -
+  cell 7335 1447 3000x315 156082: single 6 156082, -, single 6 156082, single 6 156082
+  cell 1335 1762 3000x313 none: single 4 45B0E1, single 6 000000, single 4 45B0E1, single 4 45B0E1
+  cell 4335 1762 3000x313 none: single 4 45B0E1, single 4 45B0E1, single 4 45B0E1, single 4 45B0E1
+  cell 7335 1762 3000x313 none: single 4 45B0E1, single 4 45B0E1, single 4 45B0E1, single 6 000000
+  cell 1335 2075 3000x310 none: single 4 45B0E1, single 6 000000, single 4 45B0E1, single 4 45B0E1
+  cell 4335 2075 3000x310 none: single 4 45B0E1, single 4 45B0E1, single 4 45B0E1, single 4 45B0E1
+  cell 7335 2075 3000x310 none: single 4 45B0E1, single 4 45B0E1, single 4 45B0E1, single 6 000000
+  cell 1335 2385 3000x310 none: single 4 45B0E1, single 6 000000, single 4 45B0E1, single 4 45B0E1
+  cell 4335 2385 3000x310 none: single 4 45B0E1, single 4 45B0E1, single 4 45B0E1, single 4 45B0E1
+  cell 7335 2385 3000x310 none: single 4 45B0E1, single 4 45B0E1, single 4 45B0E1, single 6 000000
+  cell 1335 2695 3000x312 none: single 4 45B0E1, single 6 000000, single 6 000000, single 4 45B0E1
+  cell 4335 2695 3000x312 none: single 4 45B0E1, single 4 45B0E1, single 6 000000, single 4 45B0E1
+  cell 7335 2695 3000x312 none: single 4 45B0E1, single 4 45B0E1, single 6 000000, single 6 000000

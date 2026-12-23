@@ -113,7 +113,7 @@ class WoPdfPagePainter extends WxPagePainter {
     final WxPDFFont font = trueType == null
         ? WxPDFFont.std(size: size, bold: box.format.bold, italic: box.format.italic)
         : WxPDFFont.trueType(trueType, size);
-    _pdf.setPDFFont(font, WxPagePainter.colourOf(box.format.color));
+    _pdf.setPDFFont(font, textColour(box.format));
     _pdf.drawTextWithOffsets(text, x, baseline - font.ascent, offsets, scale: scale);
   }
 }

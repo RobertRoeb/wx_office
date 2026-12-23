@@ -1154,14 +1154,14 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // same (see [_drawnAsLaidOut]), the characters are drawn one by one at
   // the positions of the layout, so that the text looks the same in all
   // ports and never runs into the next word.
-  void _drawBox(WxPaintDC dc, WxGraphicsContext gc, WoLayoutBox box, double x, double baseline) {
+  void _drawBox(WxPaintDC dc, WxGraphicsContext gc, WoLayoutBox box, double x, double baseline, WxColour colour) {
     final WoRunFormat format = box.format;
     // The size in pixels: half points * 10 twips / 15 twips per pixel
     // (text drawn with a graphics context is not enlarged on touch
     // devices, unlike the text of controls).
     final double size = box.fontSize * 10 * _zoom / _twipsPerPixel;
     final (WxFont font, double ascent) = _font(dc, box.metrics, size, format.bold, format.italic);
-    gc.setFont(font, WxPagePainter.colourOf(format.color));
+    gc.setFont(font, colour);
     // drawText takes the top of the text; the layout gives the baseline.
     final double top = baseline - ascent;
     final String text = box.text;
@@ -1253,5 +1253,6 @@ class _ScreenPainter extends WxPagePainter {
   final WxPaintDC _dc;
 
   @override
-  void drawText(WoLayoutBox box, double x, double baseline) => _view._drawBox(_dc, gc, box, x, baseline);
+  void drawText(WoLayoutBox box, double x, double baseline) => 
+      _view._drawBox(_dc, gc, box, x, baseline, textColour(box.format));
 }

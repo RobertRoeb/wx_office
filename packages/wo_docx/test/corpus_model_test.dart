@@ -74,6 +74,10 @@ void main() {
     expect(table.rows.first.cells.map((WoTableCell c) => c.paragraphs.single.text), <String>['Stufe', 'Merkmal', 'Status']);
     expect(table.rows.last.cells[1].paragraphs.single.text, 'Tabelle');
     expect(table.rows.first.cells.first.width, 3000);
+    // colours of the theme go before those stored with them (9CC2E5)
+    final WoBorders edges = table.document.formats.cellFormat(table.rows[1].cells[1]).borders;
+    expect((edges.left?.color, edges.right?.color), ('45B0E1', '45B0E1'));
+    expect(table.document.formats.cellFormat(table.rows.first.cells.first).shading, '156082');
   });
 
   test('Doc_06: images', () {

@@ -51,23 +51,25 @@ abstract class WxPagePainter {
     gc.setPen(wxTRANSPARENT_PEN);
     // backgrounds: table cells, paragraphs, text
     for (final WoPlacedCell cell in page.cells) {
-      final WxColour? colour = _optional(cell.cell.shading);
+      final WxColour? colour = _optional(cell.shading);
       if (colour == null) continue;
       _fill(colour, left + _pixels(cell.x), top + _pixels(cell.y), _pixels(cell.width), _pixels(cell.height));
     }
     for (final WoPlacedLine placed in page.lines) {
       final WoParagraphFormat format = placed.layout.format;
       final WxColour? colour = _optional(format.shading);
-      if (colour == null) continue;
+      if (colour == null || placed.clipped) continue;
       final int x = placed.x + format.indentLeft;
       final int right = placed.x + placed.layout.width - format.indentRight;
       _fill(colour, left + _pixels(x), top + _pixels(placed.y), _pixels(right - x), _pixels(placed.line.height));
     }
     for (final WoPlacedLine placed in page.lines) {
-      _drawTextBackgrounds(placed, left, top);
+      if (!placed.clipped) _drawTextBackgrounds(placed, left, top);
     }
     drawBehindText?.call();
     for (final WoPlacedLine placed in page.lines) {
+      if (placed.clipped) continue;
+      _behindText = placed.layout.format.shading ?? placed.cellShading;
       for (final WoLayoutBox box in placed.line.boxes) {
         final double x = left + _pixels(placed.x + box.x);
         final double baseline = top + _pixels(placed.y + placed.line.baseline - box.baselineShift);
@@ -84,9 +86,7 @@ abstract class WxPagePainter {
       }
       _drawLines(placed, left, top);
     }
-    for (final WoPlacedCell cell in page.cells) {
-      _drawCellBorders(cell, left, top);
-    }
+    _drawBorders(page.cells, left, top);
   }
 
   // ---- decorations
@@ -167,7 +167,7 @@ abstract class WxPagePainter {
         final WoFontMetrics m = box.metrics;
         final int thickness = m.unitsToTwips(m.underlineThickness, format.fontSize);
         final int y = placed.y + placed.line.baseline - m.unitsToTwips(m.underlinePosition, format.fontSize);
-        final WxColour colour = colourOf(format.underlineColor ?? format.color);
+        final WxColour colour = format.underlineColor == null ? textColour(format) : colourOf(format.underlineColor);
         final (String, WxColour, int, int, int, int)? p = pending;
         if (p != null && p.$1 == kind && p.$2 == colour && p.$6 == box.x) {
           // the thickest and lowest line of the group
@@ -185,7 +185,7 @@ abstract class WxPagePainter {
         final int y = placed.y + placed.line.baseline - box.baselineShift - m.unitsToTwips(m.strikeoutPosition, box.fontSize);
         final double x1 = left + _pixels(placed.x + box.x);
         final double x2 = left + _pixels(placed.x + box.x + box.width);
-        final WxColour colour = colourOf(format.color);
+        final WxColour colour = textColour(format);
         if (format.doubleStrike) {
           _decorationLine('single', colour, x1, x2, top + _pixels(y - size), _pixels(size));
           _decorationLine('single', colour, x1, x2, top + _pixels(y + size), _pixels(size));
@@ -262,7 +262,7 @@ abstract class WxPagePainter {
     if (width < 1) return;
     final WoRunFormat format = box.format;
     final WoFontMetrics m = box.metrics;
-    final WxColour colour = colourOf(format.color);
+    final WxColour colour = textColour(format);
     double units(int u) => _pixels(m.unitsToTwips(u, box.fontSize));
     if (box.leader == 'underscore' || box.leader == 'heavy') {
       final double t = _pixels(m.unitsToTwips(m.underlineThickness, format.fontSize));
@@ -312,8 +312,22 @@ abstract class WxPagePainter {
     gc.setPen(wxTRANSPARENT_PEN);
   }
 
-  // The borders of a table cell, centred on its edges.
-  void _drawCellBorders(WoPlacedCell cell, double left, double top) {
+  // The borders of the table cells, centred on their edges. Neighbours may
+  // have different ones for the edge between them: the wider one is drawn
+  // last.
+  void _drawBorders(List<WoPlacedCell> cells, double left, double top) {
+    final Map<int, List<void Function()>> bySize = <int, List<void Function()>>{};
+    for (final WoPlacedCell cell in cells) {
+      _cellBorders(cell, left, top, (int size, void Function() draw) => (bySize[size] ??= <void Function()>[]).add(draw));
+    }
+    for (final int size in bySize.keys.toList()..sort()) {
+      for (final void Function() draw in bySize[size]!) {
+        draw();
+      }
+    }
+  }
+
+  void _cellBorders(WoPlacedCell cell, double left, double top, void Function(int size, void Function() draw) add) {
     final double x1 = left + _pixels(cell.x);
     final double y1 = top + _pixels(cell.y);
     final double x2 = left + _pixels(cell.x + cell.width);
@@ -333,15 +347,21 @@ abstract class WxPagePainter {
         'wave' || 'doubleWave' => 'wave',
         _ => 'single',
       };
-      if (horizontal) {
-        _decorationLine(kind, colour, from, to, at, t);
-      } else {
-        _verticalLine(kind, colour, at, from, to, t);
-      }
+      add(b.size, () {
+        if (horizontal) {
+          _decorationLine(kind, colour, from, to, at, t);
+        } else {
+          _verticalLine(kind, colour, at, from, to, t);
+        }
+      });
     }
 
-    edge(cell.borders.top, true, y1, x1, x2);
-    edge(cell.borders.bottom, true, y2, x1, x2);
+    // horizontal lines go to the outer side of the vertical ones
+    double half(WoBorder? border) => woBorderVisible(border) ? _pixels((border!.size * 5 + 1) ~/ 2) / 2 : 0;
+    final double from = x1 - half(cell.borders.left);
+    final double to = x2 + half(cell.borders.right);
+    edge(cell.borders.top, true, y1, from, to);
+    edge(cell.borders.bottom, true, y2, from, to);
     edge(cell.borders.left, false, x1, y1, y2);
     edge(cell.borders.right, false, x2, y1, y2);
   }
@@ -379,6 +399,19 @@ abstract class WxPagePainter {
   // ---- colours
 
   static WxColour? _optional(String? rgb) => rgb == null || rgb.length != 6 ? null : colourOf(rgb);
+
+  // The background of the line being drawn (paragraph or table cell).
+  String? _behindText;
+
+  /// The colour of text with [format]. The automatic colour is black, on a
+  /// dark background white, as in Word: there on 0000FF, but not on FF0000.
+  WxColour textColour(WoRunFormat format) {
+    if (format.color != null) return colourOf(format.color);
+    final int? behind = int.tryParse(format.shading ?? _behindText ?? '', radix: 16);
+    if (behind == null) return wxBLACK;
+    final int brightness = (299 * ((behind >> 16) & 0xff) + 587 * ((behind >> 8) & 0xff) + 114 * (behind & 0xff)) ~/ 1000;
+    return brightness <= 60 ? wxWHITE : wxBLACK;
+  }
 
   /// The colour of [rgb] (`RRGGBB` as in the document), black for null or
   /// `auto`.

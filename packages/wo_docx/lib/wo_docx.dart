@@ -35,6 +35,7 @@ part 'src/model/paragraph_edit.dart';
 part 'src/model/numbering.dart';
 part 'src/model/list_edit.dart';
 part 'src/model/style_edit.dart';
+part 'src/model/table_format.dart';
 part 'src/model/fragment.dart';
 part 'src/model/para_ids.dart';
 part 'src/model/paragraph.dart';

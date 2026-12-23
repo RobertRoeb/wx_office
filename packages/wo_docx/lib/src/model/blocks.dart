@@ -148,6 +148,16 @@ class WoTableRow {
         for (final XmlElement cell in _childrenW(_element, 'tc')) WoTableCell._(document, cell),
       ];
 
+  /// The number of grid columns left empty before the first cell
+  /// (`w:gridBefore`).
+  int get gridBefore => _int(_childValW(_childW(_element, 'trPr'), 'gridBefore')) ?? 0;
+
+  /// Whether [height] is exact (`w:hRule`), not the least height.
+  bool get exactHeight {
+    final XmlElement? trPr = _childW(_element, 'trPr');
+    return _attrW(trPr == null ? null : _childW(trPr, 'trHeight'), 'hRule') == 'exact';
+  }
+
   /// The height in twips (`w:trHeight`), or null.
   int? get height {
     final XmlElement? trPr = _childW(_element, 'trPr');
@@ -180,18 +190,19 @@ class WoTableCell extends WoBlockContainer {
   }
 
   /// The borders given on the cell itself (`w:tcBorders`); they override
-  /// those of the table for this cell.
+  /// those of the table for this cell. All together:
+  /// [WoTableFormats.cellFormat].
   WoBorders get borders {
     final XmlElement? pr = _tcPr;
     final XmlElement? borders = pr == null ? null : _childW(pr, 'tcBorders');
-    return _borders(<XmlElement>[?borders]);
+    return _borders(<XmlElement>[?borders], document.formats);
   }
 
   /// The background of the cell (`w:tcPr/w:shd`) as `RRGGBB`, null for
   /// none.
   String? get shading {
     final XmlElement? pr = _tcPr;
-    return _shading(pr == null ? null : _childW(pr, 'shd'));
+    return _shading(pr == null ? null : _childW(pr, 'shd'), document.formats);
   }
 
   /// The width in twips (`w:tcW` of type `dxa`), or null.

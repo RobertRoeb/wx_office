@@ -61,4 +61,43 @@ void main() {
       'dotted dashed single single',
     ]);
   });
+
+  // "x" on one line is 230 twips high.
+  String p([int n = 1]) => '<w:p><w:r><w:t>x</w:t></w:r></w:p>' * n;
+  String tc(String content, [String pr = '']) => '<w:tc><w:tcPr>$pr</w:tcPr>$content</w:tc>';
+  WoDocumentLayout table(String rows, [String pr = '']) => _layout('<w:tbl><w:tblPr>$pr</w:tblPr>'
+      '<w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/></w:tblGrid>$rows</w:tbl>${p()}');
+  List<int> tops(WoDocumentLayout l) => <int>[for (final WoPlacedLine x in l.pages.first.lines) x.y - 1440];
+
+  test('borders take height, the wider one between two rows', () {
+    // 20 above, 60 between (the bottom of the first cell), 20 below
+    const String borders = '<w:tblBorders><w:top w:val="single" w:sz="8"/><w:bottom w:val="single" w:sz="8"/>'
+        '<w:insideH w:val="single" w:sz="4"/></w:tblBorders>';
+    final WoDocumentLayout l = table(
+        '<w:tr>${tc(p(), '<w:tcBorders><w:bottom w:val="single" w:sz="24"/></w:tcBorders>')}${tc(p())}</w:tr>'
+        '<w:tr>${tc(p())}${tc(p())}</w:tr>', borders);
+    expect(tops(l), <int>[20, 20, 310, 310, 560]);
+    // borders are centred on the edges
+    expect(l.pages.first.cells.map((WoPlacedCell c) => (c.y - 1440, c.height)).toList(),
+        <(int, int)>[(10, 270), (10, 270), (280, 270), (280, 270)]);
+  });
+
+  test('vertical merge, alignment and row heights', () {
+    WoDocumentLayout l = table('<w:tr>${tc(p(4), '<w:vMerge w:val="restart"/>')}${tc(p())}</w:tr>'
+        '<w:tr>${tc('<w:p/>', '<w:vMerge/>')}${tc(p(), '<w:vAlign w:val="bottom"/>')}</w:tr>');
+    // the second row is as high as the rest of the merged cell needs
+    expect(tops(l), <int>[0, 230, 460, 690, 0, 690, 920]);
+    expect(l.pages.first.cells.map((WoPlacedCell c) => c.height).toList(), <int>[230, 230, 690, 690]);
+
+    l = table('<w:tr><w:trPr><w:trHeight w:val="600"/></w:trPr>${tc(p())}${tc(p(), '<w:vAlign w:val="center"/>')}</w:tr>'
+        '<w:tr><w:trPr><w:trHeight w:val="300" w:hRule="exact"/></w:trPr>${tc(p(2))}${tc(p())}</w:tr>');
+    expect(tops(l), <int>[0, 185, 600, 830, 600, 900]);
+    expect(<bool>[for (final WoPlacedLine x in l.pages.first.lines) x.clipped], <bool>[false, false, false, true, false, false]);
+  });
+
+  test('the highest top margin of a row counts for all its cells', () {
+    final WoDocumentLayout l = table(
+        '<w:tr>${tc(p(), '<w:tcMar><w:top w:w="200" w:type="dxa"/></w:tcMar>')}${tc(p())}</w:tr>', '<w:jc w:val="right"/>');
+    expect(tops(l), <int>[200, 200, 430]);
+  });
 }

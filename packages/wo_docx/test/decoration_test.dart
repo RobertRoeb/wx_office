@@ -93,4 +93,60 @@ void main() {
       (kind: 'sym', width: null, height: null, floating: false),
     ]);
   });
+
+  // A table with the style T: rows of cells that hold one paragraph "x".
+  WoDocument styled(String style, {required String look, int rows = 4, String tblPr = '', String cellP = ''}) {
+    final String cell = '<w:tc><w:p>$cellP<w:r><w:t>x</w:t></w:r></w:p></w:tc>';
+    return WoDocument.read(_docx(
+        '<w:tbl><w:tblPr><w:tblStyle w:val="T"/>$tblPr<w:tblLook w:val="$look"/></w:tblPr>'
+        '<w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/></w:tblGrid>'
+        '${'<w:tr>${cell * 3}</w:tr>' * rows}</w:tbl><w:p/>',
+        styles: '<w:style w:type="paragraph" w:styleId="B"><w:rPr><w:b/></w:rPr></w:style>'
+            '<w:style w:type="table" w:styleId="T">$style</w:style>'));
+  }
+
+  String part(String type, String fill, [String rPr = '']) => '<w:tblStylePr w:type="$type"><w:rPr>$rPr</w:rPr>'
+      '<w:tcPr><w:shd w:val="clear" w:fill="$fill"/></w:tcPr></w:tblStylePr>';
+
+  List<String> shadings(WoDocument d) => <String>[
+        for (final WoTableRow row in d.body.blocks.whereType<WoTable>().first.rows)
+          <String>[for (final WoTableCell c in row.cells) d.formats.cellFormat(c).shading?.substring(0, 2) ?? '-'].join(' '),
+      ];
+
+  test('conditional formats of a table style, in the order of Word', () {
+    final String style = '<w:tblPr><w:tblStyleRowBandSize w:val="1"/><w:tblStyleColBandSize w:val="1"/></w:tblPr>'
+        '${part('firstRow', 'F00000')}${part('lastRow', 'A00000')}${part('firstCol', 'C00000')}${part('lastCol', 'D00000')}'
+        '${part('band1Vert', 'E10000')}${part('band1Horz', 'B10000')}${part('band2Horz', 'B20000')}${part('nwCell', '990000')}';
+    expect(shadings(styled(style, look: '01E0')), <String>['99 F0 F0', 'C0 E1 D0', 'C0 E1 D0', 'A0 A0 A0']);
+    expect(shadings(styled(style, look: '0420')), <String>['F0 F0 F0', 'B1 B1 B1', 'B2 B2 B2', 'B1 B1 B1']);
+    expect(shadings(styled(style, look: '0600')), <String>['- - -', '- - -', '- - -', '- - -']);
+    // without a band size there are no bands
+    expect(shadings(styled(part('band1Horz', 'B10000'), look: '0400')).toSet(), <String>{'- - -'});
+  });
+
+  test('text in tables takes the format of the table style', () {
+    final String style = '<w:pPr><w:spacing w:after="40"/></w:pPr><w:rPr><w:sz w:val="16"/></w:rPr>'
+        '${part('firstRow', 'F00000', '<w:b/>')}';
+    WoDocument d = styled(style, look: '0020');
+    List<WoParagraph> all = d.paragraphs.toList();
+    expect(d.formats.paragraphFormat(all.first).spaceAfter, 40);
+    expect(d.formats.paragraphFormat(all.last).spaceAfter, 0); // after the table
+    WoRunFormat format(int i) => d.formats.runFormat(all[i], all[i].runs.first);
+    expect((format(0).bold, format(0).fontSize), (true, 16));
+    expect((format(3).bold, format(3).fontSize), (false, 16));
+    // bold in the table style and in the paragraph style: not bold (Word)
+    d = styled(style, look: '0020', cellP: '<w:pPr><w:pStyle w:val="B"/></w:pPr>');
+    all = d.paragraphs.toList();
+    expect((format(0).bold, format(3).bold), (false, true));
+  });
+
+  test('cell margins, indent and alignment of a table', () {
+    final WoDocument d = styled('<w:tblPr><w:tblInd w:w="50" w:type="dxa"/><w:tblCellMar><w:top w:w="10" w:type="dxa"/>'
+        '<w:left w:w="20" w:type="dxa"/></w:tblCellMar></w:tblPr>', look: '0000', tblPr: '<w:jc w:val="center"/>'
+        '<w:tblCellMar><w:left w:w="30" w:type="dxa"/></w:tblCellMar>');
+    final WoTable table = d.body.blocks.whereType<WoTable>().first;
+    final WoCellFormat f = d.formats.cellFormat(table.rows.first.cells.first);
+    expect((f.marginTop, f.marginLeft, f.marginBottom, f.marginRight), (10, 30, 0, 108));
+    expect((d.formats.tableFormat(table).indent, d.formats.tableFormat(table).alignment), (50, 'center'));
+  });
 }

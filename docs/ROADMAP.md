@@ -501,7 +501,8 @@ gallery item labels show only as tooltips.
     accent colour in Native (macOS blue), the app's accent colour in Web
     and Flutter; combo boxes in Flutter (Material); in Native a new document
     is a real window placed exactly over the first one, in Web and Flutter a
-    page with a back arrow (Web) above it.
+    page with a back arrow (Web) above it. (2026-12-23: the user does not want
+    the bar with the back arrow in Web; to be replaced, proposal made.)
   - ☑ (2026-12-19) One document at a time where needed (decided
     2026-12-19, see DESIGN.md): on phones New, Open and Close replace the
     document in the only window. New: `WoWindowModel` (`window/
@@ -2037,8 +2038,8 @@ Proposed 2026-12-20 (may change as the work shows):
     little in Web.
   - Differences and gaps: the view does not stretch text with `w:w`, only
     its positions (the PDF does). As in the view: drawings are placeholders;
-    no header row shading from table styles, so the white heading of Doc_05
-    is invisible. Characters the fonts lack (CJK) are boxes in the PDF.
+    header row shading from table styles was missing (done in M8.1).
+    Characters the fonts lack (CJK) are boxes in the PDF.
 - ☑ **M7.3 Export command** (2026-12-23): backstage page "Export" with
   "Browse" and "Export to other places", commands `file.export_pdf` and
   `file.export_pdf_other_places`.
@@ -2067,8 +2068,7 @@ Proposed 2026-12-20 (may change as the work shows):
       below the text, not above; below single, ascent and descent shrink in
       proportion; with `exact` the baseline is at 4/5 of the height.
       Baselines were up to 275 twips off, now at most 30, mostly below 10.
-    - Differences left: header row shading and paragraph spacing of table
-      styles (Doc_05: rows too high, white heading invisible); headers,
+    - Differences left (table styles were one, done in M8.1): headers,
       footnotes (Doc_07), leaders of the table of contents (Doc_08) are M8;
       Aptos is replaced by Liberation Sans, which is wider.
     - Decimal tabs: Word takes the decimal separator of the system (a
@@ -2080,9 +2080,63 @@ Proposed 2026-12-20 (may change as the work shows):
     Windows, Linux, phones, Acrobat.
 
 ## M8 — Tables, headers/footers, table of contents ☐
-- Page breaks, column breaks, section breaks
-- Add "Move to page" mini dialog when clicking on page in status bar
-- Search and replace dialog or mini-window
+Split into steps on 2026-12-23; the order may change.
+
+- ☑ **M8.1 Table formats** (2026-12-23): tables look as in Word.
+  - wo_docx, `model/table_format.dart`: `formats.tableFormat(table)` (indent,
+    alignment, borders) and `formats.cellFormat(cell)` (borders, shading,
+    margins, vertical alignment) from the table style with its conditional
+    formats, the table and the cell. Paragraphs and runs in tables take the
+    formats of the table style as well. Theme colours with tint and shade.
+  - wo_layout: borders take height, merged cells, vertical alignment, row
+    heights (at least, exact), left edge of the table, border conflicts.
+  - Painter (view and PDF): text of automatic colour is white on a dark
+    background; corners of thick borders are closed.
+  - Rules of Word, measured in PDFs of Word for Mac:
+    - A row is as high as the border above it (the widest of its top
+      borders and the bottom borders of the row before) and its content.
+      "At least" does not include that border, "exact" does. The border
+      below the last row takes height too. The highest top margin of a row
+      counts for all its cells. A merged cell that needs more height
+      makes its last row higher.
+    - From compatibility mode 15 the outer edge of the border is at the page
+      margin, before that the text of the first cell.
+    - Conditional formats: corner cells, first row, last row, first
+      column, last column, vertical bands, horizontal bands, whole table.
+      They go before the borders set on the table itself. Without a band
+      size in the style there are no bands.
+    - Bold and the like in the table style and in the paragraph style
+      cancel each other.
+    - A theme colour goes before the RRGGBB stored with it; tinted colours
+      are rounded down.
+    - Between two cells the wider border wins, for the same width that
+      of the lower or right cell.
+    - Automatic text colour is white on 0000FF and 111111, black on FF0000
+      and lighter ones. We switch at a brightness of 60 of 255 (assumed,
+      between the measured colours).
+  - Compared with Word (five test documents, modes 14 and 15): all lines
+    within 3 twips, except a line that Word cuts off at the end of an exact
+    row and we leave out; Doc_05 within 20 (other font). Looked at in the
+    browser and in PDFs; the views of Native and Flutter not looked at.
+  - Gaps: nested tables only as their text, exceptions of a row
+    (`w:tblPrEx`), cell spacing, the compatibility setting
+    `overrideTableStyleFontSizeAndJustification`. Not checked: whether
+    bands are right at once when rows are inserted or removed (there is no
+    command for that yet, see M8.7).
+- ☐ **M8.2 Tables over pages**: rows that break across pages, `cantSplit`,
+  repeated header rows, nested tables.
+- ☐ **M8.3 Headers and footers**: shown in the view and the PDF, with page
+  numbers.
+- ☐ **M8.4 Footnotes** (Doc_07).
+- ☐ **M8.5 Breaks**: commands for page, column and section breaks; columns.
+  A paragraph that holds only a page break makes an empty line on the next
+  page here, not in Word.
+- ☐ **M8.6 Editing headers and footers**
+- ☐ **M8.7 Inserting and editing tables**
+- ☐ **M8.8 Table of contents**: leaders (Doc_08), making and updating it.
+- ☐ **M8.9 Move to page and search**: "Move to page" mini dialog when
+  clicking on the page in the status bar; search and replace dialog or
+  mini-window.
 
 ## M9 — Drag and Drop and complex Copy/Paste ☐
 - within app

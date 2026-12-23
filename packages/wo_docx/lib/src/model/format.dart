@@ -266,22 +266,21 @@ typedef WoBorders = ({
 bool woBorderVisible(WoBorder? border) =>
     border != null && border.style != 'nil' && border.style != 'none' && border.size > 0;
 
-WoBorder? _border(XmlElement? element) {
+WoBorder? _border(XmlElement? element, WoFormats formats) {
   if (element == null) return null;
   final String style = _attrW(element, 'val') ?? 'single';
-  String? color = _attrW(element, 'color');
-  if (color == 'auto') color = null;
+  final String? color = formats._colour(element, 'color');
   return (style: style, size: _int(_attrW(element, 'sz')) ?? 4, color: color);
 }
 
 // The borders in [levels] (`w:tblBorders` or `w:tcBorders` elements,
 // highest priority first): each edge from the first level that has it.
-WoBorders _borders(List<XmlElement> levels) {
+WoBorders _borders(List<XmlElement> levels, WoFormats formats) {
   WoBorder? edge(List<String> names) {
     for (final XmlElement borders in levels) {
       for (final String name in names) {
         final XmlElement? element = _childW(borders, name);
-        if (element != null) return _border(element);
+        if (element != null) return _border(element, formats);
       }
     }
     return null;
@@ -299,24 +298,25 @@ WoBorders _borders(List<XmlElement> levels) {
 
 // The colour of a `w:shd`: the fill, or the pattern colour of a solid
 // pattern; null for none or automatic.
-String? _shading(XmlElement? shd) {
+String? _shading(XmlElement? shd, WoFormats formats) {
   if (shd == null) return null;
   final String? pattern = _attrW(shd, 'val');
   if (pattern == 'nil') return null;
-  final String? colour = pattern == 'solid' ? _attrW(shd, 'color') : _attrW(shd, 'fill');
-  return colour == null || colour == 'auto' || colour.length != 6 ? null : colour.toUpperCase();
+  final String? colour =
+      pattern == 'solid' ? formats._colour(shd, 'color') : formats._colour(shd, 'fill', theme: 'themeFill');
+  return colour == null || colour.length != 6 ? null : colour.toUpperCase();
 }
 
 /// Resolves the effective formatting of paragraphs and runs of a document
 /// from `styles.xml`, the theme fonts, the font table and the direct
 /// formatting ([WoDocument.formats]).
 ///
-/// Toggle properties (bold, italic, caps, …) follow Word: the value of the
-/// paragraph style and that of the character style are combined with
-/// exclusive or; direct formatting sets the value.
+/// Toggle properties (bold, italic, caps, …) follow Word: the values of
+/// the table, paragraph and character styles are combined with exclusive or; direct formatting sets the value.
 ///
-/// Not yet: numbering (indents and tabs of list levels), table styles,
-/// conditional formatting.
+/// Paragraphs in tables also take the formatting of the table style for
+/// their cell, below that of their paragraph style. Colours of the theme
+/// go before the `RRGGBB` value stored with them, as in Word.
 class WoFormats {
   WoFormats._(this.document) {
     final WoDocxPackage package = document.package;
@@ -343,6 +343,13 @@ class WoFormats {
       for (final XmlElement element in package.xmlOf(themePart).rootElement.descendantElements) {
         if (element.name.namespaceUri != _woNsA) continue;
         final String local = element.name.local;
+        if (local == 'clrScheme') {
+          for (final XmlElement colour in element.childElements) {
+            final XmlElement? value = colour.childElements.firstOrNull;
+            final String? rgb = value?.getAttribute(value.name.local == 'sysClr' ? 'lastClr' : 'val');
+            if (rgb != null && rgb.length == 6) _themeColours[colour.name.local] = rgb.toUpperCase();
+          }
+        }
         if (local != 'majorFont' && local != 'minorFont') continue;
         final String which = local == 'majorFont' ? 'major' : 'minor';
         for (final XmlElement script in element.childElements) {
@@ -377,6 +384,13 @@ class WoFormats {
       _consecutiveHyphenLimit = _int(_childValW(root, 'consecutiveHyphenLimit')) ?? 0;
       final XmlElement? caps = _childW(root, 'doNotHyphenateCaps');
       _doNotHyphenateCaps = caps != null && _onOff(caps);
+      final XmlElement? mapping = _childW(root, 'clrSchemeMapping');
+      for (final (String name, String attribute) in const <(String, String)>[
+        ('background1', 'bg1'), ('text1', 't1'), ('background2', 'bg2'), ('text2', 't2'),
+      ]) {
+        final String? mapped = _attrW(mapping, attribute);
+        if (mapped != null) _themeNames[name] = _themeNames[mapped] ?? mapped;
+      }
       final XmlElement? compat = _childW(root, 'compat');
       if (compat != null) {
         for (final XmlElement setting in _childrenW(compat, 'compatSetting')) {
@@ -399,6 +413,15 @@ class WoFormats {
   final Map<String, String> _defaultStyles = <String, String>{};
   final Map<String, String> _themeFonts = <String, String>{};
   final Map<String, String> _fontKinds = <String, String>{};
+
+  // The colours of the theme by their name in it, and those names by the
+  // values of `w:themeColor`.
+  final Map<String, String> _themeColours = <String, String>{};
+  final Map<String, String> _themeNames = <String, String>{
+    'dark1': 'dk1', 'light1': 'lt1', 'dark2': 'dk2', 'light2': 'lt2', //
+    'text1': 'dk1', 'background1': 'lt1', 'text2': 'dk2', 'background2': 'lt2',
+    'hyperlink': 'hlink', 'followedHyperlink': 'folHlink',
+  };
   int _defaultTabStop = 720;
   bool _autoHyphenation = false;
   int _hyphenationZone = 360;
@@ -446,6 +469,52 @@ class WoFormats {
             ? 'Bidi'
             : 'Latin';
     return _themeFonts['${major ? 'major' : 'minor'}$script'];
+  }
+
+  // A colour of [element]: that of the theme if one is named in
+  // [theme] (made lighter by the attribute `…Tint`, darker by `…Shade`),
+  // else the value of [attribute]; null for none or `auto`.
+  String? _colour(XmlElement? element, String attribute, {String theme = 'themeColor'}) {
+    if (element == null) return null;
+    final String? name = _attrW(element, theme);
+    final String? base = name == null ? null : _themeColours[_themeNames[name] ?? name];
+    if (base != null) {
+      final String prefix = theme == 'themeColor' ? 'theme' : theme;
+      return _tinted(base, tint: int.tryParse(_attrW(element, '${prefix}Tint') ?? '', radix: 16),
+          shade: int.tryParse(_attrW(element, '${prefix}Shade') ?? '', radix: 16));
+    }
+    final String? value = _attrW(element, attribute);
+    return value == 'auto' ? null : value;
+  }
+
+  // [rgb] with its lightness (HSL) scaled: towards white by a [tint],
+  // towards black by a [shade] (255 for no change), rounded down as Word
+  // does.
+  static String _tinted(String rgb, {int? tint, int? shade}) {
+    if ((tint == null || tint == 255) && (shade == null || shade == 255)) return rgb;
+    final int? value = int.tryParse(rgb, radix: 16);
+    if (value == null) return rgb;
+    final double r = ((value >> 16) & 0xff) / 255;
+    final double g = ((value >> 8) & 0xff) / 255;
+    final double b = (value & 0xff) / 255;
+    final double high = max(r, max(g, b));
+    final double low = min(r, min(g, b));
+    double lightness = (high + low) / 2;
+    final double chroma = high - low;
+    final double saturation = chroma == 0 ? 0 : chroma / (1 - (2 * lightness - 1).abs());
+    if (tint != null) lightness = lightness * tint / 255 + 1 - tint / 255;
+    if (shade != null) lightness = lightness * shade / 255;
+    // The hue stays, so every channel keeps its place between the lowest
+    // and the highest one.
+    final double newChroma = (1 - (2 * lightness - 1).abs()) * saturation;
+    final double newLow = lightness - newChroma / 2;
+    String channel(double c) => ((chroma == 0 ? lightness : newLow + (c - low) / chroma * newChroma) * 255 + 1e-6)
+        .floor()
+        .clamp(0, 255)
+        .toRadixString(16)
+        .padLeft(2, '0')
+        .toUpperCase();
+    return '${channel(r)}${channel(g)}${channel(b)}';
   }
 
   // ---------------------------------------------------------------- styles
@@ -526,6 +595,7 @@ class WoFormats {
       ?direct,
       ?(item == null ? null : document._numbering.level(item.numId, item.level)?._pPr),
       ..._chain('paragraph', styleId, 'pPr'),
+      ..._tableStyleLevels(paragraph._element, 'pPr'),
       ?_defaultPPr,
     ];
     String? attr(String child, String local) {
@@ -595,7 +665,7 @@ class WoFormats {
           if (shd != null) return shd;
         }
         return null;
-      }()),
+      }(), this),
     );
   }
 
@@ -660,15 +730,16 @@ class WoFormats {
   // ---------------------------------------------------------------- tables
 
   /// The borders of [table]: direct formatting (`w:tblPr/w:tblBorders`),
-  /// then the table style and the styles it is based on. Conditional
-  /// formatting of the style (first row, banded rows, …) is not applied.
+  /// then the table style and the styles it is based on. The conditional
+  /// formatting of the style (first row, banded rows, …) belongs to the
+  /// cells: [WoTableFormats.cellFormat].
   WoBorders tableBorders(WoTable table) {
     final XmlElement? direct = _childW(table._element, 'tblPr');
     final List<XmlElement> levels = <XmlElement>[
       ?(direct == null ? null : _childW(direct, 'tblBorders')),
       for (final XmlElement tblPr in _chain('table', table.styleId, 'tblPr')) ?_childW(tblPr, 'tblBorders'),
     ];
-    return _borders(levels);
+    return _borders(levels, this);
   }
 
   // ------------------------------------------------------------------ runs
@@ -690,12 +761,14 @@ class WoFormats {
     final List<XmlElement> characterStyle = characterStyleId == null
         ? <XmlElement>[]
         : _chain('character', characterStyleId, 'rPr');
+    final List<XmlElement> tableStyle = _tableStyleLevels(paragraph._element, 'rPr');
     // Highest priority first, for properties that are not toggles.
     final List<XmlElement> levels = <XmlElement>[
       ?direct,
       ?below,
       ...characterStyle,
       ...paragraphStyle,
+      ...tableStyle,
       ?_defaultRPr,
     ];
 
@@ -724,10 +797,11 @@ class WoFormats {
       }
       final bool? inParagraphStyle = nearest(paragraphStyle, local);
       final bool? inCharacterStyle = nearest(characterStyle, local);
-      if (inParagraphStyle == null && inCharacterStyle == null) {
+      final bool? inTableStyle = nearest(tableStyle, local);
+      if (inParagraphStyle == null && inCharacterStyle == null && inTableStyle == null) {
         return nearest(<XmlElement>[?_defaultRPr], local) ?? false;
       }
-      return (inParagraphStyle ?? false) != (inCharacterStyle ?? false);
+      return ((inParagraphStyle ?? false) != (inCharacterStyle ?? false)) != (inTableStyle ?? false);
     }
 
     String? fontOf(String attribute, String themeAttribute) {
@@ -749,10 +823,8 @@ class WoFormats {
     final String fontOther = fontOf('hAnsi', 'hAnsiTheme') ?? font;
     String? underline = val('u');
     if (underline == 'none') underline = null;
-    String? underlineColor = _attrW(child('u'), 'color');
-    if (underlineColor == 'auto') underlineColor = null;
-    String? color = val('color');
-    if (color == 'auto') color = null;
+    final String? underlineColor = _colour(child('u'), 'color');
+    final String? color = _colour(child('color'), 'val');
     String? highlight = val('highlight');
     if (highlight == 'none') highlight = null;
     String? verticalAlign = val('vertAlign');
@@ -773,7 +845,7 @@ class WoFormats {
       underlineColor: underlineColor,
       color: color,
       highlight: highlight,
-      shading: _shading(child('shd')),
+      shading: _shading(child('shd'), this),
       verticalAlign: verticalAlign,
       kern: _int(val('kern')) ?? 0,
       characterSpacing: _int(val('spacing')) ?? 0,

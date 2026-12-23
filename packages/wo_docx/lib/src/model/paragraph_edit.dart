@@ -281,6 +281,12 @@ class _WoParagraphFormatter {
     property<String>(shading?.toUpperCase(), (WoParagraphFormat f) => f.shading ?? 'NONE',
         () => _removeChildrenW(properties, 'shd'), (String value) {
       final XmlElement shd = _ensureChildW(properties, 'shd', _pPrOrder);
+      // colours of the theme would go before the new one
+      for (final String theme in <String>[
+        'themeColor', 'themeTint', 'themeShade', 'themeFill', 'themeFillTint', 'themeFillShade', //
+      ]) {
+        _setAttrW(shd, theme, null);
+      }
       _setAttrW(shd, 'val', 'clear');
       _setAttrW(shd, 'color', 'auto');
       _setAttrW(shd, 'fill', value == 'NONE' ? 'auto' : value);
