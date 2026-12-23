@@ -2498,9 +2498,8 @@ Split into steps on 2026-12-23; the order may change.
       types dropped from outside. Flutter: only text on the system clipboard,
       the other formats within the application.
     - Native: generated and built by the user on 2026-12-23. The clipboard
-      is tested on macOS. Drop targets crash on any class but `WxWindow`
-      until `setDropTarget` is changed (wxDart's `NATIVE_CHANGES.md`; with
-      the change drag and drop works). Linux needs a change of
+      and drag and drop are tested on macOS. With `wxDRAG_ALLOW_MOVE` the
+      result there is wxDRAG_RESULT_MOVE, in Web and Flutter COPY. Linux needs a change of
       `MyTextDataObject`.
     - Sample with tests: wxDart `samples/data_objects`.
 - Then here: the own format instead of `WxMainFrame._copied`, HTML, RTF
