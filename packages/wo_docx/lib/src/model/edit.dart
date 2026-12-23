@@ -19,7 +19,9 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoSetList] | puts paragraphs into a list (bullets, numbers) or takes them out |
 /// | [WoSetParagraphStyle] | gives paragraphs a paragraph style (Heading 1, …) |
 /// | [WoInsertFragment] | inserts formatted text copied with [WoDocumentFragments.copyFragment] |
-/// | [WoSetPageSetup] | gives a section paper size, orientation and margins |
+/// | [WoInsertBreak] | inserts a page break or a section break |
+/// | [WoSetPageSetup] | gives a section paper size, orientation, margins and columns |
+/// | [WoContinueSection] | sets how a section follows the one before |
 /// | [WoInsertTable] | inserts a table |
 /// | [WoEditTable] | inserts and deletes rows and columns, merges cells, … ([WoTableAction]) |
 /// | [WoSplitCell] | splits a table cell |
@@ -37,7 +39,7 @@ sealed class WoEdit {
 ///
 /// The text gets the formatting of the run of the character before it (of
 /// the first run at the start of the paragraph; of the paragraph mark in a
-/// paragraph without runs). `\t`, `\n`, `\f`, U+2011 and U+00AD become a
+/// paragraph without runs). `\t`, `\n`, `\f`, U+000E, U+2011 and U+00AD become a
 /// tab, a line break, a page break, a non-breaking and a soft hyphen, as
 /// with [WoRun.text]; [woObjectCharacter], `\r` and characters XML does not
 /// allow are refused.
@@ -208,6 +210,8 @@ extension on WoDocument {
         WoSetParagraphStyle() => _setParagraphStyle(edit),
         WoInsertFragment() => _insertFragment(edit),
         WoSetPageSetup() => _setPageSetup(edit),
+        WoInsertBreak() => _insertBreak(edit),
+        WoContinueSection() => _continueSection(edit),
         WoInsertTable() => _insertTable(edit),
         WoEditTable() => _editTable(edit),
         WoSplitCell() => _splitCell(edit),
@@ -400,7 +404,7 @@ void _checkOffset(XmlElement paragraph, int offset) {
 
 void _checkText(String text) {
   for (final int rune in text.runes) {
-    if (rune != 0x0c && (!_isXmlChar(rune) || rune == 0x0d || rune == 0xfffc)) {
+    if (rune != 0x0c && rune != 0x0e && (!_isXmlChar(rune) || rune == 0x0d || rune == 0xfffc)) {
       throw WoDocxException('character U+${rune.toRadixString(16).padLeft(4, '0')} cannot be run text');
     }
   }
@@ -511,6 +515,7 @@ List<XmlElement> _textNodes(XmlElement context, String text) {
       0x09 => 'tab',
       0x0a => 'br',
       0x0c => 'page',
+      0x0e => 'column',
       0x2011 => 'noBreakHyphen',
       0xad => 'softHyphen',
       _ => null,
@@ -520,8 +525,8 @@ List<XmlElement> _textNodes(XmlElement context, String text) {
       continue;
     }
     flush();
-    if (special == 'page') {
-      result.add(_newW(context, 'br')..attributes.add(_newAttrW(context, 'type', 'page')));
+    if (special == 'page' || special == 'column') {
+      result.add(_newW(context, 'br')..attributes.add(_newAttrW(context, 'type', special)));
     } else {
       result.add(_newW(context, special));
     }

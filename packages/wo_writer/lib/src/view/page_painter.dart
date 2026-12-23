@@ -64,8 +64,18 @@ abstract class WxPagePainter {
     if (page.footer != null) _drawContent(page.footer!, left, top);
     _pale = false;
     _drawContent(page, left, top, drawBehindText: drawBehindText);
+    for (final WoColumnLine line in page.columnLines) {
+      _drawColumnLine(line, left, top);
+    }
     if (page.footnotes != null) _drawContent(page.footnotes!, left, top);
     if (page.endnotes != null) _drawContent(page.endnotes!, left, top);
+  }
+
+  // The line between two columns of text, 0.75 points thick.
+  void _drawColumnLine(WoColumnLine line, double left, double top) {
+    final double width = max(minThickness, _pixels(15));
+    gc.setPen(wxTRANSPARENT_PEN);
+    _fill(WxColour(0, 0, 0), left + _pixels(line.x) - width / 2, top + _pixels(line.top), width, _pixels(line.bottom - line.top));
   }
 
   void _drawContent(WoPlacedContent page, double left, double top, {void Function()? drawBehindText}) {

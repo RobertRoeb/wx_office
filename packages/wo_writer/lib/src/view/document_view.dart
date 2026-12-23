@@ -1007,12 +1007,15 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         onCommand?.call(word ? 'edit.delete_word_forward' : 'edit.delete_forward');
         return;
       case WXK_RETURN || WXK_NUMPAD_ENTER:
-        if (shift) {
+        if (shift && event.cmdDown()) {
+          // a column break, as in Word
+          onCommand?.call('insert.break', <String, Object?>{'kind': 'column'});
+        } else if (shift) {
           // a line break, as in Word
           onCommand?.call('edit.insert_text', <String, Object?>{'text': '\n'});
         } else if (event.cmdDown()) {
           // a page break (Ctrl+Enter, Cmd+Enter on macOS), as in Word
-          onCommand?.call('edit.insert_text', <String, Object?>{'text': '\f'});
+          onCommand?.call('insert.break', <String, Object?>{'kind': 'page'});
         } else {
           onCommand?.call('edit.new_paragraph');
         }

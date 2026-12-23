@@ -366,7 +366,42 @@ class WoSectionProperties {
   String get startType => _attrW(_child('type'), 'val') ?? 'nextPage';
 
   /// The number of text columns (`w:cols/@w:num`), 1 if not given.
-  int get columns => _int(_attrW(_child('cols'), 'num')) ?? 1;
+  int get columns {
+    final XmlElement? cols = _child('cols');
+    if (cols == null) return 1;
+    if (!_equalColumns(cols)) return _childrenW(cols, 'col').length;
+    return max(1, _int(_attrW(cols, 'num')) ?? 1);
+  }
+
+  // Columns of the same width; else every one has a w:col.
+  static bool _equalColumns(XmlElement cols) =>
+      !const <String>{'0', 'false', 'off'}.contains(_attrW(cols, 'equalWidth')) || _childrenW(cols, 'col').isEmpty;
+
+  /// Whether there is a line between the columns (`w:cols/@w:sep`).
+  bool get columnSeparator => const <String>{'1', 'true', 'on'}.contains(_attrW(_child('cols'), 'sep'));
+
+  /// Where the columns are in a text area of [textWidth]: their left edges
+  /// (from that of the text area) and widths.
+  List<({int x, int width})> columnsIn(int textWidth) {
+    final XmlElement? cols = _child('cols');
+    final int count = columns;
+    if (cols == null || count == 1 && _equalColumns(cols)) return <({int x, int width})>[(x: 0, width: textWidth)];
+    if (_equalColumns(cols)) {
+      final int space = _int(_attrW(cols, 'space')) ?? 720;
+      final int all = max(count, textWidth - space * (count - 1));
+      return <({int x, int width})>[
+        for (int i = 0; i < count; i++) (x: all * i ~/ count + space * i, width: all ~/ count),
+      ];
+    }
+    final List<({int x, int width})> result = <({int x, int width})>[];
+    int x = 0;
+    for (final XmlElement col in _childrenW(cols, 'col')) {
+      final int width = max(1, _int(_attrW(col, 'w')) ?? 0);
+      result.add((x: x, width: width));
+      x += width + (_int(_attrW(col, 'space')) ?? 0);
+    }
+    return result;
+  }
 
   /// Whether the first page of the section has its own header and footer
   /// (`w:titlePg`), those of the type `first`.

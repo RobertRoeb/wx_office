@@ -2276,17 +2276,63 @@ Split into steps on 2026-12-23; the order may change.
       their separator on the page of the first line; on the next pages with
       the continuation separator. Footnotes always have the short line.
   - Compared with Word: ten test documents, about 260 pages, the same lines on
-    every page within 4 twips, except the gaps below and the page break of
-    M8.5. 1000 pages with 1000 notes: 0.3 s in the VM. Looked at in the browser
+    every page within 4 twips, except the gaps below. 1000 pages with 1000 notes: 0.3 s in the VM. Looked at in the browser
     (display, click, deleting a reference, undo); the views of Native and
     Flutter not looked at.
   - Gaps: inserting and editing notes; keep with next in notes is ignored
     (Word 2013 and later puts text and note on pages of their own); numbers
     by page are not counted by page for references in tables; list labels
     and page number fields in notes; the continuation notice.
-- ☐ **M8.5 Breaks**: commands for page, column and section breaks; columns.
-  A paragraph that holds only a page break makes an empty line on the next
-  page here, not in Word.
+- ☑ **M8.5 Breaks and columns** (2026-12-23)
+  - wo_docx: a column break is U+000E in the text; `WoInsertBreak` (page,
+    section, `sectionAfter`), `WoContinueSection`, `WoPageSetup.columns`,
+    `WoSectionProperties.columnsIn` and `columnSeparator`. wo_layout: columns
+    in `page_layout.dart`, `WoPage.columns` and `columnLines`. The caret goes
+    from the end of a column to the next one (`lineBelow`, `positionAt`).
+  - Commands: `insert.break`, `insert.blank_page`, `layout.columns`;
+    Cmd/Ctrl+Enter page break, Cmd/Ctrl+Shift+Enter column break. Written as
+    Word does: a page break in a paragraph of its own without formatting, a
+    column break at the start of a new paragraph, a section break in the
+    paragraph before it. Columns for selected text make it a section of its
+    own on the same page.
+  - Rules of Word, measured (compatibility modes 14 and 15):
+    - Columns fill from left to right. Only where a continuous section or
+      endnotes follow, the last page is balanced: the least height at which
+      all fits (the space after the last paragraph counts, unless it has
+      begun in the column before). A column break in the columns of the page
+      turns that off.
+    - The text below starts under the longest column; a column whose last
+      paragraph ends in it has the space after that, too.
+    - A paragraph that goes on in a column of another width breaks its lines
+      for that width; a table keeps its width.
+    - A page break at the end of a paragraph leaves no line on the next page
+      (a column break does), and at the end of a section makes no page.
+    - `nextColumn` works with the same number of columns, else it is a new
+      page.
+    - Footnotes stand in one block below all columns, in as many columns as
+      the first section of the page has, balanced. If a note needs space
+      where a column to the left has text, the page is laid out again; if its
+      reference then leaves the page, it goes to the next one without the
+      space. In mode 14 every column has its own notes.
+    - The line between columns is 0.75 pt thick, as high as the highest
+      column, only between columns with text.
+  - While a layout runs, a page with columns may still change
+    (`WoPage.isChanging`): the caret map takes it in when it is settled.
+  - Compared with Word: 15 test documents, 227 pages, the same places
+    within 6 twips on all but 7 pages (gaps below); the documents of M8.4 as
+    before, now without the page break line. 5000 random documents with
+    sections, columns, breaks, tables and notes: nothing lost, doubled or
+    endless (200 of them in the tests). 700 pages in columns: about 1 s in the
+    VM. Looked at in the browser; the views of Native and Flutter not
+    looked at.
+  - Gaps: in mode 14 the space below balanced columns is up to 200 twips
+    too large where the text has space after it, and one case with space
+    before is balanced differently; endnotes that go on in columns on the
+    next page have the separator above all columns (Word: above the first);
+    page and section breaks in tables; a dialog for more columns, unequal
+    widths and the line between them; breaks are not shown as marks.
+    Word splits paragraphs that are selected in part for columns, here
+    the whole paragraphs get them.
 - ☐ **M8.6 Editing headers and footers**
 - ☑ **M8.7 Inserting and editing tables** (2026-12-23, before M8.4 to M8.6)
   - wo_docx: `src/model/table_grid.dart` (`WoCellRange`: a block of cells,

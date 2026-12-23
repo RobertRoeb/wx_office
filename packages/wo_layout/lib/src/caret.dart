@@ -1,5 +1,7 @@
 // Positions in the laid out text: caret, hit testing, moving, selections.
 
+import 'dart:math';
+
 import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_fonts/wo_fonts.dart';
 
@@ -93,6 +95,8 @@ class WoTextMap {
     int index = _pagesDone > 0 ? _pagesDone - 1 : 0;
     int linesFrom = _pagesDone > 0 ? _linesDone : 0;
     for (; index < pages.length; index++) {
+      // what it has may be arranged anew
+      if (pages[index].isChanging) break;
       final List<WoPlacedLine> lines = pages[index].lines;
       for (int i = linesFrom; i < lines.length; i++) {
         final WoPlacedLine placed = lines[i];
@@ -115,7 +119,7 @@ class WoTextMap {
       _linesDone = lines.length;
       linesFrom = 0;
     }
-    _pagesDone = pages.length;
+    _pagesDone = index;
   }
 
   /// The paragraphs known, in document order.
@@ -179,7 +183,7 @@ class WoTextMap {
   /// The position nearest to the point ([x], [y]) on page [page] (index),
   /// in twips from its top left corner; null if the page has no text.
   ///
-  /// The line is the one at [y] in the column (or table cell) at [x],
+  /// The line is the one at [y] in the column of text or table cell at [x],
   /// else the nearest; on the line, the nearest boundary between
   /// characters. Right of a line that wraps the position is [upstream].
   WoTextPosition? positionAt(int page, int x, int y) {
@@ -187,7 +191,7 @@ class WoTextMap {
     final List<WoPlacedLine> lines = pages[page].lines;
     if (lines.isEmpty) return null;
     // in a table the innermost cell at the point, if it has lines there
-    Iterable<WoPlacedLine> candidates = lines;
+    Iterable<WoPlacedLine> candidates = _columnAt(pages[page], x, y);
     for (final WoPlacedCell cell in pages[page].cells.reversed) {
       if (x < cell.x || x >= cell.x + cell.width || y < cell.y || y >= cell.y + cell.height) continue;
       final List<WoPlacedLine> inside = <WoPlacedLine>[
@@ -216,6 +220,44 @@ class WoTextMap {
   }
 
   // How far [x] is left or right of the text area of [placed] (0 inside).
+  // The lines of the column of text at the point, or the nearest one: first
+  // by height among the parts of the page that have columns side by side,
+  // then to the left or right.
+  static Iterable<WoPlacedLine> _columnAt(WoPage page, int x, int y) {
+    final List<({int x, int width, int line})> columns = page.columns;
+    if (columns.length < 2) return page.lines;
+    Iterable<WoPlacedLine> best = page.lines;
+    (int, int, int)? bestKey;
+    int i = 0;
+    while (i < columns.length) {
+      int end = i + 1;
+      while (end < columns.length && columns[end].x > columns[end - 1].x) {
+        end++;
+      }
+      final Iterable<WoPlacedLine> region =
+          page.lines.getRange(columns[i].line, end < columns.length ? columns[end].line : page.lines.length);
+      if (region.isNotEmpty) {
+        final int top = region.map((WoPlacedLine l) => l.y).reduce(min);
+        final int bottom = region.map((WoPlacedLine l) => l.y + l.line.height).reduce(max);
+        final int dy = y < top ? top - y : (y >= bottom ? y - bottom + 1 : 0);
+        for (int k = i; k < end; k++) {
+          final ({int x, int width, int line}) c = columns[k];
+          final Iterable<WoPlacedLine> lines =
+              page.lines.getRange(c.line, k + 1 < columns.length ? columns[k + 1].line : page.lines.length);
+          if (lines.isEmpty) continue;
+          final int dx = x < c.x ? c.x - x : (x > c.x + c.width ? x - c.x - c.width : 0);
+          final (int, int, int) key = (dy, dx, 0);
+          if (bestKey == null || _less(key, bestKey)) {
+            best = lines;
+            bestKey = key;
+          }
+        }
+      }
+      i = end;
+    }
+    return best;
+  }
+
   static int _distance(int x, WoPlacedLine placed) {
     final int left = placed.x;
     final int right = placed.x + placed.layout.width;
@@ -434,8 +476,10 @@ class WoTextMap {
   /// The position on the line below [position] nearest to [goalX] (twips
   /// from the left edge of the page; the x of the caret when the vertical
   /// movement began). The line below is the nearest one under it on the
-  /// same page in the column at [goalX] (else any column), then on the
-  /// next page. Null on the last line.
+  /// same page in the table column at [goalX] (else any one), then on the
+  /// next page. From the last line of a column of text it is the first one
+  /// of the next column, at the same distance from its left edge. Null on
+  /// the last line.
   WoTextPosition? lineBelow(WoTextPosition position, int goalX) => _verticalMove(position, goalX, true);
 
   /// Like [lineBelow], the line above.
@@ -446,27 +490,53 @@ class WoTextMap {
     final _Line current = p.lines[p.lineOf(position.offset, upstream: position.upstream)];
     final int top = current.placed.y;
     int page = current.page;
-    bool samePage = true;
-    while (page >= 0 && page < pages.length) {
-      // a line in the column at goalX wins, then the nearest one
+    int column = _columnOf(page, current.placed);
+    bool sameColumn = true;
+    // columns that can have [goalX]: it is moved into the one searched
+    ({int x, int width, int line})? goalColumn;
+    for (final ({int x, int width, int line}) c in pages[page].columns) {
+      if (goalX >= c.x && goalX <= c.x + c.width) goalColumn ??= c;
+    }
+    while (true) {
+      final WoPage at = pages[page];
+      final ({int x, int width, int line}) c = at.columns[column];
+      final int end = column + 1 < at.columns.length ? at.columns[column + 1].line : at.lines.length;
+      final int goal = goalColumn == null || goalX >= c.x && goalX <= c.x + c.width ? goalX : goalX - goalColumn.x + c.x;
+      // a line in the table column at the goal wins, then the nearest one
       WoPlacedLine? best;
       (int, int, int)? bestKey;
-      for (final WoPlacedLine placed in pages[page].lines) {
+      for (int i = c.line; i < end; i++) {
+        final WoPlacedLine placed = at.lines[i];
         if (placed.repeated) continue;
-        if (samePage && (down ? placed.y <= top : placed.y >= top)) continue;
-        final int dy = samePage ? (placed.y - top).abs() : (down ? placed.y : pages[page].height - placed.y);
-        final int dx = _distance(goalX, placed);
+        if (sameColumn && (down ? placed.y <= top : placed.y >= top)) continue;
+        final int dy = sameColumn ? (placed.y - top).abs() : (down ? placed.y : at.height - placed.y);
+        final int dx = _distance(goal, placed);
         final (int, int, int) key = (dx == 0 ? 0 : 1, dy, dx);
         if (bestKey == null || _less(key, bestKey)) {
           best = placed;
           bestKey = key;
         }
       }
-      if (best != null) return _positionOnLine(best, goalX - best.x);
-      page += down ? 1 : -1;
-      samePage = false;
+      if (best != null) return _positionOnLine(best, goal - best.x);
+      sameColumn = false;
+      column += down ? 1 : -1;
+      while (column < 0 || column >= pages[page].columns.length) {
+        page += down ? 1 : -1;
+        if (page < 0 || page >= pages.length || pages[page].isChanging) return null;
+        column = down ? 0 : pages[page].columns.length - 1;
+      }
     }
-    return null;
+  }
+
+  // The column of the page [page] with the line [placed].
+  int _columnOf(int page, WoPlacedLine placed) {
+    final int line = pages[page].lines.indexOf(placed);
+    final List<({int x, int width, int line})> columns = pages[page].columns;
+    int i = columns.length - 1;
+    while (i > 0 && columns[i].line > line) {
+      i--;
+    }
+    return i;
   }
 
   // ------------------------------------------------------------ lines
@@ -577,7 +647,7 @@ class _ParagraphLines {
   }
 
   // The offsets of line [i]: from its first character to after its last
-  // (a line break or page break at its end is not included). The last
+  // (a line, column or page break at its end is not included). The last
   // line laid out so far reaches to the end of the text if it is the last
   // line of the paragraph.
   ({int start, int end}) rangeOf(int i) {
@@ -594,7 +664,7 @@ class _ParagraphLines {
         }
         if (line.end == 'paragraph' && text.length > end) end = text.length;
         ranges.add((start: start, end: end));
-        next = line.end == 'break' || line.end == 'page' ? end + 1 : end;
+        next = line.end == 'break' || line.end == 'page' || line.end == 'column' ? end + 1 : end;
         if (next > text.length) next = text.length;
       }
       _ranges = ranges;
@@ -619,7 +689,7 @@ class _ParagraphLines {
 enum _CharClass { word, space, other }
 
 _CharClass _classOf(int unit) {
-  if (unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0C || unit == 0xA0 || unit == 0x3000) {
+  if (unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0C || unit == 0x0E || unit == 0xA0 || unit == 0x3000) {
     return _CharClass.space;
   }
   if (unit >= 0x30 && unit <= 0x39 || unit >= 0x41 && unit <= 0x5A || unit >= 0x61 && unit <= 0x7A || unit == 0x5F) {

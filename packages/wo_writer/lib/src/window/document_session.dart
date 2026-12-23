@@ -71,7 +71,7 @@ class WoDocumentSession {
     int words = 0;
     int characters = 0;
     for (final WoParagraph paragraph in document.paragraphs) {
-      final String text = paragraph.text;
+      final String text = paragraph.text.replaceAll('\f', ' ').replaceAll('\x0E', ' '); // page and column breaks
       if (text.trim().isNotEmpty) {
         paragraphs++;
       }

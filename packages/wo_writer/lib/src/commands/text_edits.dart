@@ -188,7 +188,7 @@ String _plainText(String text) {
   final StringBuffer out = StringBuffer();
   for (final int c in text.runes) {
     switch (c) {
-      case 0x0C || 0x00AD || 0xFFFC:
+      case 0x0C || 0x0E || 0x00AD || 0xFFFC:
         break;
       case 0x2011:
         out.write('-');
@@ -654,8 +654,113 @@ WoParagraphSettings woParagraphFormatOf(WoDocument document, WoViewSelection sel
   return result ?? describe(formats.paragraphFormat(start));
 }
 
+/// Where a break goes ([woInsertBreak]).
+enum WoBreakKind {
+  /// To the next page.
+  page('page'),
+
+  /// To the next column.
+  column('column'),
+
+  /// A new section on the next page.
+  sectionNextPage('section_next_page'),
+
+  /// A new section on the same page.
+  sectionContinuous('section_continuous');
+
+  const WoBreakKind(this.name);
+
+  /// The name in the parameters of `insert.break`.
+  final String name;
+}
+
+/// Insert → Breaks: replaces the selection by a break, as Word writes it:
+/// a page break in a paragraph of its own, a column break at the start of
+/// a new paragraph, a section break at the end of the text before it. With
+/// [blankPage] two page breaks. Returns the selection after it. Throws a
+/// [WoDocxException] in a table.
+WoTextSelection woInsertBreak(WoHistory history, WoViewSelection selection, WoBreakKind kind, {bool blankPage = false}) {
+  final WoDocument document = history.document;
+  if (document.cellOf(selection.anchor.paragraph) != null || document.cellOf(selection.caret.paragraph) != null) {
+    throw const WoDocxException('no breaks in a table');
+  }
+  final bool forward = selection.map.compare(selection.anchor, selection.caret) <= 0;
+  final WoTextPosition start = forward ? selection.anchor : selection.caret;
+  final WoTextPosition end = forward ? selection.caret : selection.anchor;
+  final WoTextPoint after = history.transact(blankPage ? woTrMark('Blank page') : woTrMark('Insert break'), () {
+    WoTextPoint at = _deleteSelected(history, selection, start, end);
+    switch (kind) {
+      case WoBreakKind.page:
+        at = history.apply(WoInsertBreak.page(at.paragraph, at.offset)).caret;
+        if (blankPage) at = history.apply(WoInsertBreak.page(at.paragraph, at.offset)).caret;
+      case WoBreakKind.column:
+        if (at.offset > 0) at = history.apply(WoSplitParagraph(at.paragraph, at.offset)).caret;
+        at = history.apply(WoInsertText(at.paragraph, at.offset, '\x0E')).caret;
+      case WoBreakKind.sectionNextPage || WoBreakKind.sectionContinuous:
+        at = history.apply(WoInsertBreak.section(at.paragraph, at.offset)).caret;
+        _continueSection(history, at, nextPage: kind == WoBreakKind.sectionNextPage);
+    }
+    return at;
+  }, selection: woSelectionOf(selection));
+  return _collapsed(after);
+}
+
+void _continueSection(WoHistory history, WoTextPoint at, {bool nextPage = false}) {
+  history.apply(WoContinueSection(history.document.sectionIndexOf(at.paragraph),
+      startType: nextPage ? 'nextPage' : 'continuous', caret: at));
+}
+
+/// Layout → Columns: gives the sections of [selection] [count] columns of
+/// the same width. If text is selected that is only a part of a section, its
+/// paragraphs become a section of their own on the same page, as in Word
+/// (which splits paragraphs selected in part). Returns the same text,
+/// selected.
+WoTextSelection woSetColumns(WoHistory history, WoViewSelection selection, int count) {
+  final WoDocument document = history.document;
+  final WoTextSelection points = woSelectionOf(selection);
+  final WoPageSetup setup = WoPageSetup(columns: count);
+  final bool collapsed = points.anchor == points.caret;
+  final int section = document.sectionIndexOf(points.caret.paragraph);
+  if (collapsed || section < 0 || document.sectionIndexOf(points.anchor.paragraph) != section) {
+    return woSetPageSetup(history, selection, setup);
+  }
+  final bool forward = selection.map.compare(selection.anchor, selection.caret) <= 0;
+  final List<WoBlock> blocks = document.sections[section].blocks;
+  final WoParagraph start = (forward ? points.anchor : points.caret).paragraph;
+  final WoParagraph end = (forward ? points.caret : points.anchor).paragraph;
+  final int from = blocks.indexOf(start);
+  final int to = blocks.indexOf(end);
+  if (from < 0 || to < 0 || from == 0 && to == blocks.length - 1) return woSetPageSetup(history, selection, setup);
+  // the edits make new paragraphs: they are found again by their number
+  final List<WoParagraph> all = document.paragraphs.toList();
+  int first = all.indexOf(start);
+  int last = all.indexOf(end);
+  WoParagraph paragraph(int index) => document.paragraphs.elementAt(index);
+  return history.transact(woTrMark('Columns'), () {
+    if (to < blocks.length - 1) {
+      history.apply(WoInsertBreak.sectionAfter(paragraph(last)));
+      _continueSection(history, (paragraph: paragraph(last + 1), offset: 0));
+    }
+    if (from > 0) {
+      if (blocks[from - 1] is WoParagraph) {
+        history.apply(WoInsertBreak.sectionAfter(paragraph(first - 1)));
+      } else {
+        // behind a table the section before ends with an empty paragraph
+        history.apply(WoInsertBreak.section(paragraph(first), 0));
+        first++;
+        last++;
+      }
+      _continueSection(history, (paragraph: paragraph(first), offset: 0));
+    }
+    final WoTextPoint a = (paragraph: paragraph(first), offset: (forward ? points.anchor : points.caret).offset);
+    final WoTextPoint b = (paragraph: paragraph(last), offset: (forward ? points.caret : points.anchor).offset);
+    history.apply(WoSetPageSetup(document.sectionIndexOf(a.paragraph), setup, caret: forward ? b : a));
+    return (anchor: forward ? a : b, caret: forward ? b : a);
+  }, selection: points);
+}
+
 /// Page setup (Layout tab): gives the sections of [selection] the paper
-/// size, orientation and margins of [setup] (see `WoSetPageSetup`), one
+/// size, orientation, margins and columns of [setup] (see `WoSetPageSetup`), one
 /// undo step. Returns the selection, unchanged (the text does not change).
 /// Throws a [WoDocxException] when the margins leave too little room for
 /// the text; nothing is changed then.

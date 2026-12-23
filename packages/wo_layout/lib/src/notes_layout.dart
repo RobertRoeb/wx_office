@@ -8,6 +8,10 @@
 //   that has the reference.
 // - On the next pages the rest of the notes comes first, then the text; if
 //   it fills the page, there is no text on it.
+// - Pages with columns: since Word 2013 all notes of the page stand in one
+//   block across it, in the columns of the first section of the page, as
+//   high as needed; the columns of text above it have the same end. Before
+//   that every column has its own notes at its bottom, like a page.
 // - Widow control and keep lines count in notes, the space after a note has
 //   to fit (before Word 2013 not). Keep with next does not count: what Word
 //   2013 and later do with it is hardly intended (text and note end up on
@@ -39,6 +43,15 @@ class _PageNotes {
   int counted = 0;
 
   final List<_Note> pending = <_Note>[];
+
+  // Where the notes stand: the columns of the page, or the current column.
+  List<_Column> columns = const <_Column>[];
+
+  // In several columns: the notes on the page, as they start on it.
+  List<_Note> _onPage = <_Note>[];
+
+  // The notes of the columns before on the page, if each has its own.
+  WoPlacedContent _earlier = WoPlacedContent._();
   final WoPlacedContent _content = WoPlacedContent._();
   bool _beneathText = false;
 
@@ -83,16 +96,31 @@ class _PageNotes {
   // The height of the separator, if the page does not have it yet.
   int _separatorHeight(int width) => height > 0 ? 0 : _separator(width)?.height ?? 0;
 
+  int get _width => columns.first.width;
+
   // What the notes of [references] add to the page: as a whole, and at
-  // least. If the page has a note that goes on on the next one, there is no
-  // place for more.
-  ({int full, int least}) needed(List<WoNoteReference> references, int width) {
-    final List<_Note> notes = <_Note>[for (final WoNoteReference r in references) ?_noteOf(r, width, r.noteMark)];
-    if (notes.isEmpty) return (full: 0, least: 0);
+  // least, with all those of [before]. If the page has a note that goes on
+  // on the next one, there is no place for more.
+  ({int full, int least}) needed(List<WoNoteReference> references, {List<WoNoteReference> before = const <WoNoteReference>[]}) {
+    final int width = _width;
+    List<_Note> notesOf(List<WoNoteReference> references) =>
+        <_Note>[for (final WoNoteReference r in references) ?_noteOf(r, width, r.noteMark)];
+    final List<_Note> notes = notesOf(references);
+    final List<_Note> first = notesOf(before);
+    if (notes.isEmpty && first.isEmpty) return (full: 0, least: 0);
     if (pending.isNotEmpty) return (full: _unlimited, least: _unlimited);
     final int separator = _separatorHeight(width);
+    if (columns.length > 1) {
+      final List<_Note> all = <_Note>[..._onPage, ...first, ...notes];
+      final int top = _separator(width)?.height ?? 0;
+      return (full: top + _balanced(all) - height, least: top + _balanced(all, start: true) - height);
+    }
     int full = separator;
     int least = separator;
+    for (final _Note note in first) {
+      full += note.height;
+      least += note.height;
+    }
     for (int i = 0; i < notes.length; i++) {
       full += notes[i].height;
       if (!_allStart && i == notes.length - 1) full -= notes[i].blocks.last.after;
@@ -102,25 +130,130 @@ class _PageNotes {
     return (full: full, least: least);
   }
 
+  // Puts [notes] into the columns, each up to [limit]. Returns how high the
+  // columns are, how many notes are complete, and where the next one goes
+  // on (null: it does not begin).
+  ({int height, int done, _CellAt? at}) _fill(List<_Note> notes, int limit, {WoPlacedContent? into, bool force = false}) {
+    int column = 0;
+    int y = 0;
+    int height = 0;
+    for (int i = 0; i < notes.length; i++) {
+      _CellAt at = notes[i].at;
+      bool begun = false;
+      while (true) {
+        final bool forced = force && column == 0 && y == 0;
+        final _CellCut cut = _cutter._cutBlocks(notes[i].blocks, at, limit - y, fresh: forced, force: forced);
+        if (!cut.part.isEmpty) {
+          into?._addPart(cut.part, columns[column].x, y);
+          begun = true;
+        }
+        y += cut.part.height;
+        height = max(height, y);
+        at = cut.at;
+        if (cut.done) break;
+        if (++column == columns.length) return (height: height, done: i, at: begun ? at : null);
+        y = 0;
+      }
+    }
+    return (height: height, done: notes.length, at: null);
+  }
+
+  // The least height of the columns for all of [notes], or with [start] for
+  // all but the last one and the start of that.
+  int _balanced(List<_Note> notes, {bool start = false}) {
+    int low = 0;
+    int high = notes.fold(0, (int sum, _Note n) => sum + n.height);
+    while (high - low > 1) {
+      final int middle = (low + high) ~/ 2;
+      final ({int height, int done, _CellAt? at}) r = _fill(notes, middle);
+      if (r.done == notes.length || start && r.done == notes.length - 1 && r.at != null) {
+        high = middle;
+      } else {
+        low = middle;
+      }
+    }
+    return high;
+  }
+
+  // The same as [_place] for several columns: arranges all notes anew.
+  void _arrange(List<_Note> notes, int available, {bool fresh = false}) {
+    _onPage = notes;
+    _content.lines.clear();
+    _content.cells.clear();
+    height = 0;
+    if (notes.isEmpty) return;
+    final _Note? line = _separator(_width);
+    final int top = line?.height ?? 0;
+    final int space = max(0, available - top);
+    final WoPlacedContent content = WoPlacedContent._();
+    final ({int height, int done, _CellAt? at}) r = _fill(notes, min(space, _balanced(notes)), into: content, force: fresh);
+    for (int i = r.done; i < notes.length; i++) {
+      final _Note rest = _Note(notes[i].blocks, notes[i].height)..at = notes[i].at;
+      if (i == r.done && r.at != null) rest.at = r.at!;
+      pending.add(rest);
+    }
+    if (content.lines.isEmpty && content.cells.isEmpty) return;
+    if (line != null) {
+      _content._addPart(_cutter._cutBlocks(line.blocks, _CellAt.start, _unlimited).part, columns.first.x, 0);
+    }
+    _content._append(content._moved(top));
+    height = top + r.height;
+  }
+
   // Puts the notes of [references] on the page, as far as they fit into
   // [available].
-  void add(List<(WoNoteReference, String)> references, int left, int width, int available) {
+  void add(List<(WoNoteReference, String)> references, int available) {
+    final int width = _width;
+    if (columns.length > 1) {
+      if (pending.isNotEmpty) {
+        pending.addAll(<_Note>[for (final (WoNoteReference r, String mark) in references) ?_noteOf(r, width, mark)]);
+      } else {
+        _arrange(<_Note>[
+          ..._onPage,
+          for (final (WoNoteReference r, String mark) in references) ?_noteOf(r, width, mark),
+          // (the notes there keep their space)
+        ], max(available, height));
+      }
+      return;
+    }
     for (final (WoNoteReference reference, String mark) in references) {
       final _Note? note = _noteOf(reference, width, mark);
       if (note == null) continue;
       if (reference.settings.position == 'beneathText') _beneathText = true;
-      if (pending.isEmpty && _place(note, left, width, available)) continue;
+      if (pending.isEmpty && _place(note, columns.first.x, width, available)) continue;
       pending.add(note);
     }
   }
 
   // Starts a page with what is left of the notes of the pages before.
-  void startPage(int left, int width, int available) {
-    height = 0;
+  void startPage(List<_Column> columns, int available) {
     counted = 0;
+    _earlier = WoPlacedContent._();
+    _start(columns, available);
+  }
+
+  // Starts the next column, if each has its own notes.
+  void startColumn(WoPage page, _Column column, int textEnd, int available) {
+    if (height > 0) {
+      show(page, textEnd);
+      _earlier = page._footnotes!;
+    }
+    _start(<_Column>[column], available);
+  }
+
+  void _start(List<_Column> columns, int available) {
+    this.columns = columns;
+    height = 0;
+    _onPage = <_Note>[];
     _content.lines.clear();
     _content.cells.clear();
-    while (pending.isNotEmpty && _place(pending.first, left, width, available, fresh: true)) {
+    if (columns.length > 1) {
+      final List<_Note> notes = List<_Note>.of(pending);
+      pending.clear();
+      _arrange(notes, available, fresh: true);
+      return;
+    }
+    while (pending.isNotEmpty && _place(pending.first, columns.first.x, _width, available, fresh: true)) {
       pending.removeAt(0);
     }
   }
@@ -149,13 +282,44 @@ class _PageNotes {
   void show(WoPage page, int textEnd) {
     if (height == 0) return;
     final int bottom = page.height - page.marginBottom - height;
-    page._footnotes = _content._moved(_beneathText ? min(textEnd, bottom) : bottom);
+    page._footnotes = WoPlacedContent._()
+      .._append(_earlier)
+      .._append(_content._moved(_beneathText && columns.length == 1 ? min(textEnd, bottom) : bottom));
   }
 
   // The same for a page that gets no more text.
   void close(WoPage page, int textEnd) {
     show(page, textEnd);
     height = 0;
+  }
+
+  // The state, to come back to it with [restore].
+  void Function(WoPage page) save() {
+    List<_Note> copy(List<_Note> notes) =>
+        <_Note>[for (final _Note n in notes) _Note(n.blocks, n.height)..at = n.at];
+    final int height = this.height;
+    final int counted = this.counted;
+    final List<_Note> pending = copy(this.pending);
+    final List<_Note> onPage = copy(_onPage);
+    final List<_Column> columns = this.columns;
+    final WoPlacedContent content = WoPlacedContent._().._append(_content);
+    final WoPlacedContent earlier = _earlier;
+    final bool beneathText = _beneathText;
+    return (WoPage page) {
+      this.height = height;
+      this.counted = counted;
+      this.pending
+        ..clear()
+        ..addAll(copy(pending));
+      _onPage = copy(onPage);
+      this.columns = columns;
+      _content.lines.clear();
+      _content.cells.clear();
+      _content._append(content);
+      _earlier = earlier;
+      _beneathText = beneathText;
+      page._footnotes = earlier.lines.isEmpty ? null : earlier;
+    };
   }
 
   // The position is that of the section.

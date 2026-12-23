@@ -1,9 +1,9 @@
-// Page setup: paper size, orientation and margins of a section
-// (`w:sectPr/w:pgSz`, `w:pgMar`).
+// Page setup: paper size, orientation, margins and columns of a section
+// (`w:sectPr/w:pgSz`, `w:pgMar`, `w:cols`), page and section breaks.
 
 part of '../../wo_docx.dart';
 
-/// Paper size, orientation and margins, in twips; null leaves a value as it
+/// Paper size, orientation, margins (in twips) and number of columns; null leaves a value as it
 /// is.
 ///
 /// | Field | XML |
@@ -11,6 +11,7 @@ part of '../../wo_docx.dart';
 /// | [pageWidth], [pageHeight] | `w:pgSz/@w:w`, `@w:h` (as for portrait, see [landscape]) |
 /// | [landscape] | `w:pgSz/@w:orient` |
 /// | [marginTop], [marginBottom], [marginLeft], [marginRight] | `w:pgMar/@w:top`, … |
+/// | [columns] | `w:cols/@w:num` |
 ///
 /// ```dart
 /// // A4 landscape with margins of 2 cm
@@ -27,6 +28,7 @@ class WoPageSetup {
     this.marginBottom,
     this.marginLeft,
     this.marginRight,
+    this.columns,
   });
 
   /// The paper size: the shorter and the longer edge. With [landscape] (or
@@ -51,15 +53,21 @@ class WoPageSetup {
   /// See [marginTop].
   final int? marginRight;
 
+  /// The number of text columns of the same width. The space between them
+  /// stays, half an inch if there is none.
+  final int? columns;
+
   /// Whether nothing would change.
-  bool get isEmpty =>
-      pageWidth == null &&
+  bool get isEmpty => !_hasPage && columns == null;
+
+  // Whether the size or the margins change.
+  bool get _hasPage => !(pageWidth == null &&
       pageHeight == null &&
       landscape == null &&
       marginTop == null &&
       marginBottom == null &&
       marginLeft == null &&
-      marginRight == null;
+      marginRight == null);
 }
 
 /// Gives the section at [section] (an index into [WoDocument.sections])
@@ -83,6 +91,70 @@ final class WoSetPageSetup extends WoEdit {
 
   /// The page setup.
   final WoPageSetup setup;
+
+  /// Where the caret is before and after the edit.
+  final WoTextPoint caret;
+}
+
+/// Inserts a break at [offset] in [paragraph], as Word does.
+///
+/// - A page break stands in a paragraph of its own; the paragraph is split
+///   around it. At the start of a paragraph it goes before it.
+/// - A section break ([isSection]) splits the paragraph; the first part
+///   (empty at the start of a paragraph) ends the new section, which has
+///   the properties of the old one. How the section after it starts is set
+///   with [WoContinueSection].
+///
+/// - [WoInsertBreak.sectionAfter] ends the section with [paragraph] as it
+///   is, without splitting it.
+///
+/// The caret goes to the text after the break. Refused
+/// ([WoDocxException]) in tables and content controls. (A column break is a character of the
+/// text, U+000E.)
+final class WoInsertBreak extends WoEdit {
+  /// A page break.
+  const WoInsertBreak.page(this.paragraph, this.offset)
+      : isSection = false,
+        splits = true;
+
+  /// A section break.
+  const WoInsertBreak.section(this.paragraph, this.offset)
+      : isSection = true,
+        splits = true;
+
+  /// A section break at the end of [paragraph], which must not be the last
+  /// one of its section.
+  const WoInsertBreak.sectionAfter(this.paragraph)
+      : offset = 0,
+        isSection = true,
+        splits = false;
+
+  /// The paragraph.
+  final WoParagraph paragraph;
+
+  /// Where the break goes.
+  final int offset;
+
+  /// Whether it is a section break.
+  final bool isSection;
+
+  /// Whether the paragraph is split.
+  final bool splits;
+}
+
+/// Lets the section at [section] (an index into [WoDocument.sections], not
+/// the first one) go on after the one before: it starts as [startType] says
+/// ([WoSectionProperties.startType]), and takes over the headers, footers
+/// and page numbers of that section. [caret] is where the caret stays.
+final class WoContinueSection extends WoEdit {
+  /// Creates the edit.
+  const WoContinueSection(this.section, {required this.startType, required this.caret});
+
+  /// The index of the section.
+  final int section;
+
+  /// How it starts.
+  final String startType;
 
   /// Where the caret is before and after the edit.
   final WoTextPoint caret;
@@ -122,13 +194,6 @@ extension on WoDocument {
     }
     final WoSectionProperties old = sections[edit.section].properties;
 
-    // where the w:sectPr is (or goes): in the properties of the last
-    // paragraph of a section, or at the end of the body
-    final XmlElement? element = old._element;
-    final XmlElement parent = element == null ? _body : element.parent! as XmlElement;
-    final int start = element == null ? parent.children.length : parent.children.indexOf(element);
-    final XmlElement sectPr = element == null ? _newW(_body, 'sectPr') : element.copy();
-
     // the new values
     final bool landscape = setup.landscape ?? old.isLandscape;
     int width = setup.pageWidth ?? old.pageWidth ?? _defaultSectionWidth;
@@ -164,20 +229,44 @@ extension on WoDocument {
       throw const WoDocxException('the margins leave too little room for the text');
     }
 
-    final XmlElement pgSz = _ensureChildW(sectPr, 'pgSz', _sectPrOrder);
-    _setAttrW(pgSz, 'w', '$width');
-    _setAttrW(pgSz, 'h', '$height');
-    _setAttrW(pgSz, 'orient', landscape ? 'landscape' : null);
-    final XmlElement pgMar = _ensureChildW(sectPr, 'pgMar', _sectPrOrder);
-    _setAttrW(pgMar, 'top', '$top');
-    _setAttrW(pgMar, 'right', '$right');
-    _setAttrW(pgMar, 'bottom', '$bottom');
-    _setAttrW(pgMar, 'left', '$left');
-    // the schema requires these too
-    for (final (String name, String value) in <(String, String)>[('header', '708'), ('footer', '708'), ('gutter', '0')]) {
-      if (_attrW(pgMar, name) == null) _setAttrW(pgMar, name, value);
-    }
+    final int? columns = setup.columns;
+    if (columns != null && (columns < 1 || columns > 45)) throw WoDocxException('$columns columns');
+    return _changeSection(edit, edit.section, edit.caret, (XmlElement sectPr) {
+      if (setup._hasPage) {
+        final XmlElement pgSz = _ensureChildW(sectPr, 'pgSz', _sectPrOrder);
+        _setAttrW(pgSz, 'w', '$width');
+        _setAttrW(pgSz, 'h', '$height');
+        _setAttrW(pgSz, 'orient', landscape ? 'landscape' : null);
+        final XmlElement pgMar = _ensureChildW(sectPr, 'pgMar', _sectPrOrder);
+        _setAttrW(pgMar, 'top', '$top');
+        _setAttrW(pgMar, 'right', '$right');
+        _setAttrW(pgMar, 'bottom', '$bottom');
+        _setAttrW(pgMar, 'left', '$left');
+        // the schema requires these too
+        for (final (String name, String value) in <(String, String)>[('header', '708'), ('footer', '708'), ('gutter', '0')]) {
+          if (_attrW(pgMar, name) == null) _setAttrW(pgMar, name, value);
+        }
 
+      }
+      if (columns != null) {
+        final XmlElement cols = _ensureChildW(sectPr, 'cols', _sectPrOrder);
+        _removeChildrenW(cols, 'col');
+        _setAttrW(cols, 'equalWidth', null);
+        _setAttrW(cols, 'num', columns == 1 ? null : '$columns');
+        if (_attrW(cols, 'space') == null) _setAttrW(cols, 'space', '720');
+      }
+    });
+  }
+
+  // Replaces the properties of a section by a copy that [change] edits.
+  WoChange _changeSection(WoEdit edit, int section, WoTextPoint fixedCaret, void Function(XmlElement sectPr) change) {
+    // where the w:sectPr is (or goes): in the properties of the last
+    // paragraph of a section, or at the end of the body
+    final XmlElement? element = sections[section].properties._element;
+    final XmlElement parent = element == null ? _body : element.parent! as XmlElement;
+    final int start = element == null ? parent.children.length : parent.children.indexOf(element);
+    final XmlElement sectPr = element == null ? _newW(_body, 'sectPr') : element.copy();
+    change(sectPr);
     final List<XmlNode> before = element == null ? <XmlNode>[] : <XmlNode>[element];
     if (element == null) {
       parent.children.add(sectPr);
@@ -185,8 +274,76 @@ extension on WoDocument {
       parent.children[start] = sectPr;
     }
     _changed();
-    final (int, int) caret = (0, edit.caret.offset);
+    final (int, int) caret = (0, fixedCaret.offset);
     return WoChange._(this, edit, parent, start, before, <XmlNode>[sectPr], caret, caret,
-        fixedCaret: edit.caret);
+        fixedCaret: fixedCaret);
+  }
+
+  WoChange _continueSection(WoContinueSection edit) {
+    if (edit.section < 1 || edit.section >= sections.length) {
+      throw WoDocxException('no section ${edit.section} after another one');
+    }
+    return _changeSection(edit, edit.section, edit.caret, (XmlElement sectPr) {
+      _removeChildrenW(sectPr, 'type');
+      if (edit.startType != 'nextPage') {
+        _insertOrdered(sectPr, _newW(sectPr, 'type', val: edit.startType), 'type', _sectPrOrder);
+      }
+      _removeChildrenW(sectPr, 'headerReference');
+      _removeChildrenW(sectPr, 'footerReference');
+      final XmlElement? numbers = _childW(sectPr, 'pgNumType');
+      if (numbers != null) _setAttrW(numbers, 'start', null);
+    });
+  }
+
+  WoChange _insertBreak(WoInsertBreak edit) {
+    final XmlElement p = edit.paragraph._element;
+    _checkOffset(p, edit.offset);
+    if (!identical(p.parent, _body)) throw const WoDocxException('page and section breaks are only possible in the body text, not in tables');
+    if (!edit.splits && _childW(_childW(p, 'pPr') ?? p, 'sectPr') != null) {
+      throw const WoDocxException('the paragraph ends a section already');
+    }
+    final XmlElement? properties = edit.isSection ? sections[sectionIndexOf(edit.paragraph)].properties._element : null;
+    return _record(edit, p, p, (List<XmlElement> working) {
+      final XmlElement last = working.first;
+      final List<XmlElement> result = <XmlElement>[last];
+      if (!edit.splits) {
+        _insertOrdered(_ensureProperties(last), properties?.copy() ?? _newW(last, 'sectPr'), 'sectPr', _pPrOrder);
+        return (result, (0, 0), (0, 0));
+      }
+      if (edit.isSection || edit.offset > 0) {
+        // split as Enter does; the first part keeps the paragraph id
+        final XmlElement first = last;
+        final XmlElement second = _newParagraph(first);
+        final XmlElement? pPr = _childW(first, 'pPr');
+        if (pPr != null) {
+          second.children.add(pPr.copy());
+          _removeChildrenW(pPr, 'sectPr');
+        }
+        _splitContent(first, edit.offset, second);
+        result.add(second);
+        if (edit.isSection) {
+          _insertOrdered(_ensureProperties(first), properties?.copy() ?? _newW(first, 'sectPr'), 'sectPr', _pPrOrder);
+        }
+      }
+      if (!edit.isSection) {
+        final XmlElement line = _newParagraph(p);
+        final XmlElement run = _newW(line, 'r');
+        run.children.add(_newW(run, 'br')..attributes.add(_newAttrW(run, 'type', 'page')));
+        line.children.add(run);
+        result.insert(result.length - 1, line);
+      }
+      final int at = _body.children.indexOf(last);
+      _body.children.removeAt(at);
+      _body.children.insertAll(at, result);
+      return (result, (0, edit.offset), (result.length - 1, 0));
+    });
+  }
+
+  static XmlElement _ensureProperties(XmlElement paragraph) {
+    final XmlElement? pPr = _childW(paragraph, 'pPr');
+    if (pPr != null) return pPr;
+    final XmlElement result = _newW(paragraph, 'pPr');
+    paragraph.children.insert(0, result);
+    return result;
   }
 }

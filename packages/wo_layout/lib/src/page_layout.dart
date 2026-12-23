@@ -120,6 +120,11 @@ class WoPlacedContent {
     return result;
   }
 
+  void _append(WoPlacedContent other) {
+    lines.addAll(other.lines);
+    cells.addAll(other.cells);
+  }
+
   // A copy, [dy] further down.
   WoPlacedContent _moved(int dy) {
     final WoPlacedContent result = WoPlacedContent._().._height = _height;
@@ -141,6 +146,10 @@ class WoPlacedContent {
     return result;
   }
 }
+
+/// A line between two columns of text, in twips from the top left corner of
+/// the page ([WoSectionProperties.columnSeparator]).
+typedef WoColumnLine = ({int x, int top, int bottom});
 
 /// One page, with the lines and table cells of the body text.
 class WoPage extends WoPlacedContent {
@@ -214,14 +223,22 @@ class WoPage extends WoPlacedContent {
     }
   }
 
-  // The lines of the separator that endnotes start the page with.
-  int _separatorLines = 0;
+  /// Whether there is no text on the page, but for its header, footer and
+  /// footnotes.
+  bool get isEmpty => lines.isEmpty && cells.isEmpty && _endnotes == null;
 
-  /// Whether nothing has been placed on the page yet, but for its header,
-  /// footer and footnotes.
-  bool get isEmpty =>
-      lines.isEmpty && cells.isEmpty &&
-      (_endnotes == null || _endnotes!.lines.length <= _separatorLines && _endnotes!.cells.isEmpty);
+  /// The lines between the columns of text.
+  final List<WoColumnLine> columnLines = <WoColumnLine>[];
+
+  /// The columns of text on the page, from top to bottom and left to right:
+  /// their left edges and widths, and where their text begins in [lines].
+  /// (Text over the whole width counts as one column.)
+  final List<({int x, int width, int line})> columns = <({int x, int width, int line})>[];
+
+  /// While a [WoLayoutJob] runs: whether the text in columns on the page may
+  /// still be arranged in another way ([lines] may get shorter again).
+  bool get isChanging => _changing;
+  bool _changing = false;
 }
 
 /// The result of [woLayoutDocument]: the pages of the body.
@@ -248,6 +265,9 @@ class WoDocumentLayout {
         if (content == page.footnotes) out.writeln(' footnotes');
         if (content == page.endnotes) out.writeln(' endnotes');
         _describe(content, out, boxes);
+      }
+      for (final WoColumnLine line in page.columnLines) {
+        out.writeln('  line ${line.x} ${line.top}-${line.bottom}');
       }
     }
     return out.toString();
@@ -293,7 +313,13 @@ const int _defaultMargin = 1440;
 /// - Sections start on a new page (`nextPage`, the default), on the next
 ///   odd or even page (with an empty page in between where needed) or on
 ///   the same page (`continuous`; the new left and right margins apply at
-///   once, page size and bottom margin with the next page).
+///   once, page size and bottom margin with the next page), or in the next
+///   column (`nextColumn`, if it has as many columns).
+/// - Columns are filled one after the other. Where a section ends in the
+///   middle of a page (a continuous section or endnotes follow), its last
+///   lines are spread over the columns, so that these are as short as
+///   possible, unless the page has a column break. The space before a
+///   paragraph is dropped at the top of the page only.
 /// - Between paragraphs Word takes the larger of the space after the
 ///   first and the space before the second, not their sum (measured in
 ///   Word, in all compatibility modes); contextual spacing drops them between
@@ -305,7 +331,8 @@ const int _defaultMargin = 1440;
 ///   paragraph on each page; keep lines keeps a paragraph on one page;
 ///   keep with next keeps the last line of a paragraph on the page of the
 ///   first lines of the next one; page break before starts a new page;
-///   a page break in the text (`\f`) too. All keeps are dropped where
+///   a page break in the text (`\f`) too, a column break (U+000E) a new
+///   column. All keeps are dropped where
 ///   they cannot be met on an empty page.
 /// - Tables: cell widths from the table grid; borders, cell margins,
 ///   indent, alignment, row heights, vertical alignment and vertical merges
@@ -340,7 +367,7 @@ const int _defaultMargin = 1440;
 ///   its text; what does not fit goes on on the next page. Endnotes come
 ///   after the text of the document or section, see [WoNoteSettings].
 ///
-/// Not yet: text columns, floating objects.
+/// Not yet: floating objects.
 WoDocumentLayout woLayoutDocument(WoDocument document, {WoHyphenation? hyphenation}) {
   final WoLayoutJob job = WoLayoutJob(document, hyphenation: hyphenation);
   while (!job.step(1 << 30)) {}
@@ -415,13 +442,15 @@ class WoLayoutJob {
       final _Items? items = _items;
       if (items == null || _index >= items.length) {
         final List<WoSection> sections = document.sections;
+        final bool last = _section + 1 >= sections.length;
         if (items != null) {
-          final _Items? notes = _paginator.endnotes(_section, last: _section + 1 >= sections.length);
+          final _Items? notes = _paginator.endnotes(_section, items, last: last);
           _items = notes;
           _index = 0;
           if (notes != null) continue;
+          if (!last && _paginator.goesOnWith(sections[_section + 1].properties)) _paginator.closeColumns(items);
         }
-        if (_section + 1 >= sections.length) {
+        if (last) {
           _paginator.finish();
           _done = true;
           break;
@@ -432,8 +461,7 @@ class WoLayoutJob {
         _index = 0;
         continue;
       }
-      _paginator.place(items, _index);
-      _index++;
+      _index = _paginator.place(items, _index);
       count++;
     }
     return _done;
@@ -472,21 +500,50 @@ List<WoBlock> _flatBlocks(List<WoBlock> blocks) => <WoBlock>[
 // The items of a section, made when first used: keep with next looks at
 // the paragraphs after the current one.
 class _Items {
-  _Items(this._blocks, this._make, {required this.sectionBreak}) : _made = List<_Item?>.filled(_blocks.length, null);
+  _Items(this._blocks, this._width, this._make, {required this.sectionBreak})
+      : _made = List<Map<int, _Item>?>.filled(_blocks.length, null);
 
   final List<WoBlock> _blocks;
-  final _Item Function(WoBlock) _make;
-  final List<_Item?> _made;
+  final _Item Function(WoBlock, int width) _make;
+  // the width of the current column, and what has been made for widths
+  final int Function() _width;
+  final List<Map<int, _Item>?> _made;
 
   // Whether the last paragraph holds a section break.
   final bool sectionBreak;
 
   int get length => _blocks.length;
 
-  _Item operator [](int index) => _made[index] ??= _make(_blocks[index]);
+  _Item operator [](int index) {
+    final int width = _width();
+    return (_made[index] ??= <int, _Item>{})[width] ??= _make(_blocks[index], width);
+  }
 }
 
 // ------------------------------------------------------------- paginator
+
+// A column: its left edge on the page and its width.
+typedef _Column = ({int x, int width});
+
+// A place in the items of a section: the item, and the line or the place in
+// the table with which it goes on.
+typedef _Position = ({int item, int line, ({_Table table, _TableAt at})? at, _Rest? rest});
+
+// A paragraph from which lines are on the columns before: its layout, from
+// the text at [from] on (0: all of it).
+typedef _Rest = ({WoParagraphLayout layout, int from});
+
+// The columns with a limited height are full.
+class _ColumnsFull implements Exception {
+  const _ColumnsFull();
+}
+
+// The page is laid out again from [item] on.
+class _Again implements Exception {
+  const _Again(this.item);
+
+  final int item;
+}
 
 class _Paginator {
   _Paginator(this.document, this.hyphenation,
@@ -564,9 +621,268 @@ class _Paginator {
   // The paragraph before, for the space between paragraphs.
   WoParagraphFormat? _previous;
 
+  // ---- columns
+  //
+  // A region is the part of a page that one section fills: columns side by
+  // side with the same top. Balancing lays it out again with a limited
+  // height, from [_start] on; so do footnotes that need space where columns
+  // to the left have text already.
+
+  List<_Column> _columns = const <_Column>[(x: _defaultMargin, width: _defaultPageWidth - 2 * _defaultMargin)];
+  int _column = 0;
+  int _regionTop = 0;
+
+  // Whether the region starts at the top of the page.
+  bool _onTop = true;
+
+  // The end of the highest column before the current one, without and with
+  // the space after its last paragraph (if that ends in it).
+  int _regionEnd = 0;
+  int _regionBottom = 0;
+
+  // Whether the last paragraph has begun in a column before.
+  bool _split = false;
+
+  // The end of what has been placed in the current column.
+  int _placedEnd = 0;
+
+  // The number of lines and cells on the page where the column starts.
+  (int, int) _columnStart = (0, 0);
+
+  // Whether the region has a column break: it is not balanced then.
+  bool _broken = false;
+
+  // The height of the columns while balancing.
+  int? _limit;
+
+  // The start of the region, and the place in the items there.
+  int Function()? _start;
+  _Position _position = (item: 0, line: 0, at: null, rest: null);
+
+  // Where to go on in the item after coming back to [_start].
+  _Position? _resume;
+
+  // A page break at the end of a paragraph; it counts when more text comes.
+  bool _pendingBreak = false;
+
+  // The space to keep free for the footnotes of [_reservedFor], which stand
+  // in a later column, and those that found no place on the page.
+  int _reserve = 0;
+  final Set<WoNoteReference> _reservedFor = <WoNoteReference>{};
+  final Set<WoNoteReference> _forbidden = <WoNoteReference>{};
+
+  late final bool _modern = document.formats.compatibilityMode >= 15;
+
+  // Whether every column has its own footnotes, see notes_layout.dart.
+  bool get _ownNotes => !_modern && _columns.length > 1;
+
+  (int, int) get _targetSize => (_target.lines.length, _target.cells.length);
+
+  bool get _columnIsEmpty => _targetSize == _columnStart;
+
+  // Whether the current place is as good as the top of an empty page: what
+  // does not fit here fits nowhere (but for a line with a note that has to
+  // go to the next page).
+  bool get _fresh => _columnIsEmpty && _onTop && _limit == null && (_column == 0 || _forbidden.isEmpty);
+
+  void _setColumns(List<_Column> columns) {
+    _columns = columns;
+    _enterColumn(0);
+  }
+
+  void _enterColumn(int column) {
+    _column = column;
+    _left = _columns[column].x;
+    _width = _columns[column].width;
+  }
+
+  // Starts a region below the text on the page.
+  void _startRegion({bool onTop = false}) {
+    _onTop = onTop || _y == _page.marginTop;
+    _regionTop = _onTop ? _y : _y + (_previous?.spaceAfter ?? 0);
+    _regionEnd = _regionBottom = _placedEnd = _y;
+    _columnStart = _targetSize;
+    _broken = false;
+    _reserve = 0;
+    _reservedFor.clear();
+    _pendingColumn = _column;
+    _start = _columns.length > 1 && _column == 0 ? _save() : null;
+    _page._changing = _start != null;
+    _addColumn();
+  }
+
+  void _addColumn() {
+    if (!_inEndnotes) _page.columns.add((x: _left, width: _width, line: _page.lines.length));
+  }
+
+  void _endColumn() {
+    _regionEnd = max(_regionEnd, _placedEnd);
+    _regionBottom = max(_regionBottom, _placedEnd + (_previous?.spaceAfter ?? 0));
+  }
+
+  // Ends the region: the lines between its columns.
+  void _endRegion() {
+    if (_columns.length == 1) return;
+    _endColumn();
+    if (_section.columnSeparator && !_inEndnotes) {
+      for (int i = 0; i < _column; i++) {
+        final _Column c = _columns[i];
+        _page.columnLines.add((x: (c.x + c.width + _columns[i + 1].x) ~/ 2, top: _regionTop, bottom: _regionEnd));
+      }
+    }
+  }
+
+  // Goes to the next column, or to the next page.
+  void _next({required bool flowed}) {
+    if (_column + 1 == _columns.length) return _newPage(flowed: flowed);
+    _endColumn();
+    final int textEnd = _textEnd;
+    _enterColumn(_column + 1);
+    _y = _placedEnd = _kept = _regionTop;
+    _flowed = flowed;
+    _columnStart = _targetSize;
+    _addColumn();
+    if (_ownNotes) {
+      _notes.startColumn(_page, _columns[_column], textEnd, _pageBottom - _regionTop);
+      _notes.show(_page, _y);
+      if (_notes.pending.isNotEmpty) return _next(flowed: flowed);
+    }
+  }
+
+  // Whether [next] starts on the page where the section before ends.
+  // Before Word 2013 a page with footnotes had no second section.
+  bool goesOnWith(WoSectionProperties next) => next.startType == 'continuous' && (_modern || _page.footnotes == null);
+
+  // Ends the columns of a section where more text follows below them.
+  void closeColumns(_Items items) {
+    if (_pendingBreak) {
+      _pendingBreak = false;
+      _position = (item: items.length, line: 0, at: null, rest: null);
+      _newPage(flowed: true);
+    }
+    if (_columns.length == 1) return;
+    if (!_broken && (_modern || _page.footnotes == null)) _balance(items);
+    _endRegion();
+    // the space between the last paragraph and the next one, as if it stood
+    // above it
+    _y = _regionBottom - (_previous?.spaceAfter ?? 0);
+    _setColumns(<_Column>[_columns.first]);
+  }
+
+  // Lays out the region again, with the least height of its columns.
+  void _balance(_Items items) {
+    final int Function()? start = _start;
+    if (start == null) return;
+    bool fits(int? height) {
+      _reserve = 0;
+      _reservedFor.clear();
+      int index = start();
+      _limit = height;
+      try {
+        while (index < items.length) {
+          index = place(items, index);
+        }
+        // Since Word 2013 the space after the last paragraph has to fit, too,
+        // if it is not one that has begun in the column before.
+        return height == null || !_modern || _split || _column + 1 < _columns.length ||
+            _y + (_previous?.spaceAfter ?? 0) <= _regionTop + height;
+      } on _ColumnsFull {
+        return false;
+      } finally {
+        _limit = null;
+      }
+    }
+
+    int low = 0;
+    int high = _pageBottom - _regionTop;
+    if (!fits(high)) {
+      fits(null);
+      return;
+    }
+    while (high - low > 1) {
+      final int middle = (low + high) ~/ 2;
+      if (fits(middle)) {
+        high = middle;
+      } else {
+        low = middle;
+      }
+    }
+    fits(high);
+  }
+
+  // Remembers the current state; the function returned brings it back and
+  // returns the item to go on with.
+  int Function() _save() {
+    final WoPage page = _page;
+    final int pageCount = pages.length;
+    final int nextNumber = _nextNumber;
+    final int lines = page.lines.length;
+    final int cells = page.cells.length;
+    final WoPlacedContent? endnotes = page._endnotes == null ? null : (WoPlacedContent._().._append(page._endnotes!));
+    final int columnLines = page.columnLines.length;
+    final int columns = page.columns.length;
+    final (int order, int y, int kept, bool flowed) = (_order, _y, _kept, _flowed);
+    final (int top, int end, int placedEnd, (int, int) columnStart) = (_regionTop, _regionEnd, _placedEnd, _columnStart);
+    final WoParagraphFormat? previous = _previous;
+    final int regionBottom = _regionBottom;
+    final bool onTop = _onTop;
+    final int separatorHeight = _separatorHeight;
+    final _Position position = _position;
+    final void Function(WoPage) notes = _notes.save();
+    return () {
+      pages.length = pageCount;
+      _page = page;
+      _nextNumber = nextNumber;
+      page.lines.length = lines;
+      page.cells.length = cells;
+      page._endnotes = endnotes == null ? null : (WoPlacedContent._().._append(endnotes));
+      page.columnLines.length = columnLines;
+      page.columns.length = columns;
+      page._changing = true;
+      _enterColumn(0);
+      _addColumn();
+      _order = order;
+      _y = y;
+      _kept = kept;
+      _flowed = flowed;
+      _regionTop = top;
+      _onTop = onTop;
+      _regionEnd = end;
+      _placedEnd = placedEnd;
+      _columnStart = columnStart;
+      _previous = previous;
+      _regionBottom = regionBottom;
+      _separatorHeight = separatorHeight;
+      _broken = false;
+      _pendingBreak = false;
+      _pendingColumn = 0;
+      notes(page);
+      _notes.show(page, _y);
+      _position = position;
+      _resume = position.rest != null || position.at != null ? position : null;
+      return position.item;
+    };
+  }
+
   // The end of the space for text: above the footnotes, or if one of them
   // is split, the end of the lines that have to be on the page ([_kept]).
-  int get _bottom => _notes.pending.isNotEmpty ? max(_y, _kept) : _pageBottom - _notes.height;
+  int get _bottom {
+    final int bottom = _notes.pending.isNotEmpty && _column == _pendingColumn
+        ? max(_y, _kept)
+        : _pageBottom - max(_notes.height, _reserve);
+    final int? limit = _limit;
+    return limit == null ? bottom : min(bottom, _regionTop + limit);
+  }
+
+  // The column whose text has the reference to the note that is split.
+  int _pendingColumn = 0;
+
+  // What the notes of [references] need, see [_PageNotes.needed].
+  ({int full, int least}) _needed(List<WoNoteReference> references,
+          {List<WoNoteReference> before = const <WoNoteReference>[]}) =>
+      _forbidden.isNotEmpty && references.any(_forbidden.contains)
+          ? (full: _unlimited, least: _unlimited)
+          : _notes.needed(references, before: before);
 
   // The end of the space for text and footnotes. Where endnotes go on from
   // the page before, Word forgets the height of the line above them.
@@ -576,29 +892,47 @@ class _Paginator {
   int _kept = 0;
 
   // The end of the text on the page, with the space after it.
-  int get _textEnd => _y + (_previous?.spaceAfter ?? 0);
+  int get _textEnd => max(_regionEnd, _y + (_previous?.spaceAfter ?? 0));
 
   void startSection(WoSectionProperties section, {required bool first}) {
     final String type = section.startType;
-    // Before Word 2013 a page with footnotes had no second section.
-    final bool samePage = !first &&
-        (type == 'continuous' || type == 'nextColumn') &&
-        (_notes.height == 0 || document.formats.compatibilityMode >= 15);
+    final bool samePage = !first && goesOnWith(section);
+    final bool nextColumn = !first && type == 'nextColumn' && section.columns == _columns.length &&
+        _column + 1 < _columns.length;
+    _position = (item: 0, line: 0, at: null, rest: null);
+    if (!samePage && !nextColumn) {
+      _pendingBreak = false;
+      if (!first) _endRegion();
+    }
     // the rest of the footnotes gets pages of its own
-    if (!first && !samePage && _notes.pending.isNotEmpty) _newPage(flowed: true);
-    if (!samePage && !first) _notes.close(_page, _textEnd);
+    if (!first && !samePage && !nextColumn && _notes.pending.isNotEmpty) _newPage(flowed: true);
+    if (!samePage && !nextColumn && !first) _notes.close(_page, _textEnd);
     _section = section;
     _notes.startSection(section);
     final int pageWidth = section.pageWidth ?? _defaultPageWidth;
-    _left = (section.marginLeft ?? _defaultMargin).abs();
-    _width = pageWidth - _left - (section.marginRight ?? _defaultMargin).abs();
+    final int left = (section.marginLeft ?? _defaultMargin).abs();
+    final int width = pageWidth - left - (section.marginRight ?? _defaultMargin).abs();
+    final List<_Column> columns = <_Column>[
+      for (final _Column c in section.columnsIn(width)) (x: left + c.x, width: c.width),
+    ];
     final int? start = section.pageNumberStart;
-    if (samePage) {
+    if (samePage || nextColumn) {
       _stories.startSection(section, pages.length - 1);
       // the page keeps its number, but counts as the first one
       if (start != null) _nextNumber = start + 1;
+      if (nextColumn) {
+        _columns = columns;
+        _next(flowed: false);
+        _previous = null;
+        _broken = true;
+        _start = null;
+      } else {
+        _setColumns(columns);
+        _startRegion();
+      }
       return;
     }
+    _setColumns(columns);
     int number = start ?? _nextNumber;
     if (!first) {
       final bool wrongSide = type == 'oddPage' && number.isEven || type == 'evenPage' && number.isOdd;
@@ -618,7 +952,19 @@ class _Paginator {
       _section.pageWidth ?? _defaultPageWidth, _section.pageHeight ?? _defaultPageHeight);
 
   void _newPage({required bool flowed}) {
-    if (pages.isNotEmpty) _notes.close(_page, _textEnd);
+    if (_limit != null) throw const _ColumnsFull();
+    if (_reservedFor.isNotEmpty) {
+      // With the space for its notes the reference is no longer on this
+      // page: without it, and the reference on the next one.
+      _forbidden.addAll(_reservedFor);
+      _layOutAgain(0);
+    }
+    if (pages.isNotEmpty) {
+      _page._changing = false;
+      if (_section == _page.section || _column > 0) _endRegion();
+      _notes.close(_page, _textEnd);
+    }
+    _enterColumn(0);
     do {
       _page = _makePage(_nextNumber++, _stories.sections.length);
       _stories.sections.last.last = pages.length;
@@ -626,13 +972,34 @@ class _Paginator {
       _stories.apply(_page);
       _y = _page.marginTop;
       _separatorHeight = 0;
-      _notes.startPage(_left, _width, _contentHeight);
+      _enterColumn(0);
+      _notes.startPage(_ownNotes ? <_Column>[_columns.first] : _columns, _contentHeight);
+      while (_ownNotes && _notes.pending.isNotEmpty && _column + 1 < _columns.length) {
+        _enterColumn(_column + 1);
+        _notes.startColumn(_page, _columns[_column], _y, _contentHeight);
+      }
+      _regionEnd = _y;
       _notes.show(_page, _y);
       // notes that fill the page: no text on it
     } while (_notes.pending.isNotEmpty);
     _kept = _y;
     _flowed = flowed;
+    _previous = null;
+    _forbidden.clear();
     if (_inEndnotes) _continueEndnotes();
+    _startRegion(onTop: true);
+  }
+
+  // Lays out the region again, with [reserve] twips free for footnotes.
+  Never _layOutAgain(int reserve) {
+    final Set<WoNoteReference> references = <WoNoteReference>{..._reservedFor};
+    final int item = _start!();
+    _reserve = reserve;
+    if (reserve == 0) references.clear();
+    _reservedFor
+      ..clear()
+      ..addAll(references);
+    throw _Again(item);
   }
 
   // Puts the notes with references in [lines] on the page, the text up to
@@ -642,8 +1009,16 @@ class _Paginator {
     for (final (WoNoteReference r, String _) in references) {
       if (!r.isCustom) _notes.counted++;
     }
-    _notes.add(references, _left, _width, _pageBottom - end);
+    final bool whole = _notes.pending.isEmpty;
+    _notes.add(references, _pageBottom - end);
+    if (whole) _pendingColumn = _column;
     _kept = max(_kept, end);
+    final Iterable<WoNoteReference> added = references.map(((WoNoteReference, String) r) => r.$1);
+    if (_column > 0 && !_ownNotes && _notes.height > _reserve && _regionEnd > _pageBottom - _notes.height && _start != null) {
+      _reservedFor.addAll(added);
+      _layOutAgain(_notes.height);
+    }
+    _reservedFor.removeAll(added);
     _notes.show(_page, end);
   }
 
@@ -684,8 +1059,10 @@ class _Paginator {
 
   // The endnotes that follow the section with the index [section], null for
   // none or if they are done.
-  _Items? endnotes(int section, {required bool last}) {
+  // [items]: the text before them.
+  _Items? endnotes(int section, _Items items, {required bool last}) {
     if (_inEndnotes) {
+      closeColumns(items);
       _inEndnotes = false;
       return null;
     }
@@ -709,7 +1086,9 @@ class _Paginator {
       }
       blocks.addAll(note.blocks);
     }
-    final _Items result = items(blocks, sectionBreak: false);
+    final List<_Column> columns = _columns;
+    closeColumns(items);
+    final _Items result = this.items(blocks, sectionBreak: false);
     // the separator stands on the page of the first line below it
     int needed = _textEnd;
     for (int k = 0; k <= separators && k < result.length; k++) {
@@ -719,9 +1098,18 @@ class _Paginator {
           ? item.format.spaceBefore + item.layout.height + item.format.spaceAfter
           : item.format.spaceBefore + _firstLinesHeight(item.layout, all: false);
     }
-    if (needed > _bottom && !_page.isEmpty) _newPage(flowed: true);
+    _position = (item: 0, line: 0, at: null, rest: null);
+    if (needed > _bottom && _y > _page.marginTop) _newPage(flowed: true);
     _inEndnotes = true;
-    return result;
+    _startRegion();
+    if (columns.length == 1) return result;
+    // the separator above all columns
+    for (int k = 0; k < separators; k++) {
+      place(result, k);
+    }
+    _setColumns(columns);
+    _startRegion();
+    return this.items(blocks.sublist(separators), sectionBreak: false);
   }
 
   // The separator above endnotes that go on from the page before.
@@ -730,13 +1118,14 @@ class _Paginator {
     if (separator == null) return;
     final _Note line = _notes.measure(separator, _width, '');
     _target._addPart(_notes._cutter._cutBlocks(line.blocks, _CellAt.start, _unlimited).part, _left, _y);
-    _page._separatorLines = _target.lines.length;
     _y += line.height;
-    _separatorHeight = line.height;
+    if (_columns.length == 1) _separatorHeight = line.height;
   }
 
   // All pages are there: the headers and footers that show their number.
   void finish() {
+    _endRegion();
+    if (pages.isNotEmpty) _page._changing = false;
     if (_notes.pending.isNotEmpty) _newPage(flowed: true);
     if (pages.isNotEmpty) _notes.show(_page, _textEnd);
     for (final WoPage page in pages) {
@@ -747,10 +1136,9 @@ class _Paginator {
   // ------------------------------------------------------------ blocks
 
   // The paragraphs and tables of [blocks], laid out when first needed
-  // (with the width of the current section).
+  // (with the width of the current column).
   _Items items(List<WoBlock> blocks, {required bool sectionBreak}) {
-    final int width = _width;
-    return _Items(_flatBlocks(blocks), (WoBlock block) => switch (block) {
+    return _Items(_flatBlocks(blocks), () => _width, (WoBlock block, int width) => switch (block) {
           final WoParagraph p =>
             _ParagraphItem(p, _layoutOf(p, width)),
           final WoTable t => _TableItem(_tables.measure(t, width)),
@@ -758,13 +1146,29 @@ class _Paginator {
         }, sectionBreak: sectionBreak);
   }
 
-  // Places the item [index] of [items].
-  void place(_Items items, int index) {
-    switch (items[index]) {
-      case final _ParagraphItem p:
-        _paragraph(p, items, index);
-      case final _TableItem t:
-        _table(t.table, items, index);
+  // Places the item [index] of [items]; returns the one to go on with.
+  int place(_Items items, int index) {
+    try {
+      if (_pendingBreak) {
+        _pendingBreak = false;
+        _position = (item: index, line: 0, at: null, rest: null);
+        _newPage(flowed: true);
+      }
+      final _Position? resume = _resume;
+      _resume = null;
+      switch (items[index]) {
+        case final _ParagraphItem p when resume != null:
+          _placeLines(p, index, line: resume.line, rest: resume.rest);
+          _previous = p.format;
+        case final _ParagraphItem p:
+          _paragraph(p, items, index);
+        case final _TableItem t:
+          // (a table that has begun keeps its width)
+          _table(resume?.at?.table ?? t.table, items, index, from: resume?.at?.at);
+      }
+      return index + 1;
+    } on _Again catch (again) {
+      return again.item;
     }
   }
 
@@ -785,7 +1189,7 @@ class _Paginator {
     final int length = layout.lines.length;
     if ((all || layout.format.keepLines) && layout.height <= _contentHeight) return length;
     // what follows a page break is not on this page anyway
-    if (layout.lines.firstOrNull?.end == 'page') return 1;
+    if (_isBreak(layout.lines.firstOrNull?.end)) return 1;
     return min(length, layout.format.widowControl ? 2 : 1);
   }
 
@@ -799,7 +1203,21 @@ class _Paginator {
     ];
   }
 
+  static bool _isBreak(String? end) => end == 'page' || end == 'column';
+
+  // The space between the text before and a paragraph. At the top of a page
+  // the space after the paragraph before is gone, and the space before too
+  // if the text flowed onto the page; at the top of a column further down
+  // it stays.
+  int _spaceAbove(WoParagraphFormat format) {
+    final ({int after, int before}) spacing = _spacing(format);
+    if (!_columnIsEmpty) return max(spacing.after, spacing.before);
+    if (_onTop) return _flowed ? 0 : spacing.before;
+    return _column == 0 ? max(spacing.after, spacing.before) : format.spaceBefore;
+  }
+
   void _paragraph(_ParagraphItem item, _Items items, int index) {
+    _position = (item: index, line: 0, at: null, rest: null);
     final List<WoNoteReference> references = _footnotesOf(item.paragraph);
     if (references.any((WoNoteReference r) => r.isNumberedByPage)) {
       _numberByPage(item.paragraph, references);
@@ -807,26 +1225,24 @@ class _Paginator {
     }
     final WoParagraphFormat format = item.format;
     final WoParagraphLayout layout = item.layout;
-    if (format.pageBreakBefore && !_page.isEmpty) {
+    if (format.pageBreakBefore && !(_columnIsEmpty && _column == 0 && _onTop)) {
       _newPage(flowed: false);
     }
-    final ({int after, int before}) spacing = _spacing(format);
-    // At the top of a page the space after the paragraph before is gone,
-    // and the space before too if the text flowed onto the page.
-    int space = _page.isEmpty ? (_flowed ? 0 : spacing.before) : max(spacing.after, spacing.before);
+    final int space = _spaceAbove(format);
 
     // An empty paragraph with a section break does not start a new page.
-    if (items.sectionBreak && index == items.length - 1 && !_page.isEmpty &&
+    if (items.sectionBreak && index == items.length - 1 && !_columnIsEmpty && _limit == null &&
+        _column + 1 == _columns.length &&
         layout.lines.length == 1 && layout.lines.first.boxes.isEmpty && _y + space + layout.height > _bottom) {
       _target.lines.add(WoPlacedLine._(item.paragraph, layout, layout.lines.first, _left, _bottom - layout.height,
           order: _order++));
-      _y = _bottom;
+      _y = _placedEnd = _bottom;
       _previous = format;
       return;
     }
 
     // Keep lines and keep with next: what has to fit on this page.
-    if (!_page.isEmpty) {
+    if (!_fresh) {
       int needed = space + _firstLinesHeight(layout, all: format.keepLines || format.keepWithNext);
       final List<WoNoteReference> notes = _firstReferences(item, all: format.keepLines || format.keepWithNext);
       if (format.keepWithNext) {
@@ -848,17 +1264,17 @@ class _Paginator {
           previous = next.format;
         }
       }
-      int least = _notes.needed(notes, _width).least;
+      int least = _needed(notes).least;
       if (format.keepWithNext && notes.isNotEmpty && document.formats.compatibilityMode < 15) {
         // Before Word 2013 the whole notes, if a page has space for them.
-        final int full = _notes.needed(notes, _width).full;
+        final int full = _needed(notes).full;
         if (needed - space + full <= _contentHeight) least = full;
       }
       final bool fitsOnEmptyPage = needed - space + (least < _unlimited ? least : 0) <= _contentHeight;
       if (_y + needed + least > _bottom) {
         if (fitsOnEmptyPage) {
-          _newPage(flowed: true);
-          space = 0;
+          _next(flowed: true);
+          return _paragraph(item, items, index);
         }
       } else {
         // a footnote leaves the space for these lines
@@ -866,18 +1282,23 @@ class _Paginator {
       }
     }
     _y += space;
-    _placeLines(item);
+    _placeLines(item, index);
     // The space after is added when the next block starts, so that
     // contextual spacing can drop it.
     _previous = format;
   }
 
-  void _placeLines(_ParagraphItem item) {
-    final int order = _order++;
+  // Places the lines of [item]; [itemIndex] is its place in the items.
+  // [rest]: some are placed already, it goes on with the line [line] of that.
+  void _placeLines(_ParagraphItem item, int itemIndex, {int line = 0, _Rest? rest}) {
+    final int order = rest != null ? _order - 1 : _order++;
+    _split = rest != null;
     final WoParagraph paragraph = item.paragraph;
     final List<WoNoteReference> references = _footnotesOf(paragraph);
-    WoParagraphLayout layout = item.layout;
+    WoParagraphLayout layout = rest?.layout ?? item.layout;
     List<WoLayoutLine> lines = layout.lines;
+    // where the text of the layout begins, if it is not the whole paragraph
+    int start = rest?.from ?? 0;
     final bool widows = item.format.widowControl;
     // Keep lines only where the paragraph fits on a page at all.
     final bool keepLines = item.format.keepLines && layout.height <= _contentHeight;
@@ -886,16 +1307,36 @@ class _Paginator {
     // it starts at [y].
     int endOf(int n, int y) {
       int end = y + lines[n].height;
-      if (_staysWithNext(lines, n, widows)) end += lines[n + 1].height;
+      if (_staysWithNext(lines, n, widows, start)) end += lines[n + 1].height;
       return n == lines.length - 1 ? end + item.format.spaceAfter : end;
     }
 
-    int index = 0;
+    int index = line;
+
+    // Goes on with the line [index] in the current column.
+    void goOn() {
+      _split = index > 0 || start > 0;
+      if (layout.width != _width) {
+        if (index > 0) start = _offsetOf(lines, index, start);
+        if (references.any((WoNoteReference r) => r.isNumberedByPage)) _numberByPage(paragraph, references, from: start);
+        layout = start == 0
+            ? _layoutOf(paragraph, _width)
+            : woLayoutDocumentParagraph(document, paragraph, _width,
+                hyphenation: hyphenation, noteMarks: _pageMarks[paragraph], from: start);
+        index = 0;
+      } else if (start == 0) {
+        layout = _numberedAgain(paragraph, references, layout, index);
+      }
+      lines = layout.lines;
+    }
+
+    if (rest != null) goOn();
     while (index < lines.length) {
       // How many lines fit from here, with their footnotes.
       int fit = 0;
       int y = _y;
       int notes = 0;
+      List<WoNoteReference> before = const <WoNoteReference>[];
       while (index + fit < lines.length) {
         final WoLayoutLine line = lines[index + fit];
         final List<WoNoteReference> own = _referencesIn(line, references);
@@ -903,47 +1344,47 @@ class _Paginator {
         if (own.isEmpty) {
           if (y + line.height + notes > _bottom) break;
         } else {
-          final ({int full, int least}) needed = _notes.needed(own, _width);
-          // the line above the notes counts once
-          final int counted = notes > 0 ? _notes._separatorHeight(_width) : 0;
+          final ({int full, int least}) needed = _needed(own, before: before);
           final int end = max(endOf(index + fit, y), _kept);
-          if (end + notes + needed.full - counted > _bottom) {
-            if (y + line.height + notes + needed.least - counted > _bottom) break;
+          if (end + needed.full > _bottom) {
+            if (y + line.height + needed.least > _bottom) break;
             split = true;
           }
-          notes += needed.full - counted;
+          notes = needed.full;
+          before = <WoNoteReference>[...before, ...own];
         }
         y += line.height;
         fit++;
-        if (line.end == 'page') break;
+        if (_isBreak(line.end)) break;
         if (split) {
           // only what has to stay with this line
           final int n = index + fit - 1;
-          if (_staysWithNext(lines, n, widows) && _referencesIn(lines[n + 1], references).isEmpty) fit++;
+          if (_staysWithNext(lines, n, widows, start) && _referencesIn(lines[n + 1], references).isEmpty) fit++;
           break;
         }
       }
-      final bool pageBreak = fit > 0 && lines[index + fit - 1].end == 'page';
+      final String? lineEnd = fit > 0 ? lines[index + fit - 1].end : null;
+      final bool pageBreak = _isBreak(lineEnd);
       int count = fit;
       if (!pageBreak && index + fit < lines.length && widows && !keepLines) {
         final int remaining = lines.length - index - fit;
         if (remaining == 1 && fit >= 2) count = fit - 1; // no widow
-        if (index == 0 && count == 1 && lines.length > 1) count = 0; // no orphan
+        if (index == 0 && start == 0 && count == 1 && lines.length > 1) count = 0; // no orphan
       }
-      if (keepLines && index == 0 && fit < lines.length && !pageBreak) {
+      if (keepLines && index == 0 && start == 0 && fit < lines.length && !pageBreak) {
         count = 0;
       }
       if (count == 0) {
-        if (_page.isEmpty && _notes.height == 0) {
+        if (_fresh && _notes.height == 0) {
           // Nothing fits on an empty page: take what fits, at least a line.
           count = fit > 0 ? fit : 1;
         } else {
-          _newPage(flowed: true);
-          final WoParagraphLayout numbered = _numberedAgain(paragraph, references, layout, index);
-          if (!identical(numbered, layout)) {
-            layout = numbered;
-            lines = layout.lines;
-          }
+          _position = (item: itemIndex, line: index, at: null, rest: index > 0 || start > 0 ? (layout: layout, from: start) : null);
+          final bool begun = index > 0 || start > 0;
+          if (begun) _previous = null;
+          _next(flowed: true);
+          if (!begun) _y += _spaceAbove(item.format);
+          goOn();
           continue;
         }
       }
@@ -958,22 +1399,32 @@ class _Paginator {
         _target.lines.add(WoPlacedLine._(paragraph, layout, line, _left, _y, order: order));
         _y += line.height;
       }
+      _placedEnd = _y;
       if (own.isNotEmpty) _addNotes(own, max(max(end, _y), _kept));
       index += count;
       if (index < lines.length) {
-        _newPage(flowed: !(count == fit && pageBreak));
-        layout = _numberedAgain(paragraph, references, layout, index);
-        lines = layout.lines;
+        _position = (item: itemIndex, line: index, at: null, rest: index > 0 || start > 0 ? (layout: layout, from: start) : null);
+        _previous = null;
+        final bool broken = count == fit && pageBreak;
+        if (broken && lineEnd == 'page') {
+          _newPage(flowed: false);
+        } else {
+          final bool samePage = _column + 1 < _columns.length;
+          _next(flowed: !broken);
+          if (broken && samePage) _broken = true;
+        }
+        goOn();
       } else if (pageBreak) {
         // A page break at the end of the paragraph.
-        _newPage(flowed: false);
+        _pendingBreak = true;
       }
     }
   }
 
-  // Whether widow control keeps the line [n] on a page with the next one.
-  static bool _staysWithNext(List<WoLayoutLine> lines, int n, bool widows) =>
-      widows && lines.length > 1 && (n == 0 || n == lines.length - 2) && lines[n].end != 'page';
+  // Whether widow control keeps the line [n] on a page with the next one
+  // ([start]: where in the paragraph the lines begin).
+  static bool _staysWithNext(List<WoLayoutLine> lines, int n, bool widows, int start) =>
+      widows && lines.length > 1 && (n == 0 && start == 0 || n == lines.length - 2) && !_isBreak(lines[n].end);
 
   // The layout of [paragraph] with the numbers of notes on a new page that
   // begins with its line [index]; [layout] if they stay or the lines would
@@ -985,6 +1436,18 @@ class _Paginator {
     _numberByPage(paragraph, references, from: from);
     final WoParagraphLayout result = _layoutOf(paragraph, layout.width);
     return index < result.lines.length && _startOf(result.lines[index]) == from ? result : layout;
+  }
+
+  // Where the line [index] begins in the text; [start]: where the lines do.
+  static int _offsetOf(List<WoLayoutLine> lines, int index, int start) {
+    int offset = start;
+    for (int i = 0; i < index; i++) {
+      for (final WoLayoutBox b in lines[i].boxes) {
+        offset = max(offset, b.start + b.length);
+      }
+      if (lines[i].end == 'break' || _isBreak(lines[i].end)) offset++;
+    }
+    return offset;
   }
 
   static int _startOf(WoLayoutLine line) =>
@@ -1025,7 +1488,7 @@ class _Paginator {
     while (references.isNotEmpty) {
       if (split != null && references.length < split.$2.length) return split;
       final ({int full, int least}) needed =
-          _notes.needed(<WoNoteReference>[for (final (WoNoteReference r, String _) in references) r], _width);
+          _needed(<WoNoteReference>[for (final (WoNoteReference r, String _) in references) r]);
       if (result.part.height + needed.full <= available) return (result, references);
       if (result.part.height + needed.least <= available) split = (result, references);
       // one line less
@@ -1037,21 +1500,27 @@ class _Paginator {
     return split ?? (result, references);
   }
 
-  void _table(_Table table, _Items items, int index) {
-    _y += _previous?.spaceAfter ?? 0;
-    _previous = null;
-    if (table.rows.isEmpty) return;
-    _order = _tables.number(table, _order);
+  // Places [table], the item [index]; [from]: where it goes on.
+  void _table(_Table table, _Items items, int index, {_TableAt? from}) {
+    _split = false;
+    if (from == null) {
+      if (!_columnIsEmpty || _column == 0) _y += _previous?.spaceAfter ?? 0;
+      _previous = null;
+      if (table.rows.isEmpty) return;
+      _order = _tables.number(table, _order);
+    }
     final int following = table.rows.last.keepWithNext ? _following(items, index) : 0;
 
-    _TableAt at = _TableAt.start;
+    _TableAt at = from ?? _TableAt.start;
     while (true) {
-      final bool fresh = _page.isEmpty;
+      _position = (item: index, line: 0, at: identical(at, _TableAt.start) ? null : (table: table, at: at), rest: null);
+      final bool fresh = _fresh;
+      final bool top = _columnIsEmpty;
       (_TableCut, List<(WoNoteReference, String)>) cut(bool header) => _cutWithNotes(
           (int available) => _tables.cut(table, at, available,
               fresh: fresh, header: header, following: following, pageHeight: _contentHeight),
           _bottom - _y);
-      final bool header = fresh && table.headers > 0 && at.row >= table.headers;
+      final bool header = top && table.headers > 0 && at.row >= table.headers;
       _TableCut result;
       List<(WoNoteReference, String)> references;
       (result, references) = cut(header);
@@ -1059,15 +1528,17 @@ class _Paginator {
       if (header && result.part.isEmpty) (result, references) = cut(false);
       if (fresh && _notes.height > 0 && result.part.height > _bottom - _y) {
         // the notes from the page before leave no space
-        _newPage(flowed: true);
+        _next(flowed: true);
         continue;
       }
       _target._addPart(result.part, _left + table.left, _y);
       _y += result.part.height;
+      if (!result.part.isEmpty) _placedEnd = _y;
       _addNotes(references, max(_y, _kept));
       if (result.done) break;
       at = result.at;
-      _newPage(flowed: true);
+      _position = (item: index, line: 0, at: identical(at, _TableAt.start) ? null : (table: table, at: at), rest: null);
+      _next(flowed: true);
     }
   }
 }

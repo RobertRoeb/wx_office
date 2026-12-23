@@ -10,6 +10,7 @@ import 'package:wo_docx/wo_docx.dart';
 
 import 'editor_state.dart';
 import 'table_edits.dart' show WoTablePart;
+import 'text_edits.dart' show WoBreakKind;
 
 /// What the commands need from the window.
 abstract interface class WoMainCommandHost {
@@ -136,6 +137,14 @@ abstract interface class WoMainCommandHost {
 
   /// Margins → Custom margins: asks for the margins.
   void customMargins();
+
+  /// Columns: gives the sections of the selection, or the selected text,
+  /// [count] columns.
+  void setColumns(int count);
+
+  /// Breaks: replaces the selection by a break; Blank page: by two page
+  /// breaks.
+  void insertBreak(WoBreakKind kind, {bool blankPage = false});
 
   /// Inserts a table at the caret.
   void insertTable({required int rows, required int columns});
@@ -633,8 +642,23 @@ class _MainCommandFactory {
             (int t) => host.formatParagraphs(WoParagraphSettings(spaceAfter: t.clamp(0, 31680)))),
 
         // ---- Insert ----
-        todo('insert.blank_page', woTrMark('Blank page'), icon: 'insert.blank_page'),
-        todoString('insert.break', woTrMark('Breaks'), 'kind', icon: 'insert.breaks'),
+        WoSimpleCommand(
+            id: 'insert.blank_page',
+            label: woTrMark('Blank page'),
+            icon: 'insert.blank_page',
+            execute: () => host.insertBreak(WoBreakKind.page, blankPage: true),
+            isEnabled: () => !state.inTable),
+        WoCommand<String>(
+            id: 'insert.break',
+            label: woTrMark('Breaks'),
+            icon: 'insert.breaks',
+            codec: const WoStringParamCodec('kind', description: 'page, column, section_next_page or section_continuous'),
+            execute: (String name) {
+              for (final WoBreakKind kind in WoBreakKind.values) {
+                if (kind.name == name) host.insertBreak(kind);
+              }
+            },
+            isEnabled: () => !state.inTable),
         WoCommand<WoTableSize>(
             id: 'insert.table',
             label: woTrMark('Table'),
@@ -770,7 +794,9 @@ class _MainCommandFactory {
             label: woTrMark('Columns'),
             icon: 'layout.columns',
             codec: const WoIntParamCodec('count', description: 'Number of columns'),
-            execute: (int count) => _notImplemented(woTrMark('Columns'))),
+            execute: (int count) {
+              if (count >= 1 && count <= 45) host.setColumns(count);
+            }),
         todoString('layout.line_numbers', woTrMark('Line numbers'), 'mode', icon: 'layout.line_numbers'),
         todoString('layout.hyphenation', woTrMark('Hyphenation'), 'mode', icon: 'layout.hyphenation'),
         // Arrange: only enabled when an object is selected (M7 and later).

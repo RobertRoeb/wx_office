@@ -111,7 +111,7 @@ class WoLayoutLine {
   final List<WoLayoutBox> boxes;
 
   /// How the line ends: `wrap` (the text goes on in the next line),
-  /// `break` (a line break), `page` (a page break), `paragraph` (the last
+  /// `break` (a line break), `page` (a page break), `column` (a column break), `paragraph` (the last
   /// line).
   final String end;
 
@@ -245,7 +245,8 @@ class WoHyphenation {
 /// it the numbers that the document gives them
 /// ([WoDocumentNotes.noteReferencesOf]).
 WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph paragraph, int width,
-    {WoHyphenation? hyphenation, bool inTable = false, WoPageNumbers? pageNumbers, Map<int, String>? noteMarks}) {
+    {WoHyphenation? hyphenation, bool inTable = false, WoPageNumbers? pageNumbers, Map<int, String>? noteMarks,
+    int from = 0}) {
   noteMarks ??= woNoteMarks(document, paragraph);
   final WoFormats formats = document.formats;
   final List<WoLayoutRun> runs = <WoLayoutRun>[];
@@ -314,6 +315,7 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     label: document.listLabel(paragraph),
     pageBreaks: !inTable,
     noteMarks: noteMarks,
+    from: from,
   );
 }
 
@@ -395,7 +397,12 @@ List<_FieldText> _fieldTexts(WoParagraph paragraph, WoPageNumbers numbers) {
 /// An object whose offset is in [noteMarks] is the reference to a note: it
 /// shows that text, as a part of the word before it.
 ///
-/// Without [pageBreaks], `\f` in the text takes no space and ends no line.
+/// Without [pageBreaks], `\f` and U+000E in the text take no space
+/// and end no line.
+///
+/// With [from] the layout begins with the text at that offset, as in the
+/// middle of the paragraph: for the rest of one that goes on in a column of
+/// another width.
 ///
 /// Open: right-to-left text, East Asian line breaking, text wrapping
 /// around floating drawings.
@@ -411,11 +418,20 @@ WoParagraphLayout woLayoutParagraph({
   WoListLabel? label,
   bool pageBreaks = true,
   Map<int, String> noteMarks = const <int, String>{},
+  int from = 0,
 }) {
   final _LineBreaker breaker = _LineBreaker(
       format, markFormat, width, defaultTabStop, format.suppressAutoHyphens ? null : hyphenation,
       compressSpaces: compressSpaces && (format.alignment == 'both' || format.alignment == 'distribute'));
-  breaker.run(_fragments(runs, objects, noteMarks, pageBreaks: pageBreaks), label: label);
+  List<_Fragment> fragments = _fragments(runs, objects, noteMarks, pageBreaks: pageBreaks);
+  if (from > 0) {
+    breaker.atStart = false;
+    fragments = <_Fragment>[
+      for (final _Fragment f in fragments)
+        if (f.start + f.length > from) f.from(from),
+    ];
+  }
+  breaker.run(fragments, label: from > 0 ? null : label);
   return WoParagraphLayout._(breaker.lines, format, width, label?.text, noteMarks);
 }
 
@@ -441,7 +457,7 @@ class _Fragment {
   // Soft hyphen: zero width, a break opportunity that shows a hyphen.
   bool softHyphen = false;
 
-  // A line ends after it: 'break' or 'page'.
+  // A line ends after it: 'break', 'page' or 'column'.
   String? lineEnd;
 
   // The object of an object fragment, if known.
@@ -458,6 +474,12 @@ class _Fragment {
     }
     return _width(text, format, metrics, fontSize);
   }
+
+  // The part from [offset] in the text on.
+  _Fragment from(int offset) => offset <= start || text.length != length
+      ? this
+      : (_Fragment(kind, text.substring(offset - start), offset, length - (offset - start), format, metrics, fontSize, shift)
+        ..breakAfter = breakAfter);
 
   WoLayoutBox box() => WoLayoutBox._(
         kind: kind,
@@ -517,7 +539,7 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, M
 
     for (final int c in run.text.runes) {
       final int length = c > 0xFFFF ? 2 : 1;
-      if (c == 0x09 || c == 0x0A || c == 0x0C || c == 0xAD || c == 0xFFFC) {
+      if (c == 0x09 || c == 0x0A || c == 0x0C || c == 0x0E || c == 0xAD || c == 0xFFFC) {
         flush();
         final String? mark = c == 0xFFFC ? noteMarks[position] : null;
         if (mark != null) {
@@ -533,6 +555,7 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, M
         if (c == 0xFFFC) f.object = objects[position];
         if (c == 0x0A) f.lineEnd = 'break';
         if (c == 0x0C && pageBreaks) f.lineEnd = 'page';
+        if (c == 0x0E && pageBreaks) f.lineEnd = 'column';
         if (c == 0xAD) {
           f.softHyphen = true;
           f.breakAfter = true;
@@ -610,7 +633,10 @@ class _LineBreaker {
   // after it: the tab box, its stop and the index of the first box after it.
   ({WoLayoutBox tab, int stop, String alignment, int first})? _pendingTab;
 
-  bool get _firstLine => lines.isEmpty;
+  // Whether the text starts with that of the paragraph.
+  bool atStart = true;
+
+  bool get _firstLine => atStart && lines.isEmpty;
 
   int get _left => format.indentLeft + (_firstLine ? format.indentFirstLine : 0);
 
@@ -669,7 +695,9 @@ class _LineBreaker {
       }
       i = k;
     }
-    _endLine('paragraph');
+    // Behind a page break at its end the paragraph has no line on the next
+    // page (behind a column break it has one).
+    if (fragments.lastOrNull?.lineEnd != 'page') _endLine('paragraph');
     _verticalMetrics();
   }
 

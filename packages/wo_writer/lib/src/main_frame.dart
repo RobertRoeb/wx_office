@@ -356,6 +356,23 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   }
 
   @override
+  void setColumns(int count) {
+    _edit((WoHistory history, WoViewSelection selection) => woSetColumns(history, selection, count));
+  }
+
+  @override
+  void insertBreak(WoBreakKind kind, {bool blankPage = false}) {
+    _edit((WoHistory history, WoViewSelection selection) {
+      try {
+        return woInsertBreak(history, selection, kind, blankPage: blankPage);
+      } on WoDocxException {
+        showMessage(woTr('Breaks cannot be inserted here.'));
+        return null;
+      }
+    });
+  }
+
+  @override
   void customMargins() {
     final WoViewSelection? selection = _document.selection;
     if (selection == null) return;

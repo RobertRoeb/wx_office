@@ -145,7 +145,8 @@ final class WoRun extends WoInline {
   WoRunProperties get properties => WoRunProperties._(this);
 
   /// The text of the run: `w:t`, a tab as `\t`, a line break (`w:br`,
-  /// `w:cr`) as `\n`, a page break as `\f` (as in Word), non-breaking and soft hyphens as U+2011 and U+00AD,
+  /// `w:cr`) as `\n`, a page break as `\f` and a column break
+  /// as U+000E (as in Word), non-breaking and soft hyphens as U+2011 and U+00AD,
   /// and [woObjectCharacter] for drawings, symbols, footnote and endnote
   /// references and other objects. Field codes and deleted text are not
   /// part of it.
@@ -167,7 +168,7 @@ final class WoRun extends WoInline {
     return switch (element.name.local) {
       't' => element.innerText,
       'tab' || 'ptab' => '\t',
-      'br' => _attrW(element, 'type') == 'page' ? '\f' : '\n',
+      'br' => switch (_attrW(element, 'type')) { 'page' => '\f', 'column' => '\x0E', _ => '\n' },
       'cr' => '\n',
       'noBreakHyphen' => '\u2011',
       'softHyphen' => '\u00AD',
@@ -262,7 +263,8 @@ final class WoRun extends WoInline {
       .every((XmlElement e) => e.name.namespaceUri == woNsW && _textOnly.contains(e.name.local));
 
   /// Replaces the text of the run, the reverse of the getter: `\t` becomes
-  /// a tab, `\n` a line break, `\f` a page break, U+2011 and U+00AD a
+  /// a tab, `\n` a line break, `\f` a page break, U+000E a
+  /// column break, U+2011 and U+00AD a
   /// non-breaking and a soft hyphen. The properties stay. Throws a
   /// [WoDocxException] if the run has other content ([isTextOnly] is false),
   /// which would be lost, or if [value] holds [woObjectCharacter] or a
@@ -274,7 +276,7 @@ final class WoRun extends WoInline {
       throw const WoDocxException('the run has content other than text');
     }
     for (final int rune in value.runes) {
-      if (rune != 0x0c && (!_isXmlChar(rune) || rune == 0x0d || rune == 0xfffc)) {
+      if (rune != 0x0c && rune != 0x0e && (!_isXmlChar(rune) || rune == 0x0d || rune == 0xfffc)) {
         throw WoDocxException('character U+${rune.toRadixString(16).padLeft(4, '0')} cannot be run text');
       }
     }
@@ -305,6 +307,9 @@ final class WoRun extends WoInline {
         case 0x0c: // \f
           flush();
           _element.children.add(_newW(_element, 'br')..attributes.add(_newAttrW(_element, 'type', 'page')));
+        case 0x0e:
+          flush();
+          _element.children.add(_newW(_element, 'br')..attributes.add(_newAttrW(_element, 'type', 'column')));
         case 0x2011:
           flush();
           _element.children.add(_newW(_element, 'noBreakHyphen'));
