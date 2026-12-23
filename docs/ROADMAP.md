@@ -29,6 +29,12 @@ documents without losing anything, with identical layout in all three ports.
     wxWidgets. Missing for it in wxDart: `getFieldRect()` in all three
     ports; in Web and Flutter `WxStatusBar` derives from `WxEvtHandler`,
     not from a window, so it can have neither children nor size events.
+    Tested on 2026-12-23 (`../wx_dart/samples/status_bar_control`: a
+    button as a child of the frame, placed in the frame's size event at
+    y = client height): works in Native macOS. In Web the button is cut
+    off by `overflow: hidden` of `.wxc-client` (works without it). In
+    Flutter it is not visible: `WxFrame.getClientSize()` includes the
+    status bar, and the frame's children are in a `Stack` above it.
   - Or one status bar in wo_shell for both programs, with the zoom of
     paint (paint has a panel with three texts now).
   - `WxStatusBar.setFieldsCount()` in Native: proposal for the generator
