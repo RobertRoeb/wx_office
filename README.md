@@ -12,6 +12,8 @@ flutter pub get
 wxDart Flutter and wxDart Native, the bridge library, Windows and Linux, and
 working with the sources of wxDart: see [wx_dart_port/README.md](wx_dart_port/README.md).
 
+Installers for Windows and macOS, .deb and .rpm: see [packaging/README.md](packaging/README.md).
+
 The hyphenation patterns in `apps/office/lib/assets/hyphen` are a copy of
 `packages/wo_hyphen/data`. When they change there, update the copy:
 `cp packages/wo_hyphen/data/* apps/office/lib/assets/hyphen/`.

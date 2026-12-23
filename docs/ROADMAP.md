@@ -2693,6 +2693,11 @@ At the very end, like the collaboration features (M8).
   line and page breaks then differ from Word. No Aptos metrics in the
   package, no per word stretching. Using an installed Aptos where there
   is one is left to M9 (local fonts).
+- Packaging (2026-12-23): scripts in `packaging/` (Inno Setup, pkgbuild,
+  dpkg-deb, rpmbuild), all with wxDart Native. Only the macOS package was
+  built for real; Windows and Linux are still to be tried on those systems.
+  Open: signing, opening a file given on the command line and then the file
+  type `.docx`, `MAINTAINER` of the .deb.
 
 ## Open questions
 - Which CRDT package [yjs_dart](https://pub.dev/packages/yjs_dart)?
