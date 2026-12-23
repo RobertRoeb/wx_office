@@ -2002,6 +2002,25 @@ Proposed 2026-12-20 (may change as the work shows):
 ## M7 — PDF export ☐
 - European scripts first
 - later CJK; fonts embedded as subsets (in wxDart)
+- ☑ **M7.1 Embedded fonts in wxDart** (2026-12-23, for a wxDart PR, not
+  committed by Claude): `lib/common/pdf/pdf_truetype.dart`, shared by the
+  three ports. `WxPDFTrueTypeFont.parse(bytes)`, `WxPDFFont.trueType()`,
+  `WxPDFGraphicsContext.registerFont()` (for `WxFont` by face name, also
+  in place of another font: Arial → Liberation Sans). Subset with the
+  characters used, text searchable (`/ToUnicode`).
+  - Tests and sample in `../wx_dart/samples/pdf_fonts` (7 tests); the
+    same bytes in Web, Flutter macOS and Native macOS; text and picture
+    checked with macOS PDFKit, also with 156 fonts of the system.
+  - Liberation has no U+2011, Carlito neither U+00A0 nor U+2011: wxDart
+    draws the normal space and hyphen. Check that wo_layout measures them
+    the same way.
+  - Not yet: kerning (the layout measures with it), CFF fonts (`.otf`),
+    fallback fonts, shaping. Not tested in Acrobat, on Windows and Linux.
+- ☐ **M7.2 Pages to PDF** in the writer: draw the pages of wo_layout into
+  a `WxPDFGraphicsContext`, positions from the layout incl. kerning,
+  bundled fonts; compression in Web needs package:archive (`deflate:`)
+- ☐ **M7.3** Command and backstage page "Export", progress and cancel,
+  comparison with the PDF of Word
 
 ## M8 — Tables, headers/footers, table of contents ☐
 - Page breaks, column breaks, section breaks
