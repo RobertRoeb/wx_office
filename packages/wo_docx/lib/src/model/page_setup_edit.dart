@@ -67,8 +67,11 @@ class WoPageSetup {
 ///
 /// A section without size or margins in the file gets Word's defaults
 /// first (A4 is not assumed: US Letter, 12240 × 15840, and margins of one
-/// inch, as Word reads such a file). The margins stay where they are when
-/// the orientation changes. Refused ([WoDocxException]) when less than half
+/// inch, as Word reads such a file). When [WoPageSetup.landscape] turns the
+/// page, the margins turn with it as in Word: to landscape, the top margin
+/// becomes the left one, right → top, bottom → right, left → bottom; to
+/// portrait the other way round. Margins given in [setup] are those of the
+/// turned page. Refused ([WoDocxException]) when less than half
 /// an inch would be left for the text, or a value is not positive.
 /// [caret] is where the caret stays (the text does not change).
 final class WoSetPageSetup extends WoEdit {
@@ -135,10 +138,27 @@ extension on WoDocument {
       width = height;
       height = w;
     }
-    final int top = setup.marginTop ?? old.marginTop ?? _defaultSectionMargin;
-    final int bottom = setup.marginBottom ?? old.marginBottom ?? _defaultSectionMargin;
-    final int left = setup.marginLeft ?? old.marginLeft ?? _defaultSectionMargin;
-    final int right = setup.marginRight ?? old.marginRight ?? _defaultSectionMargin;
+    int top = old.marginTop ?? _defaultSectionMargin;
+    int bottom = old.marginBottom ?? _defaultSectionMargin;
+    int left = old.marginLeft ?? _defaultSectionMargin;
+    int right = old.marginRight ?? _defaultSectionMargin;
+    // The margins turn with the page (measured in Word for Mac). The shape
+    // of the page counts, not w:orient, which may be missing. A negative
+    // margin means something else at the top and bottom (text may not push
+    // it) than at the sides (text beyond the edge), so the sign is not kept.
+    final int oldWidth = old.pageWidth ?? _defaultSectionWidth;
+    final int oldHeight = old.pageHeight ?? _defaultSectionHeight;
+    if (setup.landscape != null && oldWidth != oldHeight && (oldWidth > oldHeight) != landscape) {
+      final int sideLeft = left < 0 ? 0 : left;
+      final int sideRight = right < 0 ? 0 : right;
+      (top, bottom, left, right) = landscape
+          ? (sideRight, sideLeft, top.abs(), bottom.abs())
+          : (sideLeft, sideRight, bottom.abs(), top.abs());
+    }
+    top = setup.marginTop ?? top;
+    bottom = setup.marginBottom ?? bottom;
+    left = setup.marginLeft ?? left;
+    right = setup.marginRight ?? right;
     // (a negative top or bottom margin is one that text may not push)
     if (width - left - right < _minimumTextExtent || height - top.abs() - bottom.abs() < _minimumTextExtent) {
       throw const WoDocxException('the margins leave too little room for the text');

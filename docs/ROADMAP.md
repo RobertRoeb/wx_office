@@ -1709,10 +1709,16 @@ Proposed 2026-12-20 (may change as the work shows):
     no console errors), Native macOS (custom margins dialog, landscape;
     the ribbon's popup menus need full-screen computer use). Flutter
     analysed only.
-  - Limits: the margins do not turn with the orientation (Word turns
-    them); no check marks for the current choice in the menus; no page
+  - Limits: no check marks for the current choice in the menus; no page
     setup dialog with paper size and "apply to"; columns, line numbers
     and the other buttons of the group are still placeholders.
+  - ☑ (2026-12-23) The margins turn with the orientation as in Word
+    (`WoSetPageSetup`; measured in Word for Mac: top, bottom, left, right
+    40, 50, 60, 70 pt become 70, 60, 40, 50 in landscape, and the old ones
+    again in portrait). The gutter and the header and footer distances
+    stay. Test in `page_setup_test.dart`; wo_docx 210 tests pass; checked
+    in Web (Wide, landscape). Pure Dart, so the same in Native and
+    Flutter (not run there).
 
 - M5 is complete with M5.6 (2026-12-22).
 

@@ -81,6 +81,32 @@ void main() {
     expect(body(d), contains('<w:pgSz w:w="12240" w:h="15840"/>'));
   });
 
+  test('the margins turn with the page, as in Word', () {
+    final WoDocument d = doc('<w:p><w:r><w:t>one</w:t></w:r></w:p>$sect');
+    (int?, int?, int?, int?) margins() {
+      final WoSectionProperties p = d.sections.single.properties;
+      return (p.marginTop, p.marginBottom, p.marginLeft, p.marginRight);
+    }
+
+    // measured in Word for Mac: 40, 50, 60, 70 pt become 70, 60, 40, 50
+    setup(d, 0, const WoPageSetup(marginTop: 800, marginBottom: 1000, marginLeft: 1200, marginRight: 1400));
+    final WoChange c = setup(d, 0, const WoPageSetup(landscape: true));
+    expect(margins(), (1400, 1200, 800, 1000));
+    c.undo();
+    expect(margins(), (800, 1000, 1200, 1400));
+    c.redo();
+    // landscape already, or only another paper size: nothing turns
+    setup(d, 0, const WoPageSetup(landscape: true));
+    setup(d, 0, const WoPageSetup(pageWidth: 12240, pageHeight: 15840));
+    expect(margins(), (1400, 1200, 800, 1000));
+    // back: the margins from before
+    setup(d, 0, const WoPageSetup(landscape: false));
+    expect(margins(), (800, 1000, 1200, 1400));
+    // given margins are those of the turned page
+    setup(d, 0, const WoPageSetup(landscape: true, marginLeft: 500));
+    expect(margins(), (1400, 1200, 500, 1000));
+  });
+
   test('a body without section properties gets them, in schema order', () {
     final WoDocument d = doc('<w:p><w:r><w:t>one</w:t></w:r></w:p>');
     final String before = bodyXml(d);
