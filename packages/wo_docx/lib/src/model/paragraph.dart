@@ -32,20 +32,33 @@ final class WoParagraph extends WoBlock {
   /// The text of the paragraph (see [WoRun.text]).
   String get text => runs.map((WoRun r) => r.text).join();
 
+  /// The fields that begin and end in the paragraph, also fields in fields,
+  /// in the order in which they begin.
+  List<WoField> get fields => _FieldReader(document).read(_element);
+
   static Iterable<XmlElement> _runElements(XmlElement parent) sync* {
+    for (final XmlElement element in _inlineElements(parent)) {
+      if (element.name.local == 'r') {
+        yield element;
+      } else {
+        yield* _runElements(element);
+      }
+    }
+  }
+
+  // The runs in [parent] and the elements that hold runs.
+  static Iterable<XmlElement> _inlineElements(XmlElement parent) sync* {
     for (final XmlElement element in parent.childElements) {
       if (element.name.namespaceUri != woNsW) {
         continue;
       }
       switch (element.name.local) {
-        case 'r':
+        case 'r' || 'hyperlink' || 'fldSimple' || 'smartTag' || 'ins' || 'customXml' || 'moveTo' || 'dir' || 'bdo':
           yield element;
-        case 'hyperlink' || 'fldSimple' || 'smartTag' || 'ins' || 'customXml' || 'moveTo' || 'dir' || 'bdo':
-          yield* _runElements(element);
         case 'sdt':
           final XmlElement? content = _childW(element, 'sdtContent');
           if (content != null) {
-            yield* _runElements(content);
+            yield content;
           }
       }
     }
@@ -140,30 +153,26 @@ final class WoRun extends WoInline {
   static String _textOf(XmlElement run) {
     final StringBuffer buffer = StringBuffer();
     for (final XmlElement element in run.childElements) {
-      if (element.name.namespaceUri != woNsW) {
-        if (element.name.local == 'AlternateContent') {
-          buffer.write(woObjectCharacter);
-        }
-        continue;
-      }
-      switch (element.name.local) {
-        case 't':
-          buffer.write(element.innerText);
-        case 'tab' || 'ptab':
-          buffer.write('\t');
-        case 'br':
-          buffer.write(_attrW(element, 'type') == 'page' ? '\f' : '\n');
-        case 'cr':
-          buffer.write('\n');
-        case 'noBreakHyphen':
-          buffer.write('\u2011');
-        case 'softHyphen':
-          buffer.write('\u00AD');
-        case 'drawing' || 'pict' || 'object' || 'sym' || 'footnoteReference' || 'endnoteReference':
-          buffer.write(woObjectCharacter);
-      }
+      buffer.write(_textOfElement(element));
     }
     return buffer.toString();
+  }
+
+  // The text of an [element] of a run.
+  static String _textOfElement(XmlElement element) {
+    if (element.name.namespaceUri != woNsW) {
+      return element.name.local == 'AlternateContent' ? woObjectCharacter : '';
+    }
+    return switch (element.name.local) {
+      't' => element.innerText,
+      'tab' || 'ptab' => '\t',
+      'br' => _attrW(element, 'type') == 'page' ? '\f' : '\n',
+      'cr' => '\n',
+      'noBreakHyphen' => '\u2011',
+      'softHyphen' => '\u00AD',
+      'drawing' || 'pict' || 'object' || 'sym' || 'footnoteReference' || 'endnoteReference' => woObjectCharacter,
+      _ => '',
+    };
   }
 
   /// The objects of the run, one for each [woObjectCharacter] in [text], in

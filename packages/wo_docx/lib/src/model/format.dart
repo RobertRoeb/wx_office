@@ -381,6 +381,8 @@ class WoFormats {
       _autoHyphenation = hyphenation != null && _onOff(hyphenation);
       _hyphenationZone = _int(_childValW(root, 'hyphenationZone')) ?? 360;
       _consecutiveHyphenLimit = _int(_childValW(root, 'consecutiveHyphenLimit')) ?? 0;
+      final XmlElement? evenAndOdd = _childW(root, 'evenAndOddHeaders');
+      _evenAndOddHeaders = evenAndOdd != null && _onOff(evenAndOdd);
       final XmlElement? caps = _childW(root, 'doNotHyphenateCaps');
       _doNotHyphenateCaps = caps != null && _onOff(caps);
       final XmlElement? mapping = _childW(root, 'clrSchemeMapping');
@@ -424,6 +426,7 @@ class WoFormats {
   bool _autoHyphenation = false;
   int _hyphenationZone = 360;
   int _consecutiveHyphenLimit = 0;
+  bool _evenAndOddHeaders = false;
   bool _doNotHyphenateCaps = false;
   int _compatibilityMode = 0;
 
@@ -434,6 +437,10 @@ class WoFormats {
   /// Whether the document asks for automatic hyphenation
   /// (`w:autoHyphenation`).
   bool get autoHyphenation => _autoHyphenation;
+
+  /// Whether even pages have their own headers and footers
+  /// (`w:evenAndOddHeaders`), those of the type `even`.
+  bool get evenAndOddHeaders => _evenAndOddHeaders;
 
   /// The hyphenation zone in twips (`w:hyphenationZone`, 360 = a quarter
   /// inch if not given): a word is hyphenated only where the line would

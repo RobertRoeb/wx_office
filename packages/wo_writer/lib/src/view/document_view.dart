@@ -365,6 +365,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       // only arrive when the layout is done)
       _timer = Timer(const Duration(milliseconds: 1), () => _layoutSlice(job));
     } else {
+      refresh(); // the number of pages in headers and footers
       _completeFinished(job.pages);
     }
   }
@@ -403,7 +404,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _fontsChecked = complete > from ? complete : from;
     for (int i = from; i < pages.length; i++) {
       final WoPage page = pages[i];
-      for (final WoPlacedLine placed in page.lines) {
+      for (final WoPlacedLine placed in page.contents.expand((WoPlacedContent c) => c.lines)) {
         for (final WoLayoutBox box in placed.line.boxes) {
           if (box.kind != WoBoxKind.text && box.kind != WoBoxKind.hyphen) continue;
           final String? file = WxBundledResources.fontFile(box.metrics.family,
@@ -1251,6 +1252,9 @@ class _ScreenPainter extends WxPagePainter {
 
   final WxDocumentView _view;
   final WxPaintDC _dc;
+
+  @override
+  bool get paleHeaders => true;
 
   @override
   void drawText(WoLayoutBox box, double x, double baseline) =>

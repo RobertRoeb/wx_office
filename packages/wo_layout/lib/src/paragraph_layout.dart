@@ -231,23 +231,60 @@ class WoHyphenation {
 /// Lays out [paragraph] of [document] in a text area [width] twips wide,
 /// with automatic [hyphenation] if given (see [WoHyphenation.of]). In a
 /// table cell ([inTable]) page breaks in the text do nothing, as in Word.
+///
+/// With [pageNumbers] (in headers and footers) the page number fields show
+/// these numbers instead of their last results; the offsets of the boxes
+/// ([WoLayoutBox.start]) then count in the text shown, not in that of
+/// the paragraph.
 WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph paragraph, int width,
-    {WoHyphenation? hyphenation, bool inTable = false}) {
+    {WoHyphenation? hyphenation, bool inTable = false, WoPageNumbers? pageNumbers}) {
   final WoFormats formats = document.formats;
   final List<WoLayoutRun> runs = <WoLayoutRun>[];
   final Map<int, WoObject> objects = <int, WoObject>{};
-  int offset = 0;
+  final List<_FieldText> fields =
+      pageNumbers == null ? const <_FieldText>[] : _fieldTexts(paragraph, pageNumbers);
+  int offset = 0; // in the text of the paragraph
+  int shown = 0; // in the text shown
+  int next = 0; // the next of the fields
+
+  void addField() {
+    final _FieldText field = fields[next++];
+    if (field.text.isEmpty) return;
+    final WoRun? run = field.run;
+    runs.add((
+      text: field.text,
+      format: run == null ? formats.paragraphMarkFormat(paragraph) : formats.runFormat(paragraph, run),
+    ));
+    shown += field.text.length;
+  }
+
   for (final WoRun run in paragraph.runs) {
     final String text = run.text;
-    runs.add((text: text, format: formats.runFormat(paragraph, run)));
-    if (text.contains(woObjectCharacter)) {
-      final List<WoObject> list = run.objects;
-      int k = 0;
-      for (int i = 0; i < text.length; i++) {
-        if (text.codeUnitAt(i) == 0xFFFC && k < list.length) objects[offset + i] = list[k++];
-      }
+    final List<WoObject> list = text.contains(woObjectCharacter) ? run.objects : const <WoObject>[];
+    int k = 0;
+    final StringBuffer kept = StringBuffer();
+    void flush() {
+      if (kept.isEmpty) return;
+      runs.add((text: kept.toString(), format: formats.runFormat(paragraph, run)));
+      kept.clear();
     }
-    offset += text.length;
+
+    for (int i = 0; i < text.length; i++, offset++) {
+      while (next < fields.length && fields[next].end <= offset) {
+        flush();
+        addField();
+      }
+      final int c = text.codeUnitAt(i);
+      final WoObject? object = c == 0xFFFC && k < list.length ? list[k++] : null;
+      if (next < fields.length && fields[next].begin <= offset) continue;
+      if (object != null) objects[shown] = object;
+      kept.writeCharCode(c);
+      shown++;
+    }
+    flush();
+  }
+  while (next < fields.length) {
+    addField();
   }
   return woLayoutParagraph(
     format: formats.paragraphFormat(paragraph),
@@ -261,6 +298,29 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     label: document.listLabel(paragraph),
     pageBreaks: !inTable,
   );
+}
+
+// What is shown instead of the text of a paragraph from [begin] to [end],
+// with the formatting of [run].
+typedef _FieldText = ({int begin, int end, String text, WoRun? run});
+
+// The page number fields of [paragraph] with their new results, and what
+// is not shown of other fields (fields in their instructions).
+List<_FieldText> _fieldTexts(WoParagraph paragraph, WoPageNumbers numbers) {
+  final List<_FieldText> result = <_FieldText>[];
+  int end = 0;
+  for (final WoField f in paragraph.fields) {
+    if (f.inInstruction || f.begin < end) continue; // part of the field before
+    final String? text = f.pageText(numbers);
+    if (text != null) {
+      result.add((begin: f.begin, end: f.end, text: text, run: f.formatRun));
+      end = f.end;
+    } else if (f.start > f.begin) {
+      result.add((begin: f.begin, end: f.start, text: '', run: null));
+      end = f.start;
+    }
+  }
+  return result;
 }
 
 /// Breaks [runs] into lines of a text area [width] twips wide, with the

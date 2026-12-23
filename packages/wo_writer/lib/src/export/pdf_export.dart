@@ -58,7 +58,7 @@ String? _fileOf(WoLayoutBox box) => WxBundledResources.fontFile(box.metrics.fami
 Future<Map<String, WxPDFTrueTypeFont>> _loadFonts(List<WoPage> pages) async {
   final Set<String> files = <String>{};
   for (final WoPage page in pages) {
-    for (final WoPlacedLine placed in page.lines) {
+    for (final WoPlacedLine placed in page.contents.expand((WoPlacedContent c) => c.lines)) {
       for (final WoLayoutBox box in placed.line.boxes) {
         if (box.text.isEmpty && box.kind != WoBoxKind.space) continue;
         final String? file = _fileOf(box);

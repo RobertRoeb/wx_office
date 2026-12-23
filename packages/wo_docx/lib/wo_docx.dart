@@ -32,6 +32,7 @@ part 'src/model/format.dart';
 part 'src/model/format_edit.dart';
 part 'src/model/page_setup_edit.dart';
 part 'src/model/paragraph_edit.dart';
+part 'src/model/header_footer.dart';
 part 'src/model/numbering.dart';
 part 'src/model/list_edit.dart';
 part 'src/model/style_edit.dart';

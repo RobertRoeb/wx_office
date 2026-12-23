@@ -131,6 +131,12 @@ class WoDocument {
     return result;
   }
 
+  /// The header or footer in [part] (a value of
+  /// [WoSectionProperties.headerParts] or [WoSectionProperties.footerParts]),
+  /// or null if the file does not have the part.
+  WoHeaderFooter? headerFooter(String part) =>
+      package.hasPart(part) ? WoHeaderFooter._(this, part, package.xmlOf(part).rootElement) : null;
+
   /// All paragraphs of the body in reading order, also those in tables and
   /// content controls.
   Iterable<WoParagraph> get paragraphs => body.paragraphs;
@@ -157,7 +163,8 @@ class WoDocument {
   WoFormats? _formats;
 
   /// The label of [paragraph] if it is in a list (a numbered paragraph of
-  /// the body), else null. The numbers are counted over the whole body in
+  /// the body, a header or a footer), else null. Every header and footer is
+  /// counted for itself. The numbers are counted over the whole body in
   /// reading order, as Word does: lists that share an abstract numbering
   /// continue each other's numbers, a list with a start override starts
   /// again where it is first used, and a level starts again after a higher
@@ -344,11 +351,29 @@ class WoSectionProperties {
   /// The number of text columns (`w:cols/@w:num`), 1 if not given.
   int get columns => _int(_attrW(_child('cols'), 'num')) ?? 1;
 
-  /// The parts with the headers of the section, by type (`default`,
-  /// `first`, `even`).
+  /// Whether the first page of the section has its own header and footer
+  /// (`w:titlePg`), those of the type `first`.
+  bool get titlePage {
+    final XmlElement? element = _child('titlePg');
+    return element != null && _onOff(element);
+  }
+
+  /// The number of the first page of the section (`w:pgNumType/@w:start`),
+  /// or null if the numbers of the section before go on.
+  int? get pageNumberStart => _int(_attrW(_child('pgNumType'), 'start'));
+
+  /// The format of the page numbers (`w:pgNumType/@w:fmt`, e.g.
+  /// `lowerRoman`), null for decimal. It counts for this section only.
+  String? get pageNumberFormat => _attrW(_child('pgNumType'), 'fmt');
+
+  /// The parts with the headers of the section, by type: `default` (all
+  /// pages without one of the other types), `first` (the first page, with
+  /// [titlePage]) and `even` (even pages, with
+  /// [WoFormats.evenAndOddHeaders]). A type not given is that of the section
+  /// before; if there is none either, the page has no header.
   Map<String, String> get headerParts => _references('headerReference');
 
-  /// The parts with the footers of the section, by type.
+  /// The parts with the footers of the section, by type as in [headerParts].
   Map<String, String> get footerParts => _references('footerReference');
 
   Map<String, String> _references(String local) {

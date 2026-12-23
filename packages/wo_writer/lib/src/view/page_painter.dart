@@ -35,6 +35,13 @@ abstract class WxPagePainter {
   /// Whether backgrounds of text are rounded to whole units.
   final bool wholePixels;
 
+  /// Whether headers and footers are drawn in paler colours, as Word shows
+  /// them while the body text is edited.
+  bool get paleHeaders => false;
+
+  // Whether a header or footer is being drawn in paler colours.
+  bool _pale = false;
+
   double _pixels(int twips) => twips * unitsPerTwip;
 
   double _round(double v) => wholePixels ? v.roundToDouble() : v;
@@ -45,9 +52,18 @@ abstract class WxPagePainter {
   /// Called for the spaces between words; draws nothing.
   void drawSpace(WoLayoutBox box, double x, double baseline) {}
 
-  /// Draws the content of [page] with its top left corner at [left], [top];
-  /// [drawBehindText] is called after the backgrounds (for the selection).
+  /// Draws the content of [page] with its top left corner at [left], [top]:
+  /// the header and the footer (see [paleHeaders]), then the body text;
+  /// [drawBehindText] is called after its backgrounds (for the selection).
   void drawPage(WoPage page, double left, double top, {void Function()? drawBehindText}) {
+    _pale = paleHeaders;
+    if (page.header != null) _drawContent(page.header!, left, top);
+    if (page.footer != null) _drawContent(page.footer!, left, top);
+    _pale = false;
+    _drawContent(page, left, top, drawBehindText: drawBehindText);
+  }
+
+  void _drawContent(WoPlacedContent page, double left, double top, {void Function()? drawBehindText}) {
     gc.setPen(wxTRANSPARENT_PEN);
     // backgrounds: table cells, paragraphs, text
     for (final WoPlacedCell cell in page.cells) {
@@ -398,7 +414,7 @@ abstract class WxPagePainter {
 
   // ---- colours
 
-  static WxColour? _optional(String? rgb) => rgb == null || rgb.length != 6 ? null : colourOf(rgb);
+  WxColour? _optional(String? rgb) => rgb == null || rgb.length != 6 ? null : colourOf(rgb);
 
   // The background of the line being drawn (paragraph or table cell).
   String? _behindText;
@@ -408,17 +424,23 @@ abstract class WxPagePainter {
   WxColour textColour(WoRunFormat format) {
     if (format.color != null) return colourOf(format.color);
     final int? behind = int.tryParse(format.shading ?? _behindText ?? '', radix: 16);
-    if (behind == null) return wxBLACK;
+    if (behind == null) return _shown(0, 0, 0);
     final int brightness = (299 * ((behind >> 16) & 0xff) + 587 * ((behind >> 8) & 0xff) + 114 * (behind & 0xff)) ~/ 1000;
-    return brightness <= 60 ? wxWHITE : wxBLACK;
+    return brightness <= 60 ? wxWHITE : _shown(0, 0, 0);
   }
 
   /// The colour of [rgb] (`RRGGBB` as in the document), black for null or
   /// `auto`.
-  static WxColour colourOf(String? rgb) {
-    if (rgb == null || rgb.length != 6) return wxBLACK;
+  WxColour colourOf(String? rgb) {
+    if (rgb == null || rgb.length != 6) return _shown(0, 0, 0);
     final int? value = int.tryParse(rgb, radix: 16);
-    if (value == null) return wxBLACK;
-    return WxColour((value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff);
+    if (value == null) return _shown(0, 0, 0);
+    return _shown((value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff);
   }
+
+  // A colour, paler in headers and footers ([paleHeaders]): half way to
+  // white.
+  WxColour _shown(int red, int green, int blue) => _pale
+      ? WxColour((red + 255) ~/ 2, (green + 255) ~/ 2, (blue + 255) ~/ 2)
+      : WxColour(red, green, blue);
 }

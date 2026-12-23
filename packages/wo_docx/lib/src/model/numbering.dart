@@ -140,13 +140,28 @@ class _WoNumbering {
 }
 
 extension on WoDocument {
-  // The labels of all numbered paragraphs of the body, counted in reading
-  // order; kept until the document changes.
+  // The labels of all numbered paragraphs of the body, the headers and the
+  // footers, counted in reading order; kept until the document changes.
   Map<XmlElement, WoListLabel> _listLabels() {
     final Map<XmlElement, WoListLabel>? cached = _labels;
     if (cached != null && _labelsAt == _changes) return cached;
     final Map<XmlElement, WoListLabel> labels = <XmlElement, WoListLabel>{};
     final _WoNumbering numbering = _numbering;
+    if (numbering.nums.isNotEmpty) {
+      _addLabels(labels, numbering, paragraphs);
+      for (final String part in storyParts) {
+        final XmlElement? root = part == mainPart ? null : package.xmlOf(part).rootElement;
+        if (root == null || !(_isW(root, 'hdr') || _isW(root, 'ftr'))) continue;
+        _addLabels(labels, numbering, WoHeaderFooter._(this, part, root).paragraphs);
+      }
+    }
+    _labels = labels;
+    _labelsAt = _changes;
+    return labels;
+  }
+
+  // Adds the labels of [paragraphs], counted from the start.
+  void _addLabels(Map<XmlElement, WoListLabel> labels, _WoNumbering numbering, Iterable<WoParagraph> paragraphs) {
     // the numbers of the levels of each abstract numbering: lists that
     // share one continue each other's numbers, as in Word
     final Map<int, List<int?>> counters = <int, List<int?>>{};
@@ -177,9 +192,6 @@ extension on WoDocument {
       labels[paragraph._element] =
           (text: text, format: formats._labelFormat(paragraph, level, symbolMapped: mapped), level: level, numId: item.numId);
     }
-    _labels = labels;
-    _labelsAt = _changes;
-    return labels;
   }
 }
 
@@ -233,6 +245,8 @@ String _formatNumber(int n, String format) {
       return _letters(n);
     case 'lowerLetter':
       return _letters(n).toLowerCase();
+    case 'numberInDash':
+      return '- $n -';
     case 'decimalEnclosedCircle':
       return n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : '$n';
     default:

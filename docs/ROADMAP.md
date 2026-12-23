@@ -2206,8 +2206,50 @@ Split into steps on 2026-12-23; the order may change.
     of a page: Word draws the border at the end of the text area, we at the
     end of the row. Keep with next between the rows of nested tables is not
     looked at.
-- ☐ **M8.3 Headers and footers**: shown in the view and the PDF, with page
-  numbers.
+- ☑ **M8.3 Headers and footers** (2026-12-23): shown in the view and the PDF,
+  with page numbers.
+  - wo_docx: `WoDocument.headerFooter`, `WoHeaderFooter`,
+    `WoSectionProperties.titlePage`, `pageNumberStart`, `pageNumberFormat`,
+    `WoFormats.evenAndOddHeaders`; `WoParagraph.fields` with `WoField` (simple
+    and complex fields, fields in fields). List labels also in headers and
+    footers, each counted for itself.
+  - wo_layout: `src/header_footer_layout.dart`. `WoPage.header` and `footer` are
+    `WoPlacedContent` (lines and cells) of their own, so that the caret and the
+    text map only see the body; `pageNumber` (shown) besides `number`
+    (counted). Pages with the same header share its layout. NUMPAGES and
+    SECTIONPAGES are filled in at the end of the layout; until then the
+    count of the layout before is shown.
+  - The view draws headers and footers paler, as Word; PDF and print do not.
+  - Rules of Word, measured in PDFs of Word for Mac in modes 14 and 15:
+    - The header starts at its distance from the edge (720 if not given), with
+      the space before its first and after its last paragraph; the footer
+      ends at its distance. One higher than the margin moves the text; a
+      negative margin stays.
+    - Header and footer together may take four fifths of the page. If they need
+      more, two fifths of each are shown.
+    - A type (default, first, even) a section does not give is that of the
+      section before; without any the page has none, also where a default
+      exists. A continuous section has its first page where it starts, so
+      its first page header is not seen, and its number start counts from
+      there.
+    - Start and format of page numbers count for one section only. A section
+      for odd or even pages takes the next fitting number, also after its own
+      start. An empty page comes before it if the numbers go on; with
+      headers for even and odd pages always between two odd or two even
+      numbers.
+    - A field's result has the formatting of its instruction, with
+      `\* MERGEFORMAT` that of the old result.
+  - Compared with Word (eight test documents, about 50 sections): the same
+    lines on every page within 4 twips, except the gaps below. 1000 pages with
+    "page / pages" are laid out again in less than 3 s (test limit). Looked
+    at in the browser (display, page numbers, click on a header, typing); the
+    views of Native and Flutter not looked at.
+  - Gaps: other fields (DATE, STYLEREF, IF, formulas) show their stored result,
+    also page number fields in the body text. Numbers as words or
+    ordinals are shown as digits. Where a high header and footer leave no
+    space for the text, Word puts it below the page or on more pages; here
+    it takes the free space. Pictures in headers are placeholders, as in the
+    text. An empty page is shown in the view, too (Word only prints it).
 - ☐ **M8.4 Footnotes** (Doc_07).
 - ☐ **M8.5 Breaks**: commands for page, column and section breaks; columns.
   A paragraph that holds only a page break makes an empty line on the next

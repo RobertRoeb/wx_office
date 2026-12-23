@@ -6,6 +6,7 @@ import 'package:wo_docx/wo_docx.dart';
 
 import 'paragraph_layout.dart';
 
+part 'header_footer_layout.dart';
 part 'table_layout.dart';
 
 /// A line placed on a page. Draw a box of it at
@@ -67,12 +68,94 @@ typedef WoPlacedCell = ({
   String? shading,
 });
 
-/// One page.
-class WoPage {
-  WoPage._(this.number, this.section, this.width, this.height, this.marginTop, this.marginBottom);
+/// Lines and table cells placed on a page: its body text, its header or its
+/// footer.
+class WoPlacedContent {
+  WoPlacedContent._();
 
-  /// The page number, from 1.
+  /// The lines, top to bottom (table cells left to right).
+  final List<WoPlacedLine> lines = <WoPlacedLine>[];
+
+  /// The table cells.
+  final List<WoPlacedCell> cells = <WoPlacedCell>[];
+
+  // The height of a header or footer with the space around it.
+  int _height = 0;
+
+  // Adds [part] of a table with its top left corner at [left], [top].
+  void _addPart(_Part part, int left, int top) {
+    for (final _PartCell c in part.cells) {
+      cells.add((
+        cell: c.cell.cell,
+        x: left + c.x,
+        y: top + c.top,
+        width: c.cell.width,
+        height: c.bottom - c.top,
+        borders: (
+          top: c.topBorder,
+          bottom: c.bottomBorder,
+          left: c.cell.format.borders.left,
+          right: c.cell.format.borders.right,
+          insideH: null,
+          insideV: null,
+        ),
+        shading: c.cell.format.shading,
+      ));
+    }
+    for (final _PartLine l in part.lines) {
+      lines.add(WoPlacedLine._(l.block.paragraph, l.block.layout, l.line, left + l.x, top + l.y,
+          cellShading: l.shading, clipped: l.clipped, order: l.block.order, repeated: l.repeated));
+    }
+  }
+
+  // The first [height] twips of a header or footer; [edge] is its top, or
+  // with [atBottom] its bottom.
+  WoPlacedContent _limited(int height, int edge, {bool atBottom = false}) {
+    if (_height <= height) return this;
+    final WoPlacedContent result = _moved(atBottom ? _height - height : 0).._height = height;
+    final int bottom = atBottom ? edge : edge + height;
+    result.lines.removeWhere((WoPlacedLine l) => l.y + l.line.height > bottom);
+    result.cells.removeWhere((WoPlacedCell c) => c.y + c.height > bottom);
+    return result;
+  }
+
+  // A copy, [dy] further down.
+  WoPlacedContent _moved(int dy) {
+    final WoPlacedContent result = WoPlacedContent._().._height = _height;
+    for (final WoPlacedCell c in cells) {
+      result.cells.add((
+        cell: c.cell,
+        x: c.x,
+        y: c.y + dy,
+        width: c.width,
+        height: c.height,
+        borders: c.borders,
+        shading: c.shading,
+      ));
+    }
+    for (final WoPlacedLine l in lines) {
+      result.lines.add(WoPlacedLine._(l.paragraph, l.layout, l.line, l.x, l.y + dy,
+          cellShading: l.cellShading, clipped: l.clipped, order: l.order, repeated: l.repeated));
+    }
+    return result;
+  }
+}
+
+/// One page, with the lines and table cells of the body text.
+class WoPage extends WoPlacedContent {
+  WoPage._(this.number, this.pageNumber, this.sectionNumber, this.section, this.width, this.height) : super._() {
+    _fitMargins();
+  }
+
+  /// The number of the page in the document, from 1.
   final int number;
+
+  /// The page number that headers and footers show: it can start again in a
+  /// section ([WoSectionProperties.pageNumberStart]).
+  final int pageNumber;
+
+  /// The number of the section that started the page, from 1.
+  final int sectionNumber;
 
   /// The section that started the page (its size and margins).
   final WoSectionProperties section;
@@ -83,17 +166,42 @@ class WoPage {
   /// Height of the page in twips.
   final int height;
 
-  /// Top of the text area.
-  final int marginTop;
+  late int _marginTop;
+  late int _marginBottom;
 
-  /// Distance of the bottom of the text area from the bottom edge.
-  final int marginBottom;
+  /// Top of the text area: the top margin, or the end of a higher header.
+  int get marginTop => _marginTop;
 
-  /// The lines on the page, top to bottom (table cells left to right).
-  final List<WoPlacedLine> lines = <WoPlacedLine>[];
+  /// Distance of the bottom of the text area from the bottom edge: the
+  /// bottom margin, or the top of a higher footer.
+  int get marginBottom => _marginBottom;
 
-  /// The table cells on the page.
-  final List<WoPlacedCell> cells = <WoPlacedCell>[];
+  /// The header, null for none. Its lines are not part of [lines]. Pages
+  /// with the same header share it.
+  WoPlacedContent? get header => _header;
+  WoPlacedContent? _header;
+
+  /// The footer, null for none.
+  WoPlacedContent? get footer => _footer;
+  WoPlacedContent? _footer;
+
+  /// The header, the footer and the body text, as far as there are any.
+  List<WoPlacedContent> get contents => <WoPlacedContent>[?_header, ?_footer, this];
+
+  // Moves the text area below a header and above a footer that are higher
+  // than the margins, unless the margins are negative.
+  void _fitMargins() {
+    _marginTop = (section.marginTop ?? _defaultMargin).abs();
+    _marginBottom = (section.marginBottom ?? _defaultMargin).abs();
+    final int? headerHeight = _header?._height;
+    if (headerHeight != null && (section.marginTop ?? 0) >= 0) {
+      _marginTop = max(_marginTop, (section.headerDistance ?? _defaultDistance) + headerHeight);
+    }
+    final int? footerHeight = _footer?._height;
+    if (footerHeight != null && (section.marginBottom ?? 0) >= 0) {
+      _marginBottom = max(_marginBottom, (section.footerDistance ?? _defaultDistance) + footerHeight);
+    }
+  }
 
   /// Whether nothing has been placed on the page yet.
   bool get isEmpty => lines.isEmpty && cells.isEmpty;
@@ -107,7 +215,8 @@ class WoDocumentLayout {
   final List<WoPage> pages;
 
   /// A text form for tests and comparisons: per page its number and size,
-  /// then per line its top, left edge, height and text; with [boxes] also
+  /// then per line its top, left edge, height and text, first those of the
+  /// header and the footer; with [boxes] also
   /// the baseline and every box as `x+width`, so that a change of a single
   /// width shows, and the table cells (background: borders at the top, left,
   /// bottom and right).
@@ -115,33 +224,42 @@ class WoDocumentLayout {
     final StringBuffer out = StringBuffer();
     for (final WoPage page in pages) {
       out.writeln('page ${page.number} ${page.width}x${page.height}');
-      for (final WoPlacedLine placed in page.lines) {
-        final String text = <String>[
-          for (final WoLayoutBox box in placed.line.boxes)
-            switch (box.kind) {
-              WoBoxKind.text || WoBoxKind.hyphen => box.text,
-              WoBoxKind.label => box.text,
-              WoBoxKind.space => ' ',
-              WoBoxKind.tab => '\t',
-              WoBoxKind.object => '[obj]',
-            },
-        ].join();
-        out.writeln('  ${placed.y} ${placed.x} ${placed.line.height} $text');
-        if (boxes) {
-          out.writeln('    b${placed.line.baseline}${<String>[
-            for (final WoLayoutBox box in placed.line.boxes) ' ${box.x}+${box.width}',
-          ].join()}');
-        }
-      }
-      if (!boxes) continue;
-      for (final WoPlacedCell cell in page.cells) {
-        String edge(WoBorder? b) => woBorderVisible(b) ? '${b!.style} ${b.size} ${b.color ?? 'auto'}' : '-';
-        out.writeln('  cell ${cell.x} ${cell.y} ${cell.width}x${cell.height} ${cell.shading ?? 'none'}: '
-            '${edge(cell.borders.top)}, ${edge(cell.borders.left)}, '
-            '${edge(cell.borders.bottom)}, ${edge(cell.borders.right)}');
+      for (final WoPlacedContent content in page.contents) {
+        if (content == page.header) out.writeln(' header');
+        if (content == page.footer) out.writeln(' footer');
+        if (content == page && page.contents.length > 1) out.writeln(' body');
+        _describe(content, out, boxes);
       }
     }
     return out.toString();
+  }
+
+  static void _describe(WoPlacedContent page, StringBuffer out, bool boxes) {
+    for (final WoPlacedLine placed in page.lines) {
+      final String text = <String>[
+        for (final WoLayoutBox box in placed.line.boxes)
+          switch (box.kind) {
+            WoBoxKind.text || WoBoxKind.hyphen => box.text,
+            WoBoxKind.label => box.text,
+            WoBoxKind.space => ' ',
+            WoBoxKind.tab => '\t',
+            WoBoxKind.object => '[obj]',
+          },
+      ].join();
+      out.writeln('  ${placed.y} ${placed.x} ${placed.line.height} $text');
+      if (boxes) {
+        out.writeln('    b${placed.line.baseline}${<String>[
+          for (final WoLayoutBox box in placed.line.boxes) ' ${box.x}+${box.width}',
+        ].join()}');
+      }
+    }
+    if (!boxes) return;
+    for (final WoPlacedCell cell in page.cells) {
+      String edge(WoBorder? b) => woBorderVisible(b) ? '${b!.style} ${b.size} ${b.color ?? 'auto'}' : '-';
+      out.writeln('  cell ${cell.x} ${cell.y} ${cell.width}x${cell.height} ${cell.shading ?? 'none'}: '
+          '${edge(cell.borders.top)}, ${edge(cell.borders.left)}, '
+          '${edge(cell.borders.bottom)}, ${edge(cell.borders.right)}');
+    }
   }
 }
 
@@ -184,8 +302,22 @@ const int _defaultMargin = 1440;
 ///   those of nested tables). Keep with next and page break before count for
 ///   a row if its first paragraph has them.
 ///
-/// Not yet: headers and footers (the text area starts at the top margin),
-/// text columns, footnotes, floating objects.
+/// - Headers and footers: that of the first page of a section, of even pages
+///   or of all pages ([WoSectionProperties.headerParts]). A header starts at
+///   its distance from the top edge, a footer ends at its distance from the
+///   bottom edge, both with the space before and after their paragraphs. One
+///   that is higher than the margin moves the text area, unless the margin
+///   is negative. If both together are higher than four fifths of the page,
+///   only two fifths of each are shown.
+/// - Page numbers go on over the sections or start again
+///   ([WoSectionProperties.pageNumberStart]). With headers for even and odd
+///   pages, or where a section has to start on an odd or even page, there is
+///   an empty page (without header and footer) between two pages whose
+///   numbers are both odd or both even. The fields PAGE, NUMPAGES,
+///   SECTIONPAGES and SECTION in headers and footers show the numbers of
+///   their page, other fields their last result.
+///
+/// Not yet: text columns, footnotes, floating objects.
 WoDocumentLayout woLayoutDocument(WoDocument document, {WoHyphenation? hyphenation}) {
   final WoLayoutJob job = WoLayoutJob(document, hyphenation: hyphenation);
   while (!job.step(1 << 30)) {}
@@ -205,7 +337,9 @@ WoDocumentLayout woLayoutDocument(WoDocument document, {WoHyphenation? hyphenati
 /// ```
 ///
 /// The last page of [pages] may still grow until [isDone]; the pages
-/// before it are complete.
+/// before it are complete, but for the number of pages in headers and
+/// footers: until [isDone] it is that of the job before ([reuse]) or of the
+/// pages laid out.
 ///
 /// After an edit, a new job can take over the paragraph layouts of the job
 /// before ([reuse]): only the changed paragraphs are laid out again, the
@@ -225,7 +359,12 @@ class WoLayoutJob {
             reuse: reuse == null
                 ? null
                 : (Map<(WoParagraph, int), WoParagraphLayout>.of(reuse._paginator._layouts)
-                  ..removeWhere(((WoParagraph, int) key, WoParagraphLayout _) => changed.contains(key.$1))));
+                  ..removeWhere(((WoParagraph, int) key, WoParagraphLayout _) => changed.contains(key.$1))),
+            reuseFields: reuse == null
+                ? null
+                : (Map<_FieldKey, WoParagraphLayout>.of(reuse._paginator._stories.fieldLayouts)
+                  ..removeWhere((_FieldKey key, WoParagraphLayout _) => changed.contains(key.$1))),
+            expectedPages: reuse == null || !reuse.isDone ? 0 : reuse.pages.length);
 
   /// The document laid out.
   final WoDocument document;
@@ -254,6 +393,7 @@ class WoLayoutJob {
       if (items == null || _index >= items.length) {
         final List<WoSection> sections = document.sections;
         if (_section + 1 >= sections.length) {
+          _paginator.finish();
           _done = true;
           break;
         }
@@ -320,7 +460,20 @@ class _Items {
 // ------------------------------------------------------------- paginator
 
 class _Paginator {
-  _Paginator(this.document, this.hyphenation, {Map<(WoParagraph, int), WoParagraphLayout>? reuse}) : _reuse = reuse;
+  _Paginator(this.document, this.hyphenation,
+      {Map<(WoParagraph, int), WoParagraphLayout>? reuse,
+      Map<_FieldKey, WoParagraphLayout>? reuseFields,
+      int expectedPages = 0})
+      : _reuse = reuse {
+    _stories = _HeaderFooterLayouter(
+        document, _layoutOf, reuseFields, expectedPages);
+  }
+
+  // The headers and footers.
+  late final _HeaderFooterLayouter _stories;
+
+  // The number for the next page ([WoPage.pageNumber]).
+  int _nextNumber = 1;
 
   final WoDocument document;
   final WoHyphenation? hyphenation;
@@ -366,37 +519,46 @@ class _Paginator {
     final int pageWidth = section.pageWidth ?? _defaultPageWidth;
     _left = (section.marginLeft ?? _defaultMargin).abs();
     _width = pageWidth - _left - (section.marginRight ?? _defaultMargin).abs();
-    if (first) {
-      _newPage(flowed: false);
+    final int? start = section.pageNumberStart;
+    final String type = section.startType;
+    if (!first && (type == 'continuous' || type == 'nextColumn')) {
+      _stories.startSection(section, pages.length - 1);
+      // the page keeps its number, but counts as the first one
+      if (start != null) _nextNumber = start + 1;
       return;
     }
-    switch (section.startType) {
-      case 'continuous' || 'nextColumn':
-        break;
-      case 'oddPage':
-        _newPage(flowed: false);
-        if (_page.number.isEven) _newPage(flowed: false);
-      case 'evenPage':
-        _newPage(flowed: false);
-        if (_page.number.isOdd) _newPage(flowed: false);
-      default:
-        _newPage(flowed: false);
+    int number = start ?? _nextNumber;
+    if (!first) {
+      final bool wrongSide = type == 'oddPage' && number.isEven || type == 'evenPage' && number.isOdd;
+      if (wrongSide) number++;
+      if (wrongSide && start == null ||
+          document.formats.evenAndOddHeaders && number.isOdd == _page.pageNumber.isOdd) {
+        // an empty page in between
+        pages.add(_makePage(_page.pageNumber + 1, _stories.sections.length + 1));
+      }
     }
+    _stories.startSection(section, pages.length);
+    _nextNumber = number;
+    _newPage(flowed: false);
   }
 
+  WoPage _makePage(int number, int sectionNumber) => WoPage._(pages.length + 1, number, sectionNumber, _section,
+      _section.pageWidth ?? _defaultPageWidth, _section.pageHeight ?? _defaultPageHeight);
+
   void _newPage({required bool flowed}) {
-    final WoSectionProperties s = _section;
-    _page = WoPage._(
-      pages.length + 1,
-      s,
-      s.pageWidth ?? _defaultPageWidth,
-      s.pageHeight ?? _defaultPageHeight,
-      (s.marginTop ?? _defaultMargin).abs(),
-      (s.marginBottom ?? _defaultMargin).abs(),
-    );
+    _page = _makePage(_nextNumber++, _stories.sections.length);
+    _stories.sections.last.last = pages.length;
     pages.add(_page);
+    _stories.apply(_page);
     _y = _page.marginTop;
     _flowed = flowed;
+  }
+
+  // All pages are there: the headers and footers that show their number.
+  void finish() {
+    for (final WoPage page in pages) {
+      if (page.header != null || page.footer != null) _stories.apply(page, pageCount: pages.length);
+    }
   }
 
   // ------------------------------------------------------------ blocks
@@ -424,13 +586,7 @@ class _Paginator {
   }
 
   // Space between the previous paragraph and [format].
-  ({int after, int before}) _spacing(WoParagraphFormat format) {
-    final WoParagraphFormat? previous = _previous;
-    final bool sameStyle = previous != null && previous.styleId == format.styleId;
-    final int after = previous == null || (previous.contextualSpacing && sameStyle) ? 0 : previous.spaceAfter;
-    final int before = format.contextualSpacing && sameStyle ? 0 : format.spaceBefore;
-    return (after: after, before: before);
-  }
+  ({int after, int before}) _spacing(WoParagraphFormat format) => _spaceBetween(_previous, format);
 
   int get _contentHeight => _page.height - _page.marginBottom - _page.marginTop;
 
@@ -575,37 +731,11 @@ class _Paginator {
       _TableCut result = cut(header);
       // no header where it leaves no space for the row
       if (header && result.part.isEmpty) result = cut(false);
-      _addPart(result.part, _left + table.left);
+      _page._addPart(result.part, _left + table.left, _y);
+      _y += result.part.height;
       if (result.done) break;
       at = result.at;
       _newPage(flowed: true);
     }
-  }
-
-  // Puts [part] of a table on the page.
-  void _addPart(_Part part, int left) {
-    for (final _PartCell c in part.cells) {
-      _page.cells.add((
-        cell: c.cell.cell,
-        x: left + c.x,
-        y: _y + c.top,
-        width: c.cell.width,
-        height: c.bottom - c.top,
-        borders: (
-          top: c.topBorder,
-          bottom: c.bottomBorder,
-          left: c.cell.format.borders.left,
-          right: c.cell.format.borders.right,
-          insideH: null,
-          insideV: null,
-        ),
-        shading: c.cell.format.shading,
-      ));
-    }
-    for (final _PartLine l in part.lines) {
-      _page.lines.add(WoPlacedLine._(l.block.paragraph, l.block.layout, l.line, left + l.x, _y + l.y,
-          cellShading: l.shading, clipped: l.clipped, order: l.block.order, repeated: l.repeated));
-    }
-    _y += part.height;
   }
 }
