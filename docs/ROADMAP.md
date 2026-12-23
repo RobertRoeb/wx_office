@@ -20,6 +20,19 @@ documents without losing anything, with identical layout in all three ports.
   measured in Word. Open: the same for cut and paste (Word has it there
   too); quotation marks (which one opens depends on the language).
 - Linux/GTK and Windows use different font scaling. Currently corrected in _font(), but consider general fix in wxDart. Evaluate impact.
+- ☐ Later (2026-12-23, by the user): status bars of writer and paint.
+  - Look at `WxOfficeStatusBar`: is the size gripper at the bottom right
+    shown (neither it nor wxDart Web and Flutter have code for one), is
+    the background colour right in dark mode?
+  - Evaluate the real `WxStatusBar` with controls placed by hand on it,
+    in a `WxSizeEvent` handler of the status bar or the frame, as in
+    wxWidgets. Missing for it in wxDart: `getFieldRect()` in all three
+    ports; in Web and Flutter `WxStatusBar` derives from `WxEvtHandler`,
+    not from a window, so it can have neither children nor size events.
+  - Or one status bar in wo_shell for both programs, with the zoom of
+    paint (paint has a panel with three texts now).
+  - `WxStatusBar.setFieldsCount()` in Native: proposal for the generator
+    in `../wx_dart/NATIVE_CHANGES.md` (2026-12-23).
 - (none open; the scroll bar bug and WxClipboard were done on 2026-12-20,
   see M5.5)
 - ☑ (2026-12-22) "Fit width" in the status bar on the desktop too (a
