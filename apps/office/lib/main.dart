@@ -15,7 +15,8 @@ import 'paint_loader.dart';
 /// It starts with the start page ([WxStartFrame]). In wxDart Web a browser
 /// tab opened by a program starts with it at once: the query `app=writer`
 /// (with `doc=<number>`, the number of the new document) or `app=paint`
-/// (with `size=<width>x<height>`).
+/// (with `size=<width>x<height>`); `page=open` shows the Open page of the
+/// start page.
 class WxOfficeApp extends WxApp {
   @override
   bool onInit() {
@@ -34,7 +35,8 @@ class WxOfficeApp extends WxApp {
         fileTypes: woTrMark('Word documents'),
         extensions: const <String>['docx'],
         newDocument: () async => WxMainFrame().show(),
-        openFile: WxMainFrame.openFile));
+        openFile: WxMainFrame.openFile,
+        newPage: WxMainFrame.newPage));
     woAppKinds.add(WoAppKind(
         id: 'paint',
         title: woTrMark('Paint'),
@@ -50,7 +52,7 @@ class WxOfficeApp extends WxApp {
       case 'writer':
         WxMainFrame().show();
       default:
-        WxStartFrame.showStart();
+        WxStartFrame.showStart(openPage: Uri.base.queryParameters['page'] == WxStartFrame.openPageQuery);
     }
     return true;
   }

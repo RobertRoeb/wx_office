@@ -802,11 +802,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   void newDocument() {
     switch (woWindowModel) {
       case WoWindowModel.browserTabs:
-        final Uri page = Uri.base.replace(queryParameters: <String, String>{
-          'app': 'writer',
-          'doc': '${WoDocumentSession.takeNumber()}',
-        });
-        wxLaunchDefaultBrowser(page.toString());
+        wxLaunchDefaultBrowser(newPage().toString());
       case WoWindowModel.single:
         _closeCurrentDocument(() => setDocument(WoDocumentSession.newEmpty()));
       case WoWindowModel.windows:
@@ -814,11 +810,17 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     }
   }
 
+  /// The page of a browser tab with a new document (wxDart Web).
+  static Uri newPage() => Uri.base.replace(queryParameters: <String, String>{
+        'app': 'writer',
+        'doc': '${WoDocumentSession.takeNumber()}',
+      });
+
   // A new document of another program: in wxDart Web in a browser tab of
   // its own (the query app=<id> starts it), otherwise in a new window.
   void _newOther(WoAppKind kind) {
     if (woWindowModel == WoWindowModel.browserTabs) {
-      wxLaunchDefaultBrowser(Uri.base.replace(queryParameters: <String, String>{'app': kind.id}).toString());
+      wxLaunchDefaultBrowser(kind.newTabPage().toString());
       return;
     }
     unawaited(kind.newDocument());

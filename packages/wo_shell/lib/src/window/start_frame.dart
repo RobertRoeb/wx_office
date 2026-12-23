@@ -9,6 +9,7 @@ import 'package:wx_dart/wx_dart.dart';
 import '../art/art.dart';
 import 'app_kinds.dart';
 import 'welcome_panel.dart';
+import 'window_model.dart';
 
 /// The start page of wxoffice. It looks like the backstage (File) of the
 /// programs: a sidebar with Start (the welcome text, [WxWelcomePanel]),
@@ -19,6 +20,13 @@ import 'welcome_panel.dart';
 /// desktop the sidebar is always there; in touch mode (a phone, a tablet, a
 /// window narrower than 700 pixels) the page takes the whole window and the
 /// sidebar is in the drawer, opened with the button of the app bar.
+///
+/// In wxDart Web with a browser tab per document
+/// ([WoWindowModel.browserTabs]) the user has the choice: New and Open show
+/// the document in this window, or in a new tab. Open in a new tab shows
+/// the Open page there, where the file is chosen: a file chosen here could
+/// not be handed over, and the browser may block a tab that does not
+/// follow a click at once.
 ///
 /// When a program has shown its window, the start page is hidden; it is
 /// shown again with [showStart] when the last document window has been
@@ -50,7 +58,6 @@ class WxStartFrame extends WxAdaptiveFrame {
 
   static WxStartFrame? _instance;
 
-  /// Shows the start page with the welcome text; makes it the first time.
   /// Destroys the start page, if there is one (the end of a quit: in
   /// wxDart Native the application ends with its last window).
   static void closeStart() {
@@ -59,13 +66,21 @@ class WxStartFrame extends WxAdaptiveFrame {
     frame?.destroy();
   }
 
-  static void showStart() {
+  /// Shows the start page with the welcome text, or its Open page; makes it
+  /// the first time.
+  static void showStart({bool openPage = false}) {
     final WxStartFrame frame = _instance ??= WxStartFrame._();
     frame._busy = false;
-    frame._backstage.selectItem(_startItem);
+    frame._backstage.selectItem(openPage ? _openItem : _startItem);
     frame.show();
     frame.raise();
   }
+
+  /// The query `page=open` of a browser tab that starts with the Open page.
+  static const String openPageQuery = 'open';
+
+  // whether documents can be shown in a new browser tab
+  static final bool _offersTabs = woWindowModel == WoWindowModel.browserTabs;
 
   static const int _startItem = 5960;
   static const int _newItem = 5961;
@@ -99,19 +114,31 @@ class WxStartFrame extends WxAdaptiveFrame {
     // New: a document of every program
     final WxRibbonBackstageList newList = WxRibbonBackstageList(backstage, id: _newList, title: woTr('New'));
     for (final WoAppKind kind in woAppKinds) {
-      newList.addEntry(woTr(kind.title), subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32));
+      newList.addEntry(woTr(kind.title),
+          subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32), data: (kind: kind, inTab: false));
+      if (_offersTabs) {
+        newList.addEntry(woTr('{program} in a new tab', args: <String, String>{'program': woTr(kind.title)}),
+            subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32), data: (kind: kind, inTab: true));
+      }
     }
     _iconMakers.add(() {
-      final List<WxRibbonBackstageListEntry> entries = newList.getEntries();
-      for (int i = 0; i < entries.length; i++) {
-        entries[i].icon = wxArtBitmap(woAppKinds[i].icon, 32);
+      for (final WxRibbonBackstageListEntry entry in newList.getEntries()) {
+        if (entry.data case (kind: final WoAppKind kind, inTab: _)) {
+          entry.icon = wxArtBitmap(kind.icon, 32);
+        }
       }
       newList.refresh();
     });
     newList.bindRibbonBackstageListClickedEvent((WxRibbonBackstageEvent event) {
       final int index = event.getIndex();
-      if (index >= 0 && index < woAppKinds.length) {
-        _start(woAppKinds[index].newDocument);
+      final List<WxRibbonBackstageListEntry> entries = newList.getEntries();
+      if (index < 0 || index >= entries.length) return;
+      if (entries[index].data case (kind: final WoAppKind kind, inTab: final bool inTab)) {
+        if (inTab) {
+          wxLaunchDefaultBrowser(kind.newTabPage().toString());
+        } else {
+          _start(kind.newDocument);
+        }
       }
     }, _newList);
     addItem(_newItem, woTr('New'), 'file.new', page: newList);
@@ -126,6 +153,10 @@ class WxStartFrame extends WxAdaptiveFrame {
             ? woTr('The storage of this browser, or a cloud service')
             : woTr('The documents folder, or a cloud service'),
         icon: wxArtBitmap('file.open', 32));
+    if (_offersTabs) {
+      openList.addEntry(woTr('Open in a new tab'),
+          subtitle: woTr('The file is chosen in the new tab'), icon: wxArtBitmap('file.open', 32));
+    }
     _iconMakers.add(() {
       for (final WxRibbonBackstageListEntry entry in openList.getEntries()) {
         entry.icon = wxArtBitmap('file.open', 32);
@@ -133,7 +164,14 @@ class WxStartFrame extends WxAdaptiveFrame {
       openList.refresh();
     });
     openList.bindRibbonBackstageListClickedEvent(
-        (WxRibbonBackstageEvent event) => _open(otherPlaces: event.getIndex() == 1), _openList);
+        (WxRibbonBackstageEvent event) => switch (event.getIndex()) {
+              0 => _open(otherPlaces: false),
+              1 => _open(otherPlaces: true),
+              2 => wxLaunchDefaultBrowser(
+                  Uri.base.replace(queryParameters: <String, String>{'page': openPageQuery}).toString()),
+              _ => null,
+            },
+        _openList);
     addItem(_openItem, woTr('Open'), 'file.open', page: openList);
 
     backstage.addSeparator();

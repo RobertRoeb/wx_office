@@ -1915,6 +1915,14 @@ Proposed 2026-12-20 (may change as the work shows):
     tab shows the right title again after going back (Chromium took the
     one stored with the history entry). Checked in the browser, also at
     phone width; Safari and Firefox not checked.
+  - ☑ (2026-12-23) Start page in Web: New and Open in this window or in a
+    new browser tab, as the user likes ("Writer in a new tab", "Paint in a
+    new tab", "Open in a new tab"). The last one starts the tab with the
+    Open page (`?page=open`), the file is chosen there: handing it over
+    would lose where it is saved to, and the browser may block a tab that
+    does not follow a click at once. `WoAppKind.newPage`; only with
+    `WoWindowModel.browserTabs`. Inside the programs nothing changed: New
+    opens a tab, Open replaces the document.
   - ☐ Web: a document started from the start page has no focus, one must
     click into it before typing (found 2026-12-23; `setFocus()` is called
     in the constructor, while the frame is still hidden).

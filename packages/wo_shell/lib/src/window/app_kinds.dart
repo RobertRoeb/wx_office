@@ -32,6 +32,7 @@ class WoAppKind {
     required this.extensions,
     required this.newDocument,
     required this.openFile,
+    this.newPage,
   });
 
   /// The name of the program, e.g. `paint`; in wxDart Web also the query
@@ -57,6 +58,14 @@ class WoAppKind {
   /// Reads [file] and shows it in a window; completes when it is shown,
   /// with an error if the file could not be read.
   final Future<void> Function(WxFileStoreFile file) openFile;
+
+  /// wxDart Web: the page that starts with a new document in a browser tab
+  /// of its own, see [newTabPage]. Null for the query `app=<id>` alone.
+  final Uri Function()? newPage;
+
+  /// The page of a browser tab with a new document (wxDart Web).
+  Uri newTabPage() =>
+      newPage?.call() ?? Uri.base.replace(queryParameters: <String, String>{'app': id});
 
   /// Whether the program opens files named like [fileName].
   bool opens(String fileName) {
