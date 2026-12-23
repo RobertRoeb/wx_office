@@ -501,8 +501,8 @@ gallery item labels show only as tooltips.
     accent colour in Native (macOS blue), the app's accent colour in Web
     and Flutter; combo boxes in Flutter (Material); in Native a new document
     is a real window placed exactly over the first one, in Web and Flutter a
-    page with a back arrow (Web) above it. (2026-12-23: the user does not want
-    the bar with the back arrow in Web; to be replaced, proposal made.)
+    page with a back arrow (Web) above it. (The bar with the back arrow is
+    gone since 2026-12-23, see M6.)
   - ☑ (2026-12-19) One document at a time where needed (decided
     2026-12-19, see DESIGN.md): on phones New, Open and Close replace the
     document in the only window. New: `WoWindowModel` (`window/
@@ -1905,7 +1905,19 @@ Proposed 2026-12-20 (may change as the work shows):
     browser tab `?app=paint` in Web, a window in Native, not in Flutter).
   - App: no query → start page; `?app=writer` (also an old `?doc=N`) →
     writer; `?app=paint` → paint. In Web the writer and paint are shown as
-    a page above the hidden start page (back arrow = Close).
+    a page above the hidden start page (back button of the
+    browser = Close).
+  - ☑ (2026-12-23) No bar with a back arrow above the ribbon in Web: it took
+    52 pixels, the title is in the browser tab, the way back is File →
+    Close or the back button of the browser. Writer and paint call
+    `WxFrame.enableBackHeader(enable: false)`. wxDart changes (for a wxDart
+    PR): this method (Web; no effect in Flutter and Native), and the browser
+    tab shows the right title again after going back (Chromium took the
+    one stored with the history entry). Checked in the browser, also at
+    phone width; Safari and Firefox not checked.
+  - ☐ Web: a document started from the start page has no focus, one must
+    click into it before typing (found 2026-12-23; `setFocus()` is called
+    in the constructor, while the frame is still hidden).
   - wxDart Flutter: `WxWindow.centre()` and `WxWindow.fitInside()` were
     missing (Web and Native have them); added in
     `flutter/windows/window.dart` (wxDart PR, not committed by Claude).

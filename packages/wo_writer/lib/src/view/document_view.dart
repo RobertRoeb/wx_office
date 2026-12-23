@@ -1253,6 +1253,6 @@ class _ScreenPainter extends WxPagePainter {
   final WxPaintDC _dc;
 
   @override
-  void drawText(WoLayoutBox box, double x, double baseline) => 
+  void drawText(WoLayoutBox box, double x, double baseline) =>
       _view._drawBox(_dc, gc, box, x, baseline, textColour(box.format));
 }

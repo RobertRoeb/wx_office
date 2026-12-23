@@ -70,6 +70,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     setSizer(sizer);
 
     _ribbon.realize();
+    // Web: no bar with a back arrow above the ribbon, File has Close
+    enableBackHeader(enable: false);
     _showDocumentInfo();
     bindCharHookEvent(_onCharHook);
     _openFrames.add(this);
