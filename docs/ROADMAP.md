@@ -2488,6 +2488,20 @@ Split into steps on 2026-12-23; the order may change.
     dialog has a text field; for a wxDart PR.
 
 ## M9 — Drag and Drop and complex Copy/Paste ☐
+
+- wxDart first (for a wxDart PR), 2026-12-23: `WxCustomDataObject`,
+  `WxHTMLDataObject`, `WxDataObjectComposite`, `WxDataFormat.fromId()`,
+  in `lib/common_non_native/misc/data_object.dart` for Web and Flutter.
+  `WxClipboard`, `WxDropSource` and `WxDropTarget` work with them.
+    - Web: text, HTML, PNG and custom formats on the system clipboard (copy
+      and paste events, or the Clipboard API with a bitmap); HTML and other
+      types dropped from outside. Flutter: only text on the system clipboard,
+      the other formats within the application.
+    - Native: the generator text is in wxDart's `NATIVE_CHANGES.md`; the
+      user runs the generator. Linux needs a change of `MyTextDataObject`.
+    - Sample with tests: wxDart `samples/data_objects`.
+- Then here: the own format instead of `WxMainFrame._copied`, HTML, RTF
+  (`WxCustomDataObject`), images.
 - within app
 - from to external apps
 - supporting text and RTF (requires CustomDataObject in wxDart)
