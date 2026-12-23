@@ -152,6 +152,19 @@ class WoTableRow {
   /// (`w:gridBefore`).
   int get gridBefore => _int(_childValW(_childW(_element, 'trPr'), 'gridBefore')) ?? 0;
 
+  /// Whether the row stays on one page (`w:cantSplit`).
+  bool get cantSplit => _flag('cantSplit');
+
+  /// Whether the row is repeated on every page the table goes on to
+  /// (`w:tblHeader`); it counts for the first rows of a table only.
+  bool get isHeader => _flag('tblHeader');
+
+  bool _flag(String local) {
+    final XmlElement? trPr = _childW(_element, 'trPr');
+    final XmlElement? flag = trPr == null ? null : _childW(trPr, local);
+    return flag != null && _onOff(flag);
+  }
+
   /// Whether [height] is exact (`w:hRule`), not the least height.
   bool get exactHeight {
     final XmlElement? trPr = _childW(_element, 'trPr');

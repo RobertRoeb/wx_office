@@ -24,6 +24,8 @@ class WoTableFormat {
 class WoCellFormat {
   const WoCellFormat._({
     required this.borders,
+    required this.breakTop,
+    required this.breakBottom,
     required this.shading,
     required this.marginLeft,
     required this.marginTop,
@@ -36,6 +38,13 @@ class WoCellFormat {
   /// neighbour of an edge may have another border for it; the wider one is
   /// drawn.
   final WoBorders borders;
+
+  /// The top edge where the cell starts a page that the table goes on to:
+  /// its own border, else the top border of the table.
+  final WoBorder? breakTop;
+
+  /// The bottom edge where the table goes on on the next page.
+  final WoBorder? breakBottom;
 
   /// The background as `RRGGBB`, null for none.
   final String? shading;
@@ -175,8 +184,12 @@ extension WoTableFormats on WoFormats {
         if (align.isNotEmpty) break;
       }
     }
+    final ({WoBorders borders, WoBorder? breakTop, WoBorder? breakBottom}) borders =
+        _cellBorders(own, place, parts, tblPr, styles);
     return WoCellFormat._(
-      borders: _cellBorders(own, place, parts, tblPr, styles),
+      borders: borders.borders,
+      breakTop: borders.breakTop,
+      breakBottom: borders.breakBottom,
       shading: shading,
       // 108 twips: Word's "Normal Table"
       marginLeft: margin('left', 'start', 108),
@@ -197,12 +210,14 @@ extension WoTableFormats on WoFormats {
     ];
   }
 
-  WoBorders _cellBorders(XmlElement? own, _CellPlace? place, List<(String, XmlElement)> parts, XmlElement? tblPr,
-      List<XmlElement> styles) {
+  ({WoBorders borders, WoBorder? breakTop, WoBorder? breakBottom}) _cellBorders(XmlElement? own, _CellPlace? place,
+      List<(String, XmlElement)> parts, XmlElement? tblPr, List<XmlElement> styles) {
     WoBorder? top;
     WoBorder? left;
     WoBorder? bottom;
     WoBorder? right;
+    WoBorder? breakTop;
+    WoBorder? breakBottom;
     // Edges of [b] that are still open; those inside the region that the
     // borders are given for take the inside lines.
     void take(WoBorders b, {bool atTop = true, bool atLeft = true, bool atBottom = true, bool atRight = true}) {
@@ -248,20 +263,26 @@ extension WoTableFormats on WoFormats {
             take(b);
         }
       }
-      take(
-          _borders(<XmlElement>[
-            ?child(tblPr, 'tblBorders'),
-            for (final XmlElement style in styles) ...<XmlElement>[
-              ?child(_childW(style, 'tcPr'), 'tcBorders'),
-              ?child(_childW(style, 'tblPr'), 'tblBorders'),
-            ],
-          ], this),
+      final WoBorders whole = _borders(<XmlElement>[
+        ?child(tblPr, 'tblBorders'),
+        for (final XmlElement style in styles) ...<XmlElement>[
+          ?child(_childW(style, 'tcPr'), 'tcBorders'),
+          ?child(_childW(style, 'tblPr'), 'tblBorders'),
+        ],
+      ], this);
+      breakTop = top ?? whole.top;
+      breakBottom = bottom ?? whole.bottom;
+      take(whole,
           atTop: firstRow,
           atBottom: lastRow,
           atLeft: firstColumn,
           atRight: place.isLast);
     }
-    return (top: top, left: left, bottom: bottom, right: right, insideH: null, insideV: null);
+    return (
+      borders: (top: top, left: left, bottom: bottom, right: right, insideH: null, insideV: null),
+      breakTop: breakTop ?? top,
+      breakBottom: breakBottom ?? bottom,
+    );
   }
 
   // The table styles from [id] down to the one all are based on, nearest

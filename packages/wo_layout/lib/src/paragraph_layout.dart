@@ -229,9 +229,10 @@ class WoHyphenation {
 }
 
 /// Lays out [paragraph] of [document] in a text area [width] twips wide,
-/// with automatic [hyphenation] if given (see [WoHyphenation.of]).
+/// with automatic [hyphenation] if given (see [WoHyphenation.of]). In a
+/// table cell ([inTable]) page breaks in the text do nothing, as in Word.
 WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph paragraph, int width,
-    {WoHyphenation? hyphenation}) {
+    {WoHyphenation? hyphenation, bool inTable = false}) {
   final WoFormats formats = document.formats;
   final List<WoLayoutRun> runs = <WoLayoutRun>[];
   final Map<int, WoObject> objects = <int, WoObject>{};
@@ -258,6 +259,7 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     hyphenation: hyphenation,
     compressSpaces: formats.compatibilityMode >= 15,
     label: document.listLabel(paragraph),
+    pageBreaks: !inTable,
   );
 }
 
@@ -305,6 +307,8 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
 /// says (right: it ends there), followed by a tab (to the next tab stop;
 /// a hanging indent counts as one), a space or nothing.
 ///
+/// Without [pageBreaks], `\f` in the text takes no space and ends no line.
+///
 /// Open: right-to-left text, East Asian line breaking, text wrapping
 /// around floating drawings.
 WoParagraphLayout woLayoutParagraph({
@@ -317,11 +321,12 @@ WoParagraphLayout woLayoutParagraph({
   bool compressSpaces = false,
   Map<int, WoObject> objects = const <int, WoObject>{},
   WoListLabel? label,
+  bool pageBreaks = true,
 }) {
   final _LineBreaker breaker = _LineBreaker(
       format, markFormat, width, defaultTabStop, format.suppressAutoHyphens ? null : hyphenation,
       compressSpaces: compressSpaces && (format.alignment == 'both' || format.alignment == 'distribute'));
-  breaker.run(_fragments(runs, objects), label: label);
+  breaker.run(_fragments(runs, objects, pageBreaks: pageBreaks), label: label);
   return WoParagraphLayout._(breaker.lines, format, width, label?.text);
 }
 
@@ -393,7 +398,7 @@ bool _breaksAfter(int c) => c == 0x2D || c == 0x2013 || c == 0x2014;
 
 // Splits the runs into fragments: text in one font without a break
 // opportunity inside, spaces, tabs, line ends, objects.
-List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects) {
+List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, {required bool pageBreaks}) {
   final List<_Fragment> result = <_Fragment>[];
   int offset = 0;
   for (final WoLayoutRun run in runs) {
@@ -429,7 +434,7 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects) {
         final _Fragment f = _Fragment(k, '', position, length, format, m, format.fontSize, _shiftOf(format));
         if (c == 0xFFFC) f.object = objects[position];
         if (c == 0x0A) f.lineEnd = 'break';
-        if (c == 0x0C) f.lineEnd = 'page';
+        if (c == 0x0C && pageBreaks) f.lineEnd = 'page';
         if (c == 0xAD) {
           f.softHyphen = true;
           f.breakAfter = true;

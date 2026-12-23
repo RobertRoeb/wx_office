@@ -149,4 +149,20 @@ void main() {
     expect((f.marginTop, f.marginLeft, f.marginBottom, f.marginRight), (10, 30, 0, 108));
     expect((d.formats.tableFormat(table).indent, d.formats.tableFormat(table).alignment), (50, 'center'));
   });
+
+  test('rows that may not be split, header rows, borders at a page break', () {
+    final WoDocument d = WoDocument.read(_docx('<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="24"/>'
+        '<w:bottom w:val="single" w:sz="16"/><w:insideH w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>'
+        '<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr><w:tc><w:p/></w:tc></w:tr>'
+        '<w:tr><w:trPr><w:cantSplit w:val="0"/><w:tblHeader w:val="false"/></w:trPr><w:tc><w:p/></w:tc></w:tr>'
+        '<w:tr><w:tc><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="8"/></w:tcBorders></w:tcPr><w:p/></w:tc></w:tr></w:tbl>'));
+    final List<WoTableRow> rows = d.body.blocks.whereType<WoTable>().first.rows;
+    expect(rows.map((WoTableRow r) => (r.cantSplit, r.isHeader)).toList(),
+        <(bool, bool)>[(true, true), (false, false), (false, false)]);
+    final List<WoCellFormat> f = <WoCellFormat>[for (final WoTableRow r in rows) d.formats.cellFormat(r.cells.first)];
+    expect((f[1].borders.top?.size, f[1].borders.bottom?.size), (4, 4));
+    expect((f[1].breakTop?.size, f[1].breakBottom?.size), (24, 16));
+    // its own border goes first
+    expect((f[2].breakTop?.size, f[2].breakBottom?.size), (24, 8));
+  });
 }

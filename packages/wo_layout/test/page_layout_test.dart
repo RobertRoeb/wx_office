@@ -140,6 +140,13 @@ void main() {
         <(int, int)>[(1000, 500), (2000, 500 + line)]);
   });
 
+  test('an empty paragraph with a section break does not start a page', () {
+    final WoDocumentLayout l = layout('${ps(9)}<w:p><w:pPr>$_sect</w:pPr></w:p>${p('b')}');
+    expect(l.pages, hasLength(2));
+    expect(pages(l).last, <String>['b0']);
+    expect(l.pages.first.lines.last.y, 3000 - 420 - line);
+  });
+
   test('a section on an even page inserts an empty page', () {
     final WoDocumentLayout l = woLayoutDocument(WoDocument.read(_docx(
         '<w:p><w:pPr><w:sectPr><w:pgSz w:w="6000" w:h="3000"/></w:sectPr></w:pPr><w:r><w:t>a</w:t><w:br w:type="page"/><w:t>b</w:t></w:r></w:p>'
@@ -152,15 +159,19 @@ void main() {
     final String row = '<w:tr>$cell${p('a')}</w:tc>$cell${p('b', lines: 2)}</w:tc></w:tr>';
     final WoDocumentLayout l = layout('${ps(6)}<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>'
         '$row$row</w:tbl>${p('c')}');
-    // The first row fits on page 1 (6 + 2 lines), the second does not.
+    // The first row fits on page 1 (6 + 2 lines); of the second only one
+    // line does.
     final List<WoPlacedLine> first = l.pages[0].lines.sublist(6);
     expect(first.map((WoPlacedLine x) => (x.x, x.y)).toList(), <(int, int)>[
       (1000, 500 + 6 * line), (3000, 500 + 6 * line), (3000, 500 + 7 * line),
+      (1000, 500 + 8 * line), (3000, 500 + 8 * line),
     ]);
-    expect(l.pages[0].cells.map((WoPlacedCell c) => (c.x, c.width, c.height)).toList(),
-        <(int, int, int)>[(892, 2000, 2 * line), (2892, 2000, 2 * line)]);
-    expect(pages(l)[1], <String>['a0', 'b0', 'b1', 'c0']);
-    expect(l.pages[1].lines.last.y, 500 + 2 * line);
+    expect(l.pages[0].cells.map((WoPlacedCell c) => (c.x, c.width, c.height)).toList(), <(int, int, int)>[
+      (892, 2000, 2 * line), (2892, 2000, 2 * line), (892, 2000, line), (2892, 2000, line),
+    ]);
+    expect(pages(l)[1], <String>['b1', 'c0']);
+    expect(l.pages[1].cells.map((WoPlacedCell c) => (c.y, c.height)).toList(), <(int, int)>[(500, line), (500, line)]);
+    expect(l.pages[1].lines.last.y, 500 + line);
   });
 
   test('describe', () {

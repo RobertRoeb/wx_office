@@ -85,7 +85,8 @@ void main() {
     expect((run.font, run.fontOther, run.fontSize, run.kern, run.kerning), ('Calibri', 'Calibri', 22, 2, true));
     final WoParagraphFormat format = doc.formats.paragraphFormat(p);
     expect((format.spaceAfter, format.lineSpacing, format.lineRule), (160, 259, 'auto'));
-    expect(format.widowControl, isFalse);
+    // on unless switched off, also with a styles part (measured in Word)
+    expect(format.widowControl, isTrue);
     expect(format.tabs.map((WoTabStop t) => (t.position, t.alignment)).toList(),
         <(int, String)>[(2000, 'left'), (9000, 'right')]);
     expect(doc.formats.defaultTabStop, 708);

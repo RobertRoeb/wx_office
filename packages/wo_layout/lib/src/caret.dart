@@ -69,8 +69,9 @@ typedef WoSelectionRect = ({int x, int y, int width, int height});
 /// have been added; a new layout of the same document needs a new map
 /// (positions stay valid, as they name paragraphs, not lines).
 ///
-/// Paragraphs are in the order of their first line on the pages; table
-/// cells come row by row, left to right.
+/// Paragraphs are in document order; table cells come row by row, left to
+/// right. Copies of repeated header rows of a table are left out: the caret
+/// is in the row itself only.
 class WoTextMap {
   /// Creates the map of [pages].
   WoTextMap(this.pages) {
@@ -95,11 +96,19 @@ class WoTextMap {
       final List<WoPlacedLine> lines = pages[index].lines;
       for (int i = linesFrom; i < lines.length; i++) {
         final WoPlacedLine placed = lines[i];
+        if (placed.repeated) continue;
         _ParagraphLines? p = _paragraphs[placed.paragraph];
         if (p == null) {
-          p = _ParagraphLines(_order.length, placed.paragraph, placed.layout);
+          // nearly always at the end; before it where a cell of a table row
+          // goes on on the next page and the next cell does not
+          int at = _order.length;
+          while (at > 0 && _info(_order[at - 1]).order > placed.order) {
+            at--;
+            _info(_order[at]).index++;
+          }
+          p = _ParagraphLines(at, placed.order, placed.paragraph, placed.layout);
           _paragraphs[placed.paragraph] = p;
-          _order.add(placed.paragraph);
+          _order.insert(at, placed.paragraph);
         }
         p.add(_Line(index, placed));
       }
@@ -181,6 +190,7 @@ class WoTextMap {
     WoPlacedLine? best;
     (int, int, int)? bestKey;
     for (final WoPlacedLine placed in lines) {
+      if (placed.repeated) continue;
       final int top = placed.y;
       final int bottom = placed.y + placed.line.height;
       final int dy = y < top ? top - y : (y >= bottom ? y - bottom + 1 : 0);
@@ -191,7 +201,7 @@ class WoTextMap {
         bestKey = key;
       }
     }
-    return _positionOnLine(best!, x - best.x);
+    return best == null ? null : _positionOnLine(best, x - best.x);
   }
 
   // How far [x] is left or right of the text area of [placed] (0 inside).
@@ -235,6 +245,7 @@ class WoTextMap {
     final int last = indexOf(to.paragraph);
     if (first < 0 || last < 0) return result;
     for (final WoPlacedLine placed in pages[page].lines) {
+      if (placed.repeated) continue;
       final _ParagraphLines p = _info(placed.paragraph);
       if (p.index < first || p.index > last) continue;
       final int i = p.indexOf(placed);
@@ -430,6 +441,7 @@ class WoTextMap {
       WoPlacedLine? best;
       (int, int, int)? bestKey;
       for (final WoPlacedLine placed in pages[page].lines) {
+        if (placed.repeated) continue;
         if (samePage && (down ? placed.y <= top : placed.y >= top)) continue;
         final int dy = samePage ? (placed.y - top).abs() : (down ? placed.y : pages[page].height - placed.y);
         final int dx = _distance(goalX, placed);
@@ -528,9 +540,11 @@ class _Line {
 
 // The lines of one paragraph, in order, with their ranges of offsets.
 class _ParagraphLines {
-  _ParagraphLines(this.index, this.paragraph, this.layout) : text = paragraph.text;
+  _ParagraphLines(this.index, this.order, this.paragraph, this.layout) : text = paragraph.text;
 
-  final int index;
+  // the place in the list of paragraphs, and in the document
+  int index;
+  final int order;
   final WoParagraph paragraph;
   final WoParagraphLayout layout;
   final String text;

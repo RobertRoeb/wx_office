@@ -86,7 +86,8 @@ void main() {
     WoDocumentLayout l = table('<w:tr>${tc(p(4), '<w:vMerge w:val="restart"/>')}${tc(p())}</w:tr>'
         '<w:tr>${tc('<w:p/>', '<w:vMerge/>')}${tc(p(), '<w:vAlign w:val="bottom"/>')}</w:tr>');
     // the second row is as high as the rest of the merged cell needs
-    expect(tops(l), <int>[0, 230, 460, 690, 0, 690, 920]);
+    // (its text comes after the rows it stands beside)
+    expect(tops(l), <int>[0, 0, 230, 460, 690, 690, 920]);
     expect(l.pages.first.cells.map((WoPlacedCell c) => c.height).toList(), <int>[230, 230, 690, 690]);
 
     l = table('<w:tr><w:trPr><w:trHeight w:val="600"/></w:trPr>${tc(p())}${tc(p(), '<w:vAlign w:val="center"/>')}</w:tr>'

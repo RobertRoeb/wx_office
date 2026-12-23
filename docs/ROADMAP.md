@@ -2147,13 +2147,65 @@ Split into steps on 2026-12-23; the order may change.
     within 3 twips, except a line that Word cuts off at the end of an exact
     row and we leave out; Doc_05 within 20 (other font). Looked at in the
     browser and in PDFs; the views of Native and Flutter not looked at.
-  - Gaps: nested tables only as their text, exceptions of a row
+  - Gaps: nested tables only as their text (done in M8.2), exceptions of a row
     (`w:tblPrEx`), cell spacing, the compatibility setting
     `overrideTableStyleFontSizeAndJustification`. Not checked: whether
     bands are right at once when rows are inserted or removed (there is no
     command for that yet, see M8.7).
-- ☐ **M8.2 Tables over pages**: rows that break across pages, `cantSplit`,
-  repeated header rows, nested tables.
+- ☑ **M8.2 Tables over pages** (2026-12-23): rows go on on the next page,
+  header rows are repeated, tables in cells are real tables.
+  - wo_docx: `WoTableRow.cantSplit`, `isHeader`; `WoCellFormat.breakTop`,
+    `breakBottom` (the borders of a cell at a page break).
+  - wo_layout: `src/table_layout.dart` (a part of `page_layout.dart`)
+    measures a table as a whole and cuts it into parts for the pages;
+    nested tables are cut the same way. `WoPlacedLine.order` (place in the
+    document) and `repeated` (copy of a header row).
+  - Text map: paragraphs in document order, also where one cell goes on on
+    the next page and its neighbour does not. The copies of header rows
+    take no caret: a click there goes to the nearest line below.
+  - Rules of Word, measured in PDFs of Word for Mac in modes 14 and 15:
+    - A row is split between the lines of each cell on its own. The cell
+      margins count on both pages. The bottom border of the table (or the
+      cell's own) closes the page and needs its room there, the top border
+      starts the next page; vertical alignment counts in each part.
+    - The row moves as a whole if a cell cannot start on the page, if its
+      least height does not fit, if it has an exact height or `cantSplit`.
+      A `cantSplit` row higher than a page is split in mode 15 and runs over
+      the end of the page before that.
+    - Widow control, keep lines and keep with next work inside cells in
+      mode 15 only. Between rows keep with next counts, in all modes, if
+      the first paragraph of the first cell has it; the same for page break
+      before. A page break in the text of a cell does nothing.
+    - The space after a paragraph has to fit on the page in cells. At the
+      top of the next page only that part of a space before stays by which
+      it is larger than the space after of the paragraph before.
+    - Merged cells: the rows go on normally, the text fills the space
+      beside them on each page. On the next page the vertical alignment is
+      that of the cell which starts there.
+    - Header rows count from the first row on and are repeated also above
+      the rest of a split row, not in nested tables, and not where a row then
+      has no space. In mode 15 they do not stay alone at the end of a
+      page.
+    - A nested table starts with its border at the edge of the cell's
+      text, in all modes. The empty paragraph after it at the end of the
+      cell takes no height.
+  - Found on the way and corrected, outside tables too: widow control is on
+    unless a style or paragraph switches it off (we took it as off in files
+    with a styles part); an empty paragraph that only holds a section break
+    does not start a new page.
+  - Compared with Word (twelve test documents, about 120 cases): the same
+    lines on every page within 7 twips and the same horizontal borders,
+    except the gaps below. A test lays out 300 random tables: every line is
+    placed once. A table of 4000 rows (267 pages) takes 0.3 s in the Dart
+    VM. Looked at in the browser (typing into a split row, selecting over the
+    page break, clicking a repeated header); PDFs only compared by
+    numbers, the views of Native and Flutter not looked at.
+  - Gaps: after a table whose header rows and next row do not fit on one
+    page together, Word put the next paragraph on a page of its own in one
+    case (mode 15), we do not. Rows of exact height that reach over the end
+    of a page: Word draws the border at the end of the text area, we at the
+    end of the row. Keep with next between the rows of nested tables is not
+    looked at.
 - ☐ **M8.3 Headers and footers**: shown in the view and the PDF, with page
   numbers.
 - ☐ **M8.4 Footnotes** (Doc_07).

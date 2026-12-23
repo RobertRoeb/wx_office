@@ -336,7 +336,6 @@ class WoFormats {
           _defaultStyles[type] ??= id;
         }
       }
-      _hasStyles = true;
     }
     final String? themePart = package.partOfType(document.mainPart, woRelTheme);
     if (themePart != null) {
@@ -408,7 +407,6 @@ class WoFormats {
 
   XmlElement? _defaultRPr;
   XmlElement? _defaultPPr;
-  bool _hasStyles = false;
   final Map<String, XmlElement> _styles = <String, XmlElement>{};
   final Map<String, String> _defaultStyles = <String, String>{};
   final Map<String, String> _themeFonts = <String, String>{};
@@ -655,7 +653,7 @@ class WoFormats {
       contextualSpacing: toggle('contextualSpacing', false),
       keepWithNext: toggle('keepNext', false),
       keepLines: toggle('keepLines', false),
-      widowControl: toggle('widowControl', !_hasStyles),
+      widowControl: toggle('widowControl', true),
       pageBreakBefore: toggle('pageBreakBefore', false),
       tabs: _tabs(levels),
       suppressAutoHyphens: toggle('suppressAutoHyphens', false),

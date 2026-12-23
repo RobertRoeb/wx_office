@@ -6,11 +6,14 @@ import 'package:wo_docx/wo_docx.dart';
 
 import 'paragraph_layout.dart';
 
+part 'table_layout.dart';
+
 /// A line placed on a page. Draw a box of it at
 /// (`x + box.x`, `y + line.baseline - box.baselineShift`), in twips from
 /// the top left corner of the page.
 class WoPlacedLine {
-  WoPlacedLine._(this.paragraph, this.layout, this.line, this.x, this.y, {this.cellShading, this.clipped = false});
+  WoPlacedLine._(this.paragraph, this.layout, this.line, this.x, this.y,
+      {this.cellShading, this.clipped = false, this.order = 0, this.repeated = false});
 
   /// The paragraph the line belongs to.
   final WoParagraph paragraph;
@@ -35,6 +38,15 @@ class WoPlacedLine {
   /// Whether the line is not to be drawn: it lies below the end of a table
   /// row of exact height.
   final bool clipped;
+
+  /// The place of the paragraph in the document: a paragraph with a larger
+  /// number comes later. On a page the lines need not be in this order,
+  /// where the cells of a table row go on on the next page.
+  final int order;
+
+  /// Whether the line is a copy in a header row of a table that is repeated
+  /// on a further page.
+  final bool repeated;
 }
 
 /// A table cell placed on a page, in twips from the top left corner of the
@@ -42,7 +54,9 @@ class WoPlacedLine {
 /// background (`RRGGBB` or null), see [WoTableFormats.cellFormat]. Where two
 /// cells have different borders for the edge between them, the wider one is
 /// to be drawn over the other. Of vertically merged cells every one is
-/// placed, without the borders between them.
+/// placed, without the borders between them. A cell that goes on on the
+/// next page is placed on both. The cells of a nested table come after the
+/// one that holds it.
 typedef WoPlacedCell = ({
   WoTableCell cell,
   int x,
@@ -156,15 +170,22 @@ const int _defaultMargin = 1440;
 ///   first lines of the next one; page break before starts a new page;
 ///   a page break in the text (`\f`) too. All keeps are dropped where
 ///   they cannot be met on an empty page.
-/// - Tables: rows one after another, a row is not split; cell widths from
-///   the table grid; borders, cell margins, indent, alignment, row heights,
-///   vertical alignment and vertical merges as in Word. The table starts at
-///   the left margin in documents of Word 2013 and later, before that its
-///   text does.
+/// - Tables: cell widths from the table grid; borders, cell margins,
+///   indent, alignment, row heights, vertical alignment and vertical merges
+///   as in Word. The table starts at the left margin in documents of Word
+///   2013 and later, before that its text does. Tables in cells are laid
+///   out the same way.
+/// - A table row that does not fit on the page is split, each cell between
+///   its lines with the rules for paragraphs above; the bottom border of the
+///   table closes the page, its top border starts the next one, vertical
+///   alignment counts for each part. A row moves to the next page as a whole
+///   if a cell cannot start on the page, if its given height does not fit or
+///   if it may not be split. Header rows are repeated on every page (not
+///   those of nested tables). Keep with next and page break before count for
+///   a row if its first paragraph has them.
 ///
 /// Not yet: headers and footers (the text area starts at the top margin),
-/// text columns, footnotes, floating objects, splitting table rows,
-/// nested tables (their text only).
+/// text columns, footnotes, floating objects.
 WoDocumentLayout woLayoutDocument(WoDocument document, {WoHyphenation? hyphenation}) {
   final WoLayoutJob job = WoLayoutJob(document, hyphenation: hyphenation);
   while (!job.step(1 << 30)) {}
@@ -238,7 +259,7 @@ class WoLayoutJob {
         }
         _section++;
         _paginator.startSection(sections[_section].properties, first: _section == 0);
-        _items = _paginator.items(sections[_section].blocks);
+        _items = _paginator.items(sections[_section].blocks, sectionBreak: _section + 1 < sections.length);
         _index = 0;
         continue;
       }
@@ -266,17 +287,30 @@ class _ParagraphItem extends _Item {
 class _TableItem extends _Item {
   _TableItem(this.table);
 
-  final WoTable table;
+  final _Table table;
 }
+
+// The paragraphs and tables of [blocks], also those in content controls.
+List<WoBlock> _flatBlocks(List<WoBlock> blocks) => <WoBlock>[
+      for (final WoBlock block in blocks)
+        ...switch (block) {
+          WoParagraph() || WoTable() => <WoBlock>[block],
+          WoContentControl() => _flatBlocks(block.content.blocks),
+          WoOtherBlock() => const <WoBlock>[],
+        },
+    ];
 
 // The items of a section, made when first used: keep with next looks at
 // the paragraphs after the current one.
 class _Items {
-  _Items(this._blocks, this._make) : _made = List<_Item?>.filled(_blocks.length, null);
+  _Items(this._blocks, this._make, {required this.sectionBreak}) : _made = List<_Item?>.filled(_blocks.length, null);
 
   final List<WoBlock> _blocks;
   final _Item Function(WoBlock) _make;
   final List<_Item?> _made;
+
+  // Whether the last paragraph holds a section break.
+  final bool sectionBreak;
 
   int get length => _blocks.length;
 
@@ -297,15 +331,21 @@ class _Paginator {
   final Map<(WoParagraph, int), WoParagraphLayout> _layouts = <(WoParagraph, int), WoParagraphLayout>{};
   final Map<(WoParagraph, int), WoParagraphLayout>? _reuse;
 
-  WoParagraphLayout _layoutOf(WoParagraph paragraph, int width) {
+  WoParagraphLayout _layoutOf(WoParagraph paragraph, int width, {bool inTable = false}) {
     final (WoParagraph, int) key = (paragraph, width);
     final WoParagraphLayout? old = _reuse?[key];
     // a paragraph whose list label changed (a number before it was added
     // or removed) is laid out again
     return _layouts[key] ??= old != null && old.label == document.listLabel(paragraph)?.text
         ? old
-        : woLayoutDocumentParagraph(document, paragraph, width, hyphenation: hyphenation);
+        : woLayoutDocumentParagraph(document, paragraph, width, hyphenation: hyphenation, inTable: inTable);
   }
+
+  late final _TableLayouter _tables = _TableLayouter(document,
+      (WoParagraph paragraph, int width) => _layoutOf(paragraph, width, inTable: true));
+
+  // The number of paragraphs placed ([WoPlacedLine.order]).
+  int _order = 0;
 
   late WoSectionProperties _section;
   late WoPage _page;
@@ -363,29 +403,14 @@ class _Paginator {
 
   // The paragraphs and tables of [blocks], laid out when first needed
   // (with the width of the current section).
-  _Items items(List<WoBlock> blocks) {
-    final List<WoBlock> flat = <WoBlock>[];
-    void add(List<WoBlock> blocks) {
-      for (final WoBlock block in blocks) {
-        switch (block) {
-          case WoParagraph() || WoTable():
-            flat.add(block);
-          case WoContentControl():
-            add(block.content.blocks);
-          case WoOtherBlock():
-            break;
-        }
-      }
-    }
-
-    add(blocks);
+  _Items items(List<WoBlock> blocks, {required bool sectionBreak}) {
     final int width = _width;
-    return _Items(flat, (WoBlock block) => switch (block) {
+    return _Items(_flatBlocks(blocks), (WoBlock block) => switch (block) {
           final WoParagraph p =>
             _ParagraphItem(p, _layoutOf(p, width)),
-          final WoTable t => _TableItem(t),
+          final WoTable t => _TableItem(_tables.measure(t, width)),
           _ => throw StateError('not a paragraph or table'),
-        });
+        }, sectionBreak: sectionBreak);
   }
 
   // Places the item [index] of [items].
@@ -394,7 +419,7 @@ class _Paginator {
       case final _ParagraphItem p:
         _paragraph(p, items, index);
       case final _TableItem t:
-        _table(t);
+        _table(t.table, items, index);
     }
   }
 
@@ -430,6 +455,16 @@ class _Paginator {
     // and the space before too if the text flowed onto the page.
     int space = _page.isEmpty ? (_flowed ? 0 : spacing.before) : max(spacing.after, spacing.before);
 
+    // An empty paragraph with a section break does not start a new page.
+    if (items.sectionBreak && index == items.length - 1 && !_page.isEmpty &&
+        layout.lines.length == 1 && layout.lines.first.boxes.isEmpty && _y + space + layout.height > _bottom) {
+      _page.lines.add(WoPlacedLine._(item.paragraph, layout, layout.lines.first, _left, _bottom - layout.height,
+          order: _order++));
+      _y = _bottom;
+      _previous = format;
+      return;
+    }
+
     // Keep lines and keep with next: what has to fit on this page.
     if (!_page.isEmpty) {
       int needed = space + _firstLinesHeight(layout, all: format.keepLines || format.keepWithNext);
@@ -439,6 +474,10 @@ class _Paginator {
         WoParagraphFormat previous = format;
         for (int i = index + 1; i < items.length; i++) {
           final _Item next = items[i];
+          if (next is _TableItem) {
+            needed += previous.spaceAfter +
+                _tables.startHeight(next.table, 0, following: _following(items, i), pageHeight: _contentHeight);
+          }
           if (next is! _ParagraphItem) break;
           final bool chained = next.format.keepWithNext;
           needed += max(previous.spaceAfter, next.format.spaceBefore) +
@@ -461,6 +500,7 @@ class _Paginator {
   }
 
   void _placeLines(_ParagraphItem item) {
+    final int order = _order++;
     final List<WoLayoutLine> lines = item.layout.lines;
     final bool widows = item.format.widowControl;
     // Keep lines only where the paragraph fits on a page at all.
@@ -496,7 +536,7 @@ class _Paginator {
       }
       for (int n = 0; n < count; n++) {
         final WoLayoutLine line = lines[index + n];
-        _page.lines.add(WoPlacedLine._(item.paragraph, item.layout, line, _left, _y));
+        _page.lines.add(WoPlacedLine._(item.paragraph, item.layout, line, _left, _y, order: order));
         _y += line.height;
       }
       index += count;
@@ -511,236 +551,61 @@ class _Paginator {
 
   // ------------------------------------------------------------- tables
 
-  // Rows are measured first, then placed: a border between two rows takes
-  // the width of the wider one of both. All rules here are measured in PDFs
-  // of Word.
-  void _table(_TableItem item) {
-    final WoTable table = item.table;
-    final WoParagraphFormat? before = _previous;
-    if (before != null) _y += before.spaceAfter;
+  // What the paragraph after the item [index] needs on the page of a table
+  // whose last row is kept with it.
+  int _following(_Items items, int index) {
+    final _Item? next = index + 1 < items.length ? items[index + 1] : null;
+    if (next is! _ParagraphItem) return 0;
+    return next.format.spaceBefore + _firstLinesHeight(next.layout, all: next.format.keepWithNext);
+  }
+
+  void _table(_Table table, _Items items, int index) {
+    _y += _previous?.spaceAfter ?? 0;
     _previous = null;
-    final List<_Row> rows = _measureRows(table);
-    if (rows.isEmpty) return;
-    final int left = _tableLeft(table, rows);
+    if (table.rows.isEmpty) return;
+    _order = _tables.number(table, _order);
+    final int following = table.rows.last.keepWithNext ? _following(items, index) : 0;
 
-    for (int r = 0; r < rows.length; r++) {
-      final _Row row = rows[r];
-      if (_y + row.border + row.height > _bottom && !_page.isEmpty) _newPage(flowed: true);
-      // Borders are centred on the edges of the placed cells.
-      final int top = _y + row.border ~/ 2;
-      final int below = r + 1 < rows.length ? rows[r + 1].border : row.borderBelow;
-      final int bottom = _y + row.border + row.height + below ~/ 2;
-      final int content = _y + row.border;
-      for (final _Cell c in row.cells) {
-        final WoBorders b = c.format.borders;
-        _page.cells.add((
-          cell: c.cell,
-          x: left + c.x,
-          y: top,
-          width: c.width,
-          height: bottom - top,
-          borders: (
-            top: c.continues ? null : b.top,
-            bottom: c.continued ? null : b.bottom,
-            left: b.left,
-            right: b.right,
-            insideH: null,
-            insideV: null,
-          ),
-          shading: c.format.shading,
-        ));
-        // The space for the text of merged cells: down to the last of them.
-        int available = row.height;
-        for (int k = r; k + 1 < rows.length && (_cellAt(rows[k], c)?.continued ?? false); k++) {
-          available += rows[k + 1].border + rows[k + 1].height;
-        }
-        final int free = max(0, available - row.marginTop - c.height - row.marginBottom);
-        final int shift = switch (c.format.verticalAlignment) {
-          'center' => free ~/ 2,
-          'bottom' => free,
-          _ => 0,
-        };
-        for (final (WoParagraph paragraph, WoParagraphLayout layout, int y) in c.lines) {
-          for (final WoLayoutLine line in layout.lines) {
-            final int lineTop = row.marginTop + shift + y + line.top;
-            _page.lines.add(WoPlacedLine._(paragraph, layout, line, left + c.x + c.format.marginLeft, content + lineTop,
-                cellShading: c.format.shading, clipped: row.exact && lineTop + line.baseline > available));
-          }
-        }
-      }
-      _y += row.border + row.height;
+    _TableAt at = _TableAt.start;
+    while (true) {
+      final bool fresh = _page.isEmpty;
+      _TableCut cut(bool header) => _tables.cut(table, at, _bottom - _y,
+          fresh: fresh, header: header, following: following, pageHeight: _contentHeight);
+      final bool header = fresh && table.headers > 0 && at.row >= table.headers;
+      _TableCut result = cut(header);
+      // no header where it leaves no space for the row
+      if (header && result.part.isEmpty) result = cut(false);
+      _addPart(result.part, _left + table.left);
+      if (result.done) break;
+      at = result.at;
+      _newPage(flowed: true);
     }
-    _y += rows.last.borderBelow;
   }
 
-  // The left edge of the first grid column (the middle of its border).
-  int _tableLeft(WoTable table, List<_Row> rows) {
-    final WoTableFormat format = document.formats.tableFormat(table);
-    final _Cell? first = rows.first.cells.firstOrNull;
-    final int border = first == null ? 0 : _borderWidth(first.format.borders.left);
-    int width = 0;
-    for (final _Row row in rows) {
-      final _Cell? last = row.cells.lastOrNull;
-      if (last != null) width = max(width, last.x + last.width);
+  // Puts [part] of a table on the page.
+  void _addPart(_Part part, int left) {
+    for (final _PartCell c in part.cells) {
+      _page.cells.add((
+        cell: c.cell.cell,
+        x: left + c.x,
+        y: _y + c.top,
+        width: c.cell.width,
+        height: c.bottom - c.top,
+        borders: (
+          top: c.topBorder,
+          bottom: c.bottomBorder,
+          left: c.cell.format.borders.left,
+          right: c.cell.format.borders.right,
+          insideH: null,
+          insideV: null,
+        ),
+        shading: c.cell.format.shading,
+      ));
     }
-    // Since Word 2013 the border of a table starts at the margin of the
-    // page, before that the text in the table.
-    final bool atMargin = document.formats.compatibilityMode >= 15;
-    return switch (format.alignment) {
-      'center' => _left + (_width - width) ~/ 2,
-      'right' => _left + _width - width + (atMargin ? -(border ~/ 2) : first?.format.marginRight ?? 0),
-      _ => _left + format.indent + (atMargin ? border ~/ 2 : -(first?.format.marginLeft ?? 0)),
-    };
+    for (final _PartLine l in part.lines) {
+      _page.lines.add(WoPlacedLine._(l.block.paragraph, l.block.layout, l.line, left + l.x, _y + l.y,
+          cellShading: l.shading, clipped: l.clipped, order: l.block.order, repeated: l.repeated));
+    }
+    _y += part.height;
   }
-
-  // The rows of [table] with their cells laid out.
-  List<_Row> _measureRows(WoTable table) {
-    final List<int> grid = table.gridColumns;
-    final List<_Row> rows = <_Row>[];
-    for (final WoTableRow row in table.rows) {
-      final _Row result = _Row();
-      int column = row.gridBefore;
-      int x = 0;
-      for (int c = 0; c < column && c < grid.length; c++) {
-        x += grid[c];
-      }
-      for (final WoTableCell cell in row.cells) {
-        int width = 0;
-        for (int c = column; c < column + cell.gridSpan && c < grid.length; c++) {
-          width += grid[c];
-        }
-        if (width == 0) width = cell.width ?? 0;
-        final WoCellFormat format = document.formats.cellFormat(cell);
-        final _Cell measured = _Cell(cell, format, column, x, width);
-        result.cells.add(measured);
-        result.marginTop = max(result.marginTop, format.marginTop);
-        result.marginBottom = max(result.marginBottom, format.marginBottom);
-        final _Cell? above = rows.isEmpty || cell.verticalMerge != 'continue' ? null : _cellAt(rows.last, measured);
-        if (above != null && above.cell.verticalMerge != null) {
-          measured.continues = true;
-          above.continued = true;
-        } else {
-          _layoutCell(measured);
-        }
-        column += cell.gridSpan;
-        x += width;
-      }
-      // The border above the row: also that of the row before.
-      result.border = <int>[
-        0,
-        for (final _Cell c in result.cells)
-          if (!c.continues) _borderWidth(c.format.borders.top),
-        if (rows.isNotEmpty)
-          for (final _Cell c in rows.last.cells)
-            if (!c.continued) _borderWidth(c.format.borders.bottom),
-      ].reduce(max);
-      final int? fixed = row.height;
-      if (fixed != null && row.exactHeight) {
-        // an exact height includes the border, a least height does not
-        result.height = max(0, fixed - result.border);
-        result.exact = true;
-      } else {
-        result.height = fixed ?? 0;
-      }
-      rows.add(result);
-    }
-
-    for (int r = 0; r < rows.length; r++) {
-      final _Row row = rows[r];
-      if (row.exact) continue;
-      for (final _Cell cell in row.cells) {
-        if (cell.continued) continue;
-        // The text of a merged cell starts in the first of its rows and
-        // makes the last one higher if there is not enough space.
-        _Cell first = cell;
-        int above = 0;
-        int marginTop = row.marginTop;
-        for (int k = r; first.continues; k--) {
-          first = _cellAt(rows[k - 1], first)!;
-          above += rows[k - 1].height + rows[k].border;
-          marginTop = rows[k - 1].marginTop;
-        }
-        row.height = max(row.height, marginTop + first.height + row.marginBottom - above);
-      }
-    }
-    if (rows.isNotEmpty) {
-      rows.last.borderBelow =
-          <int>[0, for (final _Cell c in rows.last.cells) _borderWidth(c.format.borders.bottom)].reduce(max);
-    }
-    return rows;
-  }
-
-  // The cell of [row] in the same grid column as [cell].
-  static _Cell? _cellAt(_Row row, _Cell cell) {
-    for (final _Cell c in row.cells) {
-      if (c.column == cell.column) return c;
-    }
-    return null;
-  }
-
-  // The width of a border in twips, 0 for none.
-  static int _borderWidth(WoBorder? border) {
-    if (!woBorderVisible(border)) return 0;
-    final int line = (border!.size * 5 + 1) ~/ 2;
-    // two lines with a space of the same width between them
-    return border.style == 'double' ? 3 * line : line;
-  }
-
-  void _layoutCell(_Cell c) {
-    int y = 0;
-    WoParagraphFormat? previous;
-    final int width = c.width - c.format.marginLeft - c.format.marginRight;
-    for (final WoParagraph paragraph in c.cell.paragraphs) {
-      final WoParagraphLayout layout = _layoutOf(paragraph, width);
-      final WoParagraphFormat format = layout.format;
-      final bool sameStyle = previous != null && previous.styleId == format.styleId;
-      y += max(previous != null && !(previous.contextualSpacing && sameStyle) ? previous.spaceAfter : 0,
-          format.contextualSpacing && sameStyle ? 0 : format.spaceBefore);
-      c.lines.add((paragraph, layout, y));
-      y += layout.height;
-      previous = format;
-    }
-    if (previous != null) y += previous.spaceAfter;
-    c.height = y;
-  }
-}
-
-// A row of a table, measured.
-class _Row {
-  final List<_Cell> cells = <_Cell>[];
-
-  // The border above the row, and for the last row the one below it.
-  int border = 0;
-  int borderBelow = 0;
-
-  // The height between the borders.
-  int height = 0;
-  bool exact = false;
-
-  // The widest margins of all cells: the texts of a row start at the same
-  // height.
-  int marginTop = 0;
-  int marginBottom = 0;
-}
-
-// A table cell, measured.
-class _Cell {
-  _Cell(this.cell, this.format, this.column, this.x, this.width);
-
-  final WoTableCell cell;
-  final WoCellFormat format;
-
-  // The first grid column, its left edge in the table and the width.
-  final int column;
-  final int x;
-  final int width;
-
-  // The paragraphs with their top in the cell (without its margin), and
-  // the height of all.
-  final List<(WoParagraph, WoParagraphLayout, int)> lines = <(WoParagraph, WoParagraphLayout, int)>[];
-  int height = 0;
-
-  // Vertically merged with the cell above, with the cell below.
-  bool continues = false;
-  bool continued = false;
 }
