@@ -141,4 +141,27 @@ void main() {
     expect(body(a), contains('<w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:rPr><w:rStyle w:val="Em"/>'));
     expect(() => WoFragment.fromXml('<x/>'), throwsA(isA<WoDocxException>()));
   });
+
+  test('XML of others: only what a fragment holds', () {
+    WoFragment read(String content) => WoFragment.fromXml(
+        '<f:fragment xmlns:f="urn:wxoffice:fragment:1" xmlns:q="$_w" xmlns:r="$woNsR">$content</f:fragment>');
+    final WoFragment f = read('<q:p q:rsidR="1"><q:pPr><q:jc q:val="center"/><q:sectPr/></q:pPr><q:bookmarkStart q:id="0"/>'
+        '<q:r><q:drawing/><q:t>one</q:t></q:r><q:r><q:object/></q:r><x xmlns="urn:x">no</x></q:p><q:altChunk r:id="rId1"/>');
+    expect(f.text, 'one');
+    final String xml = f.toXml();
+    expect(xml, contains('<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>one</w:t></w:r></w:p>'));
+    // written and read again it is the same
+    expect(WoFragment.fromXml(xml).toXml(), xml);
+    for (final String bad in <String>[
+      '',
+      '<q:tbl><q:tr><q:tc><q:p/></q:tc></q:tr></q:tbl>',
+      '<q:p/><q:tbl/><q:p/>',
+      '<q:p/><q:tbl><q:tr/></q:tbl><q:p/>',
+      '<q:p/><q:tbl><q:tr><q:tc><q:tbl/><q:p/></q:tc></q:tr></q:tbl><q:p/>',
+      '<q:p>',
+    ]) {
+      expect(() => read(bad), throwsA(isA<WoDocxException>()), reason: bad);
+    }
+    expect(read('<q:p/><q:tbl><q:tr><q:tc><q:p><q:r><q:t>c</q:t></q:r></q:p></q:tc></q:tr></q:tbl><q:p/>').text, '\nc\n');
+  });
 }

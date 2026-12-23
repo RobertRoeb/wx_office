@@ -17,6 +17,7 @@ import 'commands/toc_edits.dart';
 import 'export/pdf_export.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
+import 'window/clipboard_data.dart';
 import 'window/document_session.dart';
 import 'window/find_panel.dart';
 import 'window/margins_dialog.dart';
@@ -311,46 +312,51 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   @override
   void copy() => _copySelection();
 
-  // The formatted text copied last (by any window) with the plain text
-  // put on the clipboard with it: pasted while the clipboard still holds
-  // that text. Kept here until wxDart has custom clipboard formats
-  // (WxCustomDataObject), which would also carry it to other programs.
-  static ({String text, WoFragment fragment})? _copied;
-
-  // Puts the selected text on the clipboard; false if there was none.
+  // Puts the selected text on the clipboard, formatted (for wxoffice) and
+  // as plain text; false if there was none.
   bool _copySelection() {
     final WoViewSelection? selection = _document.selection;
     if (selection == null || selection.anchor == selection.caret) return false;
     final WxClipboard clipboard = wxGetClipboard();
     if (!clipboard.open()) return false;
-    final String text = woSelectedText(selection);
-    final bool ok = clipboard.setData(WxTextDataObject(text));
+    final bool ok = clipboard.setData(
+        woTextData(woSelectedText(selection), woSelectedFragment(_session.document, selection)));
     clipboard.close();
-    final WoFragment? fragment = ok ? woSelectedFragment(_session.document, selection) : null;
-    _copied = fragment == null ? null : (text: text, fragment: fragment);
     return ok;
   }
 
   // The pastes not finished yet, of all windows: one after the other, since
   // the clipboard is open from open() until the asynchronous read is done,
   // and wxWidgets (wxDart Native) asserts when it is opened again before
-  // it was closed (a quick second Ctrl+V).
-  static Future<void> _pasting = Future<void>.value();
+  // it was closed (a quick second Ctrl+V). Null if none is running: the
+  // clipboard is then read at once, still in the key event of Ctrl+V.
+  // Only there do browsers give all formats without asking the user.
+  static Future<void>? _pasting;
 
   @override
   void paste() {
-    final Future<void> next = _pasting.then((_) => _paste());
-    _pasting = next.catchError((Object _) {});
+    final Future<void>? before = _pasting;
+    final Future<void> next = before == null ? _paste() : before.then((_) => _paste());
+    final Future<void> settled = next.catchError((Object _) {});
+    _pasting = settled;
+    unawaited(settled.whenComplete(() {
+      if (identical(_pasting, settled)) _pasting = null;
+    }));
     unawaited(next);
   }
 
   Future<void> _paste() async {
     final WxClipboard clipboard = wxGetClipboard();
     if (!clipboard.open()) return;
-    final WxTextDataObject data = WxTextDataObject('');
-    final bool ok;
+    WoTextReceiver received = WoTextReceiver();
+    bool ok;
     try {
-      ok = await clipboard.getDataAsync(data);
+      ok = await clipboard.getDataAsync(received.data);
+      if (ok && !received.isReadable) {
+        // formatted text of another version of wxoffice: the plain text
+        received = WoTextReceiver(formatted: false);
+        ok = await clipboard.getDataAsync(received.data);
+      }
     } finally {
       clipboard.close();
     }
@@ -359,14 +365,10 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       showMessage(woTr('The clipboard has no text.'));
       return;
     }
-    final String text = data.getText();
-    final ({String text, WoFragment fragment})? copied = _copied;
-    // (some systems give the line ends as \r\n)
-    if (copied != null && copied.text == text.replaceAll('\r\n', '\n')) {
-      _edit((WoHistory history, WoViewSelection selection) => woPasteFragment(history, selection, copied.fragment));
-      return;
-    }
-    _edit((WoHistory history, WoViewSelection selection) => woPasteText(history, selection, text));
+    final WoFragment? fragment = received.fragment;
+    _edit((WoHistory history, WoViewSelection selection) => fragment != null
+        ? woPasteFragment(history, selection, fragment)
+        : woPasteText(history, selection, received.text));
   }
 
   @override

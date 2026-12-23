@@ -30,7 +30,8 @@ final class WoFragment {
   WoFragment._(this._blocks, this._styleNames, this._source);
 
   /// Reads a fragment written by [toXml]. Throws a [WoDocxException] if
-  /// [xml] is not one.
+  /// [xml] is not one. The text may come from another program (the
+  /// clipboard): what a fragment does not hold is left out.
   factory WoFragment.fromXml(String xml) {
     final XmlElement root;
     try {
@@ -49,7 +50,12 @@ final class WoFragment {
         final String? name = child.getAttribute('name');
         if (key != null && name != null) names[key] = name;
       } else if (_isW(child, 'p') || _isW(child, 'tbl')) {
-        blocks.add(_detached(child));
+        final XmlElement block = _detached(child);
+        if (!_isWholeBlock(block)) throw const WoDocxException('a fragment with an incomplete table');
+        for (final XmlElement e in <XmlElement>[block, ...block.descendantElements]) {
+          if (_isW(e, 'p')) _cleanFragmentParagraph(e);
+        }
+        blocks.add(block);
       }
     }
     if (blocks.isEmpty || !_isW(blocks.first, 'p') || !_isW(blocks.last, 'p')) {
@@ -73,6 +79,22 @@ final class WoFragment {
   /// [WoParagraph.text] gives them; the cells of a table with tabs between
   /// them, its rows with `\n`.
   String get text => _blocks.map<String>(_textOf).join('\n');
+
+  // Whether every table in [block] has rows, every row cells, and every
+  // cell a paragraph at its end.
+  static bool _isWholeBlock(XmlElement block) {
+    if (_isW(block, 'p')) return true;
+    final List<XmlElement> rows = _childrenW(block, 'tr').toList();
+    return rows.isNotEmpty &&
+        rows.every((XmlElement tr) {
+          final List<XmlElement> cells = _childrenW(tr, 'tc').toList();
+          return cells.isNotEmpty &&
+              cells.every((XmlElement tc) =>
+                  tc.childElements.isNotEmpty &&
+                  _isW(tc.childElements.last, 'p') &&
+                  _childrenW(tc, 'tbl').every(_isWholeBlock));
+        });
+  }
 
   static String _textOf(XmlElement block) {
     if (_isW(block, 'p')) return WoParagraph._runElements(block).map<String>(WoRun._textOf).join();

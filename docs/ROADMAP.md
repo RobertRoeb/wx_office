@@ -2502,13 +2502,36 @@ Split into steps on 2026-12-23; the order may change.
       result there is wxDRAG_RESULT_MOVE, in Web and Flutter COPY. Linux needs a change of
       `MyTextDataObject`.
     - Sample with tests: wxDart `samples/data_objects`.
-- Then here: the own format instead of `WxMainFrame._copied`, HTML, RTF
-  (`WxCustomDataObject`), images.
-- within app
-- from to external apps
-- supporting text and RTF (requires CustomDataObject in wxDart)
-- Paste and DnD inages into document
-- Dropping files on app to start new window or open file if current doc is empty new
+- ☑ M9.1 Own clipboard format (2026-12-23): formatted text between windows,
+  browser tabs and running programs.
+    - `wo_writer/lib/src/window/clipboard_data.dart`: `woFragmentFormat`
+      (`org.wxoffice.fragment`, `WoFragment.toXml()` in UTF-8),
+      `woTextData()` (fragment and plain text in a composite),
+      `WoTextReceiver`; replaces `WxMainFrame._copied`. Text copied by this
+      program gives the fragment itself, so lists stay in the same document.
+      A fragment of another version falls back to the plain text.
+    - `WoFragment.fromXml()` now cleans what it reads (the data may come
+      from any program) and refuses incomplete tables.
+    - Fix: `paste()` read the clipboard only after the key event, so Web
+      asked the Clipboard API (permission, text only) instead of taking the
+      paste event. It now reads at once if no other paste is running.
+    - Tests: `fragment_test.dart` (also in Chrome), `clipboard_test.dart` in
+      apps/office. Checked in Web (Chrome, Ctrl+V between two tabs) and
+      Native on macOS (two windows, two processes). Not tested: Safari,
+      Firefox, Windows, Linux.
+    - Limits: into another document lists are still dropped; pictures are
+      left out. Web: the Paste button in another tab gives plain text only
+      (the Clipboard API does not show the own format). Flutter: the own
+      format only within the program.
+- ☐ M9.2 Drag and drop with these formats: from other windows and programs
+  into the text, and out of the view (`WxDropTarget`, `WxDropSource`). Until
+  now the drag is made by the view itself and stays in it.
+- ☐ M9.3 HTML: copy to and paste from other programs.
+- ☐ M9.4 RTF (`WxCustomDataObject`: `public.rtf`, `Rich Text Format`,
+  `text/rtf`).
+- ☐ M9.5 Images: paste and drop into the document.
+- ☐ M9.6 Files dropped on the window: open in a new window, or here if the
+  document is new and empty.
 
 ## M9b
 - Evaluate free floating images, how to attach image to either page or text.
