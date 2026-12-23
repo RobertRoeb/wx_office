@@ -182,6 +182,14 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// before [setDocument].
   List<WoPage> get pages => _job?.pages ?? const <WoPage>[];
 
+  /// The layout of the document, whose paragraphs another layout may use
+  /// again, and the hyphenation it was made with.
+  WoLayoutJob? get layoutJob => _job;
+
+  /// See [layoutJob].
+  WoHyphenation? get hyphenation => _hyphenation;
+  WoHyphenation? _hyphenation;
+
   /// The number of pages laid out so far.
   int get pageCount => pages.length;
 
@@ -497,6 +505,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     if (document == null) return;
     final WoHyphenation? hyphenation = WoHyphenation.of(document,
         (String language) => WxBundledResources.hyphenatorFor(language, () => _onPatternsLoaded(document)));
+    _hyphenation = hyphenation;
     final WoLayoutJob job = WoLayoutJob(document, hyphenation: hyphenation, reuse: reuse ? _job : null);
     _job = job;
     _map = null;
@@ -930,6 +939,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       return;
     }
     final WoTextPosition? hit = _positionAt(event.getPosition());
+    if (hit != null && event.cmdDown() && !event.shiftDown() && _followLink(hit)) {
+      event.skip();
+      return;
+    }
     // a press in the selection may begin dragging it (drag and drop; not of
     // table cells)
     if (hit != null && !event.shiftDown() && _selectedCells == null && _inSelection(hit)) {
@@ -948,6 +961,19 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       _caretMoved(scroll: false);
     }
     event.skip();
+  }
+
+  // Ctrl+click (Cmd+click) on a link into the document, e.g. in a table of
+  // contents: goes to its target. False if there is no link.
+  bool _followLink(WoTextPosition position) {
+    final WoTextPoint? target =
+        _document?.linkTargetAt((paragraph: position.paragraph, offset: position.offset));
+    if (target == null) return false;
+    _caret = WoTextPosition(target.paragraph, target.offset);
+    _anchor = _caret;
+    _goalX = null;
+    _caretMoved();
+    return true;
   }
 
   // Whether [position] is in the selection (not at its ends).

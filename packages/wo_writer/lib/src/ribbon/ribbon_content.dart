@@ -1,5 +1,5 @@
-// The tabs File (backstage, see main_frame.dart), Home, Insert, Layout and
-// View of the main window, after docs/RIBBON.md.
+// The tabs File (backstage, see main_frame.dart), Home, Insert, Layout,
+// References and View of the main window, after docs/RIBBON.md.
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_layout/wo_layout.dart';
@@ -416,6 +416,40 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
                   mainParams: () => <String, Object?>{'colour': state.pageColour},
                   colour: () => state.pageColour),
             ])),
+      ]),
+
+      // ---------------------------------------------------------- References
+      WoRibbonTab(woTrMark('References'), <WoRibbonGroup>[
+        _clipboard(),
+        WoRibbonGroup(
+            woTrMark('Table of contents'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('references.toc', menu: <WoMenuEntry>[
+                ..._stringMenu('references.toc', 'kind', <(String, String)>[
+                  ('title', woTrMark('With title')),
+                  ('plain', woTrMark('Without title')),
+                  ('custom', woTrMark('Custom …')),
+                ]),
+                const WoMenuEntry.separator(),
+                WoMenuEntry('references.toc',
+                    label: woTrMark('Remove table of contents'), params: const <String, Object?>{'kind': 'remove'}),
+              ]),
+              WoRibbonButton('references.toc_level', menu: <WoMenuEntry>[
+                for (final (int level, String label) in <(int, String)>[
+                  (0, woTrMark('Not in the table of contents')),
+                  (1, woTrMark('Level 1')),
+                  (2, woTrMark('Level 2')),
+                  (3, woTrMark('Level 3')),
+                ])
+                  WoMenuEntry('references.toc_level', label: label, params: <String, Object?>{'level': level}),
+              ]),
+              WoRibbonButton('references.toc_update',
+                  menu: _stringMenu('references.toc_update', 'what', <(String, String)>[
+                    ('all', woTrMark('Entire table')),
+                    ('numbers', woTrMark('Page numbers only')),
+                  ])),
+            ])),
+        WoRibbonGroup(woTrMark('Links'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('insert.link')])),
       ]),
 
       // ---------------------------------------------------------------- View

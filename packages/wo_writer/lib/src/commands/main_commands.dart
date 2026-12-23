@@ -179,6 +179,22 @@ abstract interface class WoMainCommandHost {
   /// Table → Insert table: asks for the size, then inserts it.
   void insertTableOfSize();
 
+  /// Inserts a table of contents at the caret, in the place of the one it is
+  /// in.
+  void insertTableOfContents({int levels = 3, bool title = true, bool pageNumbers = true, bool links = true});
+
+  /// Table of contents → Custom: asks for the options, then inserts it.
+  void insertCustomTableOfContents();
+
+  /// Updates the table of contents of the caret, or all of them.
+  void updateTableOfContents({bool numbersOnly = false});
+
+  /// Removes the table of contents of the caret, or the first one.
+  void removeTableOfContents();
+
+  /// Lists the selected paragraphs in tables of contents at [level], 0: not.
+  void setTocLevel(int level);
+
   /// Changes the table of the caret, or of the selected cells.
   void editTable(WoTableAction action);
 
@@ -741,6 +757,37 @@ class _MainCommandFactory {
         todo('insert.text_from_file', woTrMark('Text from file'), icon: 'insert.text_from_file'),
         todo('insert.field', woTrMark('Field'), icon: 'insert.field'),
         todoString('insert.symbol', woTrMark('Symbol'), 'char', icon: 'insert.symbol'),
+
+        // ---- References ----
+        WoCommand<String>(
+            id: 'references.toc',
+            label: woTrMark('Table of contents'),
+            icon: 'references.toc',
+            codec: const WoStringParamCodec('kind', description: 'title, plain, custom or remove'),
+            execute: (String kind) {
+              switch (kind) {
+                case 'title' || 'plain':
+                  host.insertTableOfContents(title: kind == 'title');
+                case 'custom':
+                  host.insertCustomTableOfContents();
+                case 'remove':
+                  host.removeTableOfContents();
+              }
+            },
+            isEnabled: () => !state.inHeaderFooter),
+        WoCommand<int>(
+            id: 'references.toc_level',
+            label: woTrMark('Add text'),
+            icon: 'references.toc_level',
+            codec: const WoIntParamCodec('level', description: '1 to 3, or 0 for no entry'),
+            execute: (int level) => host.setTocLevel(level.clamp(0, 3)),
+            isEnabled: () => !state.inHeaderFooter),
+        WoCommand<String>(
+            id: 'references.toc_update',
+            label: woTrMark('Update'),
+            icon: 'references.toc_update',
+            codec: const WoStringParamCodec('what', description: 'all or numbers'),
+            execute: (String what) => host.updateTableOfContents(numbersOnly: what == 'numbers')),
 
         // ---- Header and footer ----
         WoSimpleCommand(

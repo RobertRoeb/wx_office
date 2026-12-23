@@ -13,6 +13,7 @@ import 'commands/header_edits.dart';
 import 'commands/main_commands.dart';
 import 'commands/table_edits.dart';
 import 'commands/text_edits.dart';
+import 'commands/toc_edits.dart';
 import 'export/pdf_export.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
@@ -21,6 +22,7 @@ import 'window/margins_dialog.dart';
 import 'window/progress_panel.dart';
 import 'window/status_bar.dart';
 import 'window/table_size_dialog.dart';
+import 'window/toc_dialog.dart';
 
 /// A top level window showing one document, its [document].
 ///
@@ -221,6 +223,18 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       add('table.merge_cells');
       add('table.split_cell_into');
       add('table.distribute_columns');
+      menu.appendSeparator();
+    }
+    final WoViewSelection? selection = _document.selection;
+    if (selection != null && !state.inHeaderFooter && _session.document.tableOfContentsAt(selection.caret.paragraph) != null) {
+      for (final (String label, bool numbersOnly) in <(String, bool)>[
+        (woTr('Update table of contents'), false),
+        (woTr('Update page numbers'), true),
+      ]) {
+        final int item = id++;
+        menu.appendItem(item, label);
+        menu.bindMenuEvent((_) => updateTableOfContents(numbersOnly: numbersOnly), item);
+      }
       menu.appendSeparator();
     }
     add('edit.select_all');
@@ -480,6 +494,48 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       maxRows: WoInsertTable.maxRows,
       maxColumns: WoInsertTable.maxColumns,
       onDone: ({required int rows, required int columns}) => insertTable(rows: rows, columns: columns));
+
+  @override
+  void insertTableOfContents({int levels = 3, bool title = true, bool pageNumbers = true, bool links = true}) {
+    _edit((WoHistory history, WoViewSelection selection) => woInsertToc(history, woSelectionOf(selection),
+        levels: levels,
+        title: title,
+        pageNumbers: pageNumbers,
+        links: links,
+        layout: _document.layoutJob,
+        hyphenation: _document.hyphenation));
+    _document.setFocus();
+  }
+
+  @override
+  void insertCustomTableOfContents() => woShowTocDialog(this, onDone: insertTableOfContents);
+
+  @override
+  void updateTableOfContents({bool numbersOnly = false}) {
+    if (_session.document.tablesOfContents.isEmpty) {
+      showMessage(woTr('The document has no table of contents.'));
+      return;
+    }
+    _edit((WoHistory history, WoViewSelection selection) => woUpdateToc(history, woSelectionOf(selection),
+        numbersOnly: numbersOnly, layout: _document.layoutJob, hyphenation: _document.hyphenation));
+    _document.setFocus();
+  }
+
+  @override
+  void removeTableOfContents() {
+    if (_session.document.tablesOfContents.isEmpty) {
+      showMessage(woTr('The document has no table of contents.'));
+      return;
+    }
+    _edit((WoHistory history, WoViewSelection selection) => woRemoveToc(history, woSelectionOf(selection)));
+    _document.setFocus();
+  }
+
+  @override
+  void setTocLevel(int level) {
+    _edit((WoHistory history, WoViewSelection selection) => woSetTocLevel(history, selection, level));
+    _document.setFocus();
+  }
 
   @override
   void editTable(WoTableAction action) =>

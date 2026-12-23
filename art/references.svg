@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- References (32) -->
+  <symbol id="toc" viewBox="0 0 32 32">
+    <path d="M6.5 3.5h19v25h-19z"/>
+    <path d="M10 8.5h8" stroke="#3d7dca" stroke-width="2"/>
+    <path d="M10 13.5h6M12 17.5h5M12 21.5h4M10 25.5h6"/>
+    <path d="M18 13.5h2M19 17.5h1M18 21.5h2M18 25.5h2" stroke-dasharray="1 1"/>
+    <path d="M22.5 12v3M22.5 16v3M22.5 20v3M22.5 24v3" stroke="#3d7dca"/>
+  </symbol>
+  <symbol id="toc_level" viewBox="0 0 32 32">
+    <path d="M4.5 8.5h12M8.5 14.5h8M12.5 20.5h4M4.5 26.5h12"/>
+    <path d="M24 12v10M19 17h10" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="toc_update" viewBox="0 0 32 32">
+    <path d="M4.5 3.5h17v8 M4.5 3.5v25h9 M8 8.5h10M8 13.5h7M8 18.5h4"/>
+    <path d="M27 19.5a6 6 0 0 0-11-1.5 M16 23.5a6 6 0 0 0 11 1.5 M27.5 15.5v4h-4 M15.5 27.5v-4h4" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+</svg>

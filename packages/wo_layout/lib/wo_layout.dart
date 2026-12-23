@@ -27,6 +27,8 @@
 ///   character, word, line and paragraph.
 /// - [woSmartCut], [woSmartInsertSpaces]: the spaces around whole words
 ///   that are moved or copied.
+/// - [woInsertTableOfContents], [woUpdateTablesOfContents]: tables of contents
+///   with the page numbers of the laid out pages.
 /// - [woLayoutMetrics]: the font metrics a character is measured with,
 ///   with a free font of the same kind for fonts without metrics.
 library;
@@ -35,4 +37,5 @@ export 'src/caret.dart';
 export 'src/fonts.dart';
 export 'src/page_layout.dart';
 export 'src/paragraph_layout.dart';
+export 'src/toc.dart';
 export 'src/units.dart';

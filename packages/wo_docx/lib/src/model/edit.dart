@@ -32,6 +32,10 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoSplitCell] | splits a table cell |
 /// | [WoSetColumnWidths] | sets the widths of the columns of a table |
 /// | [WoFormatCells] | gives table cells background, borders and vertical alignment |
+/// | [WoInsertTableOfContents] | inserts a table of contents |
+/// | [WoUpdateTableOfContents] | makes the entries of a table of contents anew |
+/// | [WoUpdateTocPageNumbers] | sets the page numbers of a table of contents |
+/// | [WoRemoveTableOfContents] | removes a table of contents |
 ///
 /// Edits change only the runs and paragraphs they concern: text (`w:t`),
 /// runs (`w:r`) and paragraphs (`w:p`). Drawings, bookmarks, fields and
@@ -115,8 +119,9 @@ final class WoSplitParagraph extends WoEdit {
 class WoChange {
   WoChange._(this.document, this.edit, this._parent, this._start, this._before, this._after,
       this._caretBefore, this._caretAfter,
-      {WoTextPoint? fixedCaret, WoTextPoint? undoneCaret, Map<XmlElement, XmlElement>? moved})
+      {WoTextPoint? fixedCaret, WoTextPoint? undoneCaret, Map<XmlElement, XmlElement>? moved, List<WoChange>? also})
       : _fixedCaret = fixedCaret,
+        _also = also ?? const <WoChange>[],
         _undoneCaret = undoneCaret ?? fixedCaret,
         _moved = moved;
 
@@ -142,6 +147,8 @@ class WoChange {
   final WoTextPoint? _undoneCaret;
   // the paragraphs of a table: before the change, after it
   final Map<XmlElement, XmlElement>? _moved;
+  // changes at other places that belong to this one, made before it
+  final List<WoChange> _also;
 
   /// Whether the change is undone.
   bool get isUndone => _undone;
@@ -183,12 +190,18 @@ class WoChange {
   void undo() {
     if (_undone) return;
     _swap(_after, _before);
+    for (final WoChange change in _also.reversed) {
+      change.undo();
+    }
     _undone = true;
   }
 
   /// Applies the edit again after [undo].
   void redo() {
     if (!_undone) return;
+    for (final WoChange change in _also) {
+      change.redo();
+    }
     _swap(_before, _after);
     _undone = false;
   }
@@ -227,6 +240,10 @@ extension on WoDocument {
         WoSplitCell() => _splitCell(edit),
         WoSetColumnWidths() => _setColumnWidths(edit),
         WoFormatCells() => _formatCells(edit),
+        WoInsertTableOfContents() => _insertToc(edit),
+        WoUpdateTableOfContents() => _updateToc(edit),
+        WoUpdateTocPageNumbers() => _updateTocPageNumbers(edit),
+        WoRemoveTableOfContents() => _removeToc(edit),
       };
 
   // Lets [change] edit copies of the sibling nodes from [first] to [last]

@@ -2413,7 +2413,43 @@ Split into steps on 2026-12-23; the order may change.
     Carlito instead of Liberation Sans (same heights, widths within 1 %).
     A new document with headings, title, quote and a table looks the same in
     Word and in the browser.
-- ☐ **M8.8 Table of contents**: leaders (Doc_08), making and updating it.
+- ☑ **M8.8 Table of contents** (2026-12-23)
+  - New tab "References": Table of contents ▾ (with title, without title,
+    custom: levels, title, page numbers, links; remove), Add text ▾ (the
+    level of a paragraph), Update ▾ (entire table, page numbers only), Link.
+    In a table the context menu has the updates too. Ctrl/Cmd+click on an
+    entry, or on a link inside the document, goes to its target.
+  - wo_docx: `toc.dart` (`WoTableOfContents`, `WoTocOptions`: the switches of
+    the field, `WoDocument.tablesOfContents`, `linkTargetAt`), `toc_edit.dart`
+    (`WoInsertTableOfContents`, `WoUpdateTableOfContents`,
+    `WoUpdateTocPageNumbers`, `WoRemoveTableOfContents`). wo_layout:
+    `toc.dart` (`woInsertTableOfContents`, `woUpdateTablesOfContents`) lays
+    out and sets the page numbers until they stay the same. wo_writer:
+    `toc_edits.dart`, `toc_dialog.dart`. Icons: `art/references.svg`.
+  - Entries, their formatting, tabs and bookmarks as Word makes them,
+    measured by letting Word update the same documents. On purpose other
+    than Word: page numbers are always those of the finished layout (Word
+    computes them once, so they may be off after inserting); existing
+    `_Toc` bookmarks are kept.
+  - Corrected in the layout, measured in Word: after a section break only
+    that part of a space before stays by which it is larger than the space
+    after before the break, and since Word 2013 none after "page break
+    before"; a chain of paragraphs kept with the next ends at a page break;
+    a page break at the start of a paragraph with text needs no space at the
+    end of a page.
+  - Tests: 12 for the model, updating all corpus documents, 4 for the layout,
+    3 for the commands (Flutter port). Tables made and updated by our
+    commands open in Word; same pages, lines within some 30 twips but for
+    `w:position` (known gap). Doc_08: leaders as in Word, in the font we have
+    for Aptos. In a document of 1000 pages inserting takes 0.16 s (Dart VM,
+    not measured in the browser). Tried in the browser; the views of Native
+    and Flutter only analyzed.
+  - Gaps: the leader cannot be chosen, and updating makes it dots again (as
+    Word does); tables with `\c`, `\b`, `\f` or `\s` get only new page
+    numbers; tables as `w:fldSimple` are ignored; names of built-in styles in
+    `\t` are not known in other languages; long documents are laid out
+    in one go while updating; undo leaves the added styles in the file;
+    footnotes and captions of the References tab are not built.
 - ☐ **M8.9 Move to page and search**: "Move to page" mini dialog when
   clicking on the page in the status bar; search and replace dialog or
   mini-window.

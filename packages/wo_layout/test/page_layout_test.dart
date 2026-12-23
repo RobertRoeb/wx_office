@@ -95,6 +95,17 @@ void main() {
     expect(pages(l)[0].sublist(3, 5), <String>['h0', 'a0']);
   });
 
+  test('a chain of kept paragraphs ends at a page break', () {
+    const String keep = '<w:keepNext/>';
+    const String br = '<w:p><w:pPr>$keep</w:pPr><w:r><w:br w:type="page"/><w:t>c</w:t></w:r></w:p>';
+    for (final String next in <String>[p('c', pPr: '<w:pageBreakBefore/>$keep'), br]) {
+      final WoDocumentLayout l = layout('${ps(7)}${p('h', pPr: keep)}${p('k', pPr: keep)}$next${p('a', lines: 3)}');
+      expect(pages(l)[0].sublist(7, 9), <String>['h0', 'k0']);
+      expect(pages(l)[1].first, startsWith('c'));
+      expect(l.pages, hasLength(2));
+    }
+  });
+
   test('page breaks', () {
     WoDocumentLayout l = layout('${p('a')}${p('b', pPr: '<w:pageBreakBefore/>')}');
     expect(pages(l), <List<String>>[<String>['a0'], <String>['b0']]);
@@ -115,10 +126,18 @@ void main() {
     l = layout('${p('a', pPr: '<w:spacing w:after="100"/><w:contextualSpacing/>')}'
         '${p('b', pPr: '<w:spacing w:before="50"/><w:contextualSpacing/>')}');
     expect(l.pages.single.lines[1].y, 500 + line);
-    // The space before is kept on the first page and after a page break,
-    // dropped where the text flowed onto a new page.
+    // The space before is kept on the first page and, before Word 2013
+    // (the mode of these documents), after a page break; dropped where the
+    // text flowed onto a new page.
     l = layout('${p('a', pPr: '<w:spacing w:before="100"/>')}${p('b', pPr: '<w:pageBreakBefore/><w:spacing w:before="100"/>')}');
     expect(l.pages.map((WoPage page) => page.lines.first.y).toList(), <int>[600, 600]);
+    // After a section break only what is more than the space after before it.
+    const String section = '<w:sectPr><w:pgSz w:w="6000" w:h="3000"/>'
+        '<w:pgMar w:top="500" w:bottom="500" w:left="1000" w:right="1000"/></w:sectPr>';
+    for (final (int after, int y) in <(int, int)>[(0, 700), (160, 540), (300, 500)]) {
+      l = layout('${p('a', pPr: '<w:spacing w:after="$after"/>$section')}${p('b', pPr: '<w:spacing w:before="200"/>')}');
+      expect(l.pages[1].lines.first.y, y);
+    }
     l = layout('${ps(9)}${p('a', pPr: '<w:spacing w:before="100"/>')}');
     expect(l.pages[1].lines.first.y, 500);
   });

@@ -759,11 +759,20 @@ class WoFormats {
   WoRunFormat paragraphMarkFormat(WoParagraph paragraph) =>
       _runFormat(paragraph, _childW(_childW(paragraph._element, 'pPr') ?? paragraph._element, 'rPr'));
 
+  // Word shows the links in a table of contents as plain text, though they
+  // have the style "Hyperlink". (It goes by the field; here it is the style
+  // of the entries.)
+  bool _isPlainLink(String? styleId, String characterStyleId) {
+    if (_childValW(_styles['character:$characterStyleId'], 'name')?.toLowerCase() != 'hyperlink') return false;
+    final String name = (_childValW(_styles['paragraph:$styleId'], 'name') ?? '').toLowerCase();
+    return name.startsWith('toc ') || name == 'table of figures';
+  }
+
   WoRunFormat _runFormat(WoParagraph paragraph, XmlElement? direct, {XmlElement? below}) {
     final String? styleId = _paragraphStyleOf(paragraph);
     final List<XmlElement> paragraphStyle = _chain('paragraph', styleId, 'rPr');
     final String? characterStyleId = direct == null ? null : _childValW(direct, 'rStyle');
-    final List<XmlElement> characterStyle = characterStyleId == null
+    final List<XmlElement> characterStyle = characterStyleId == null || _isPlainLink(styleId, characterStyleId)
         ? <XmlElement>[]
         : _chain('character', characterStyleId, 'rPr');
     final List<XmlElement> tableStyle = _tableStyleLevels(paragraph._element, 'rPr');

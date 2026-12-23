@@ -336,14 +336,17 @@ const int _defaultMargin = 1440;
 ///   first and the space before the second, not their sum (measured in
 ///   Word, in all compatibility modes); contextual spacing drops them between
 ///   paragraphs of the same style. The space before is dropped at the
-///   top of a page that the text flowed onto, kept after a page or
-///   section break.
+///   top of a page that the text flowed onto or that begins with a page break
+///   (in documents before Word 2013 page break before keeps it). After a
+///   section break that part of it stays by which it is larger than the
+///   space after the paragraph before (measured in Word).
 /// - A line fits if its bottom is not below the text area; a page gets at
 ///   least one line. Widow control keeps at least two lines of a
 ///   paragraph on each page; keep lines keeps a paragraph on one page;
 ///   keep with next keeps the last line of a paragraph on the page of the
 ///   first lines of the next one; page break before starts a new page;
-///   a page break in the text (`\f`) too, a column break (U+000E) a new
+///   a page break in the text (`\f`) too (at the start of a paragraph with
+///   text it needs no space at the end of the page), a column break (U+000E) a new
 ///   column. All keeps are dropped where
 ///   they cannot be met on an empty page.
 /// - Tables: cell widths from the table grid; borders, cell margins,
@@ -629,6 +632,9 @@ class _Paginator {
 
   // Whether the current page was started because the text flowed over.
   bool _flowed = false;
+  // the space after the text before the break that began the page: only that
+  // part of a space before stays by which it is larger
+  int _spaceBeforeBreak = 0;
 
   // The paragraph before, for the space between paragraphs.
   WoParagraphFormat? _previous;
@@ -834,6 +840,7 @@ class _Paginator {
     final int columnLines = page.columnLines.length;
     final int columns = page.columns.length;
     final (int order, int y, int kept, bool flowed) = (_order, _y, _kept, _flowed);
+    final int spaceBeforeBreak = _spaceBeforeBreak;
     final (int top, int end, int placedEnd, (int, int) columnStart) = (_regionTop, _regionEnd, _placedEnd, _columnStart);
     final WoParagraphFormat? previous = _previous;
     final int regionBottom = _regionBottom;
@@ -857,6 +864,7 @@ class _Paginator {
       _y = y;
       _kept = kept;
       _flowed = flowed;
+      _spaceBeforeBreak = spaceBeforeBreak;
       _regionTop = top;
       _onTop = onTop;
       _regionEnd = end;
@@ -964,6 +972,7 @@ class _Paginator {
       _section.pageWidth ?? _defaultPageWidth, _section.pageHeight ?? _defaultPageHeight);
 
   void _newPage({required bool flowed}) {
+    _spaceBeforeBreak = _previous?.spaceAfter ?? 0;
     if (_limit != null) throw const _ColumnsFull();
     if (_reservedFor.isNotEmpty) {
       // With the space for its notes the reference is no longer on this
@@ -1217,6 +1226,18 @@ class _Paginator {
 
   static bool _isBreak(String? end) => end == 'page' || end == 'column';
 
+  static bool _beginsWithBreak(WoParagraphLayout layout) =>
+      _isBreak(layout.lines.firstOrNull?.end) && layout.lines.first.boxes.isEmpty;
+
+  // Whether the paragraph begins with a page break and has text after it.
+  static bool _startsNextPage(WoParagraphLayout layout) =>
+      _beginsWithBreak(layout) &&
+      layout.lines.first.end == 'page' &&
+      layout.lines.length > 1 &&
+      layout.lines[1].boxes.isNotEmpty;
+
+  static bool _hasBreak(WoParagraphLayout layout) => layout.lines.any((WoLayoutLine l) => _isBreak(l.end));
+
   // The space between the text before and a paragraph. At the top of a page
   // the space after the paragraph before is gone, and the space before too
   // if the text flowed onto the page; at the top of a column further down
@@ -1224,7 +1245,7 @@ class _Paginator {
   int _spaceAbove(WoParagraphFormat format) {
     final ({int after, int before}) spacing = _spacing(format);
     if (!_columnIsEmpty) return max(spacing.after, spacing.before);
-    if (_onTop) return _flowed ? 0 : spacing.before;
+    if (_onTop) return _flowed ? 0 : max(0, spacing.before - _spaceBeforeBreak);
     return _column == 0 ? max(spacing.after, spacing.before) : format.spaceBefore;
   }
 
@@ -1238,9 +1259,13 @@ class _Paginator {
     final WoParagraphFormat format = item.format;
     final WoParagraphLayout layout = item.layout;
     if (format.pageBreakBefore && !(_columnIsEmpty && _column == 0 && _onTop)) {
-      _newPage(flowed: false);
+      // (since Word 2013 there is no space before then)
+      _newPage(flowed: document.formats.compatibilityMode >= 15);
     }
-    final int space = _spaceAbove(format);
+    int space = _spaceAbove(format);
+    // The break itself needs no space on the page.
+    final bool startsNextPage = !_columnIsEmpty && _startsNextPage(layout);
+    if (startsNextPage) space = max(0, min(space, _bottom - _y - layout.lines.first.height));
 
     // An empty paragraph with a section break does not start a new page.
     if (items.sectionBreak && index == items.length - 1 && !_columnIsEmpty && _limit == null &&
@@ -1254,12 +1279,12 @@ class _Paginator {
     }
 
     // Keep lines and keep with next: what has to fit on this page.
-    if (!_fresh) {
+    if (!_fresh && !startsNextPage) {
       int needed = space + _firstLinesHeight(layout, all: format.keepLines || format.keepWithNext);
       final List<WoNoteReference> notes = _firstReferences(item, all: format.keepLines || format.keepWithNext);
-      if (format.keepWithNext) {
+      if (format.keepWithNext && !_hasBreak(layout)) {
         // The chain of paragraphs kept with the next one, and the first
-        // lines of the paragraph after it.
+        // lines of the paragraph after it. It ends where a page begins.
         WoParagraphFormat previous = format;
         for (int i = index + 1; i < items.length; i++) {
           final _Item next = items[i];
@@ -1268,7 +1293,8 @@ class _Paginator {
                 _tables.startHeight(next.table, 0, following: _following(items, i), pageHeight: _contentHeight);
           }
           if (next is! _ParagraphItem) break;
-          final bool chained = next.format.keepWithNext;
+          if (next.format.pageBreakBefore || _beginsWithBreak(next.layout)) break;
+          final bool chained = next.format.keepWithNext && !_hasBreak(next.layout);
           needed += max(previous.spaceAfter, next.format.spaceBefore) +
               _firstLinesHeight(next.layout, all: chained);
           notes.addAll(_firstReferences(next, all: chained));
@@ -1354,7 +1380,7 @@ class _Paginator {
         final List<WoNoteReference> own = _referencesIn(line, references);
         bool split = false;
         if (own.isEmpty) {
-          if (y + line.height + notes > _bottom) break;
+          if (y + line.height + notes > _bottom && !(_startsNextPage(layout) && index + fit == 0)) break;
         } else {
           final ({int full, int least}) needed = _needed(own, before: before);
           final int end = max(endOf(index + fit, y), _kept);

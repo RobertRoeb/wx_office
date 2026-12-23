@@ -8,7 +8,8 @@ part of '../../wo_docx.dart';
 /// 2016 and later, the Office theme).
 const List<String> woBuiltInParagraphStyles = <String>[
   'Normal', 'No Spacing', 'Heading 1', 'Heading 2', 'Heading 3', 'Title', 'Subtitle', 'Quote', //
-  'Header', 'Footer',
+  'Header', 'Footer', 'TOC Heading', //
+  'TOC 1', 'TOC 2', 'TOC 3', 'TOC 4', 'TOC 5', 'TOC 6', 'TOC 7', 'TOC 8', 'TOC 9',
 ];
 
 /// Gives the paragraphs from [start] to [end] the paragraph style named
@@ -130,7 +131,20 @@ extension on WoDocument {
           '<w:name w:val="Normal"/><w:qFormat/></w:style>');
     }
     String id = normal;
-    if (key != 'Normal') {
+    final Match? toc = RegExp(r'^TOC ([1-9])$').firstMatch(key);
+    if (toc != null) {
+      // each level is indented by the size of the text
+      final int indent = (int.parse(toc.group(1)!) - 1) * 10 * (_int(_childValW(formats._defaultRPr, 'sz')) ?? 20);
+      id = newId(key.replaceAll(' ', ''));
+      add('<w:style w:type="paragraph" w:styleId="$id"><w:name w:val="toc ${toc.group(1)}"/><w:basedOn w:val="$normal"/>'
+          '<w:next w:val="$normal"/><w:autoRedefine/><w:uiPriority w:val="39"/><w:unhideWhenUsed/>'
+          '<w:pPr><w:spacing w:after="100"/>${indent == 0 ? '' : '<w:ind w:left="$indent"/>'}</w:pPr></w:style>');
+    } else if (key == 'TOC Heading') {
+      id = newId('TOCHeading');
+      add('<w:style w:type="paragraph" w:styleId="$id"><w:name w:val="TOC Heading"/>'
+          '<w:basedOn w:val="${formats.paragraphStyleId('Heading 1') ?? normal}"/><w:next w:val="$normal"/>'
+          '<w:uiPriority w:val="39"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>');
+    } else if (key != 'Normal') {
       id = newId(key.replaceAll(' ', ''));
       add('<w:style w:type="paragraph" w:styleId="$id"><w:name w:val="${_wordName(key)}"/>'
           '<w:basedOn w:val="$normal"/>${_builtInStyles[key] == _headerStyle ? '' : '<w:next w:val="$normal"/>'}${_builtInStyles[key]}</w:style>');

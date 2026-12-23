@@ -230,6 +230,10 @@ const Map<int, int> _wingdings = <int, int>{
   0xFC: 0x2713, 0xFB: 0x2717, 0xE0: 0x2794, 0x9F: 0x2022, 0x77: 0x2B25, 0xA1: 0x25CB, 0x6C: 0x25CF,
 };
 
+/// The number [n] in the number format [format] of Word (`w:numFmt`:
+/// `lowerRoman`, `upperLetter`, …; null and unknown ones: decimal).
+String woFormatNumber(int n, String? format) => _formatNumber(n, format ?? 'decimal');
+
 // A number in a list format.
 String _formatNumber(int n, String format) {
   switch (format) {
