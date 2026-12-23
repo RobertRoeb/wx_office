@@ -20,10 +20,16 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:html/dom.dart' as html_dom;
 import 'package:xml/xml.dart';
+
+import 'src/html/html_loader.dart';
 
 part 'src/compare.dart';
 part 'src/content_types.dart';
+part 'src/html/css.dart';
+part 'src/html/html_read.dart';
+part 'src/html/html_write.dart';
 part 'src/model/blank_parts.dart';
 part 'src/model/blocks.dart';
 part 'src/model/document.dart';

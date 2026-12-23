@@ -123,6 +123,9 @@ abstract interface class WoMainCommandHost {
   /// asynchronously).
   void paste();
 
+  /// Inserts the text on the clipboard without its formatting.
+  void pasteText();
+
   /// Character formatting: gives the selected text [format]; with nothing
   /// selected, the text typed next.
   void formatCharacters(WoCharacterFormat format);
@@ -562,6 +565,11 @@ class _MainCommandFactory {
             icon: 'edit.paste',
             shortcut: const WoShortcut('V', primary: true),
             execute: host.paste),
+        WoSimpleCommand(
+            id: 'edit.paste_text',
+            label: woTrMark('Paste text only'),
+            shortcut: const WoShortcut('V', primary: true, shift: true),
+            execute: host.pasteText),
         toggle('edit.format_painter', woTrMark('Format painter'), () => state.formatPainter,
             (bool v) => state.formatPainter = v,
             icon: 'edit.format_painter'),

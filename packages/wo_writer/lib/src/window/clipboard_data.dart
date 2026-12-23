@@ -1,6 +1,7 @@
 // Text for the clipboard (later also drag and drop) in the formats of
-// wxoffice: formatted (a fragment, see WoFragment) and plain.
+// wxoffice: formatted (a fragment, see WoFragment), HTML and plain.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -18,7 +19,8 @@ final WxDataFormat woFragmentFormat = WxDataFormat.fromId('org.wxoffice.fragment
 ({Uint8List bytes, WoFragment fragment})? _given;
 
 /// The data for selected text: [fragment], if there is one, for wxoffice (in
-/// this and in other windows and programs) and [text] for all others.
+/// this and in other windows and programs) and as HTML for word processors
+/// and browsers, and [text] for all others.
 WxDataObject woTextData(String text, WoFragment? fragment) {
   final WxDataObjectComposite data = WxDataObjectComposite();
   _given = null;
@@ -26,9 +28,22 @@ WxDataObject woTextData(String text, WoFragment? fragment) {
     final Uint8List bytes = utf8.encode(fragment.toXml());
     _given = (bytes: bytes, fragment: fragment);
     data.add(WxCustomDataObject(woFragmentFormat)..setCustomData(bytes), preferred: true);
+    data.add(WxHTMLDataObject(fragment.toHtml()));
   }
   data.add(WxTextDataObject(text));
   return data;
+}
+
+/// What a [WoTextReceiver] takes, the best format first.
+enum WoTextFormats {
+  /// The format of wxoffice, HTML, plain text.
+  all,
+
+  /// HTML, plain text.
+  standard,
+
+  /// Plain text only.
+  plain,
 }
 
 /// Receives text given with [woTextData] or by another program.
@@ -36,14 +51,15 @@ WxDataObject woTextData(String text, WoFragment? fragment) {
 /// ```dart
 /// final WoTextReceiver received = WoTextReceiver();
 /// if (await clipboard.getDataAsync(received.data)) {
+///   await received.read();
 ///   final WoFragment? fragment = received.fragment;   // null: take received.text
 /// }
 /// ```
 class WoTextReceiver {
-  /// Creates a receiver for one paste; [formatted] false takes only plain
-  /// text.
-  WoTextReceiver({bool formatted = true}) {
-    if (formatted) data.add(_custom, preferred: true);
+  /// Creates a receiver for one paste.
+  WoTextReceiver({WoTextFormats formats = WoTextFormats.all}) {
+    if (formats == WoTextFormats.all) data.add(_custom, preferred: true);
+    if (formats != WoTextFormats.plain) data.add(_html);
     data.add(_text);
   }
 
@@ -51,15 +67,31 @@ class WoTextReceiver {
   final WxDataObjectComposite data = WxDataObjectComposite();
 
   final WxCustomDataObject _custom = WxCustomDataObject(woFragmentFormat);
+  final WxHTMLDataObject _html = WxHTMLDataObject('');
   final WxTextDataObject _text = WxTextDataObject('');
+
+  bool get _isHtml => data.getReceivedFormat().getType() == wxDF_HTML;
 
   bool get _isFormatted => data.getReceivedFormat().getId() == woFragmentFormat.getId();
 
   /// The formatted text, null if plain [text] was received, or if it cannot
-  /// be read (see [isReadable]).
-  late final WoFragment? fragment = _readFragment();
+  /// be read (see [otherFormats]) or has no text (HTML of a picture).
+  WoFragment? get fragment => _fragment;
+  WoFragment? _fragment;
 
-  WoFragment? _readFragment() {
+  /// Reads the formatted text received, for [fragment].
+  Future<void> read() async {
+    try {
+      _fragment = await _readFragment();
+    } on DeferredLoadException {
+      _failed = true; // wxDart Web: no connection to load the HTML parser
+    }
+  }
+
+  bool _failed = false;
+
+  Future<WoFragment?> _readFragment() async {
+    if (_isHtml) return woFragmentFromHtml(_html.getHTML());
     if (!_isFormatted) return null;
     final Uint8List bytes = _custom.getCustomData();
     final ({Uint8List bytes, WoFragment fragment})? given = _given;
@@ -73,8 +105,13 @@ class WoTextReceiver {
     }
   }
 
-  /// False if formatted text was received that this version cannot read.
-  bool get isReadable => !_isFormatted || fragment != null;
+  /// The formats to try if the text received could not be read (it is in the
+  /// format of another version of wxoffice); null if it could.
+  WoTextFormats? get otherFormats => _failed
+      ? WoTextFormats.plain
+      : _isFormatted && fragment == null
+          ? WoTextFormats.standard
+          : null;
 
   /// The plain text, if that was received.
   String get text => _text.getText();

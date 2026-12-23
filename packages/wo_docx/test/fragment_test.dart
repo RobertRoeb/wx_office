@@ -128,7 +128,7 @@ void main() {
     expect(xml, contains('<w:t xml:space="preserve"> and </w:t>'));
   });
 
-  test('into another document: styles by name, lists dropped', () {
+  test('into another document: styles by name, lists as new ones', () {
     final WoDocument a = doc('<w:p><w:pPr><w:pStyle w:val="H1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
         '<w:r><w:rPr><w:rStyle w:val="Em"/><w:i/></w:rPr><w:t>Head</w:t></w:r></w:p><w:p/>', styles: styles);
     final WoFragment f = WoFragment.fromXml(a.copyFragment(at(a, 0, 0), at(a, 1, 0)).toXml());
@@ -136,6 +136,15 @@ void main() {
     b.apply(WoInsertFragment(para(b, 0), 0, f));
     expect(body(b), startsWith('<w:p><w:pPr><w:pStyle w:val="berschrift1"/></w:pPr><w:r><w:rPr><w:i/></w:rPr><w:t>Head</w:t></w:r></w:p>'));
     expect(<String>[for (final WoParagraph p in b.paragraphs) p.text], <String>['Head', 'x']);
+    // a list that is defined becomes a new one
+    final WoDocument source = doc('<w:p><w:r><w:t>one</w:t></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p>');
+    source.apply(WoSetList(at(source, 0, 0), at(source, 1, 3), WoListKind.number));
+    final WoFragment list = source.copyFragment(at(source, 0, 0), at(source, 1, 3));
+    for (final WoFragment copy in <WoFragment>[list, WoFragment.fromXml(list.toXml())]) {
+      final WoDocument c = doc('<w:p/>');
+      c.apply(WoInsertFragment(para(c, 0), 0, copy));
+      expect(c.listLabel(para(c, 0))!.text, '1.');
+    }
     // within the same document the list stays
     a.apply(WoInsertFragment(para(a, 1), 0, a.copyFragment(at(a, 0, 0), at(a, 1, 0))));
     expect(body(a), contains('<w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:rPr><w:rStyle w:val="Em"/>'));

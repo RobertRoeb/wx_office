@@ -2519,14 +2519,38 @@ Split into steps on 2026-12-23; the order may change.
       apps/office. Checked in Web (Chrome, Ctrl+V between two tabs) and
       Native on macOS (two windows, two processes). Not tested: Safari,
       Firefox, Windows, Linux.
-    - Limits: into another document lists are still dropped; pictures are
-      left out. Web: the Paste button in another tab gives plain text only
-      (the Clipboard API does not show the own format). Flutter: the own
+    - Limits: pictures are left out. Web: the Paste button in another tab
+      gets no own format from the Clipboard API (HTML since M9.3). Flutter: the own
       format only within the program.
 - ☐ M9.2 Drag and drop with these formats: from other windows and programs
   into the text, and out of the view (`WxDropTarget`, `WxDropSource`). Until
   now the drag is made by the view itself and stays in it.
-- ☐ M9.3 HTML: copy to and paste from other programs.
+- ☑ M9.3 HTML (2026-12-23): copy to and paste from other programs.
+    - `wo_docx/lib/src/html/`: `WoFragment.toHtml()` (styles resolved to CSS;
+      headings, lists, tables as such; `mso-…` for tabs, spaces, highlights;
+      a part of a paragraph without `<p>`) and `woFragmentFromHtml()` (tags,
+      `style` attributes, simple rules of style sheets; the lists of Word;
+      merged cells; white space as in browsers; hostile input tested).
+      Headings take the style, not the look of the page.
+    - New dependency `html` (dart-lang, MIT), only its parser. In Web it is
+      deferred (`html_loader.dart`, 310 KB, 90 KB compressed, at the first
+      paste of HTML); the start got 56 KB larger. If it cannot be loaded,
+      the plain text is pasted.
+    - Lists in fragments of other documents become new lists of the same
+      kind (`wo:list` in the fragment XML; not the number format or the
+      first number). Built-in paragraph styles are added where missing;
+      Heading 4 to 6 are new built-in styles.
+    - Clipboard: own format, HTML, text. New command `edit.paste_text`
+      (Ctrl+Shift+V, context menu): text only.
+    - Tests: `html_test.dart` (also in Chrome), `clipboard_test.dart`. Checked
+      with a document exchanged with LibreOffice (files, both directions),
+      HTML of the macOS text system, Chrome (from a page into wxoffice and
+      back, Ctrl+V), Native on macOS (system clipboard, both directions).
+      1000 pages: copy 0.8 s, paste 6 s. Not tested: Word itself (only
+      HTML written like that of Word), Safari, Firefox, Windows, Linux.
+    - Limits: links give only their text; no pictures (M9.5); number formats
+      and first numbers of lists are not read; Flutter: HTML only within
+      the program.
 - ☐ M9.4 RTF (`WxCustomDataObject`: `public.rtf`, `Rich Text Format`,
   `text/rtf`).
 - ☐ M9.5 Images: paste and drop into the document.

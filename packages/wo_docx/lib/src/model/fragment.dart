@@ -19,7 +19,11 @@ part of '../../wo_docx.dart';
 /// their paragraphs (styles, lists, alignment, …), in tables too. Hyperlinks, fields,
 /// content controls and revisions give their text; pictures, objects,
 /// notes, bookmarks and comments are left out. Styles and lists refer to the document copied from: inserted into
-/// another one, styles are found by name (or dropped), lists are dropped.
+/// another one, styles are found by name (built-in ones are added, others
+/// dropped), and lists become new lists of the same kind, bullets or
+/// numbers, in the format of [WoSetList].
+///
+/// [toHtml] and [woFragmentFromHtml] exchange text with other programs.
 ///
 /// ```dart
 /// final WoFragment fragment = document.copyFragment(start, end);
@@ -27,7 +31,10 @@ part of '../../wo_docx.dart';
 /// other.apply(WoInsertFragment(caret.paragraph, caret.offset, WoFragment.fromXml(xml)));
 /// ```
 final class WoFragment {
-  WoFragment._(this._blocks, this._styleNames, this._source);
+  WoFragment._(this._blocks, this._styleNames, this._source,
+      {Map<int, WoListKind> lists = const <int, WoListKind>{}, Map<XmlElement, int> numbers = const <XmlElement, int>{}})
+      : _lists = lists,
+        _numbers = numbers;
 
   /// Reads a fragment written by [toXml]. Throws a [WoDocxException] if
   /// [xml] is not one. The text may come from another program (the
@@ -43,12 +50,16 @@ final class WoFragment {
       throw const WoDocxException('not a fragment');
     }
     final Map<String, String> names = <String, String>{};
+    final Map<int, WoListKind> lists = <int, WoListKind>{};
     final List<XmlElement> blocks = <XmlElement>[];
     for (final XmlElement child in root.childElements) {
       if (child.name.local == 'style' && child.name.namespaceUri == _nsFragment) {
         final String? key = child.getAttribute('key');
         final String? name = child.getAttribute('name');
         if (key != null && name != null) names[key] = name;
+      } else if (child.name.local == 'list' && child.name.namespaceUri == _nsFragment) {
+        final int? num = _int(child.getAttribute('num'));
+        if (num != null) lists[num] = child.getAttribute('kind') == 'number' ? WoListKind.number : WoListKind.bullet;
       } else if (_isW(child, 'p') || _isW(child, 'tbl')) {
         final XmlElement block = _detached(child);
         if (!_isWholeBlock(block)) throw const WoDocxException('a fragment with an incomplete table');
@@ -61,7 +72,7 @@ final class WoFragment {
     if (blocks.isEmpty || !_isW(blocks.first, 'p') || !_isW(blocks.last, 'p')) {
       throw const WoDocxException('a fragment that does not start and end with a paragraph');
     }
-    return WoFragment._(blocks, names, null);
+    return WoFragment._(blocks, names, null, lists: lists);
   }
 
   // the paragraphs and tables, detached (each the root of its own copy);
@@ -71,6 +82,13 @@ final class WoFragment {
   final Map<String, String> _styleNames;
   // the document copied from (null when read from XML)
   final WoDocument? _source;
+  // the lists the paragraphs refer to by their own `w:numPr`
+  final Map<int, WoListKind> _lists;
+  // the numbers of the numbered paragraphs where they were copied
+  final Map<XmlElement, int> _numbers;
+  // tables wider than the text where they are inserted are made narrower
+  // (their widths come from another program)
+  bool _fitTables = false;
 
   /// The number of paragraphs and tables (at least one paragraph).
   int get length => _blocks.length;
@@ -121,6 +139,9 @@ final class WoFragment {
         XmlAttribute(XmlName('name'), entry.value),
       ]);
       buffer.write(style.toXmlString());
+    }
+    for (final MapEntry<int, WoListKind> entry in _lists.entries) {
+      buffer.write('<wo:list num="${entry.key}" kind="${entry.value.name}"/>');
     }
     final XmlElement holder = XmlDocument.parse('<w:x xmlns:w="$woNsW"/>').rootElement;
     for (final XmlElement p in _blocks) {
@@ -184,15 +205,21 @@ extension WoDocumentFragments on WoDocument {
         if (_isW(node, 'p') || _isW(node, 'tbl')) node as XmlElement,
     ];
     final Map<String, String> names = <String, String>{};
+    final Map<int, WoListKind> lists = <int, WoListKind>{};
+    final Map<XmlElement, int> numbers = Map<XmlElement, int>.identity();
+    final Map<XmlElement, WoListLabel> labels = _listLabels();
     final List<XmlElement> blocks = <XmlElement>[];
     for (final XmlElement original in originals) {
       final XmlElement p = _detached(original);
       blocks.add(p);
+      final int? number = labels[original]?.number;
+      if (number != null) numbers[p] = number;
       if (_isW(p, 'tbl')) {
         for (final XmlElement e in p.descendantElements.toList()) {
           if (_isW(e, 'p')) _cleanFragmentParagraph(e);
         }
         _nameStyles(p, names);
+        _nameLists(p, lists);
         continue;
       }
       final int length = _lengthOf(p);
@@ -202,8 +229,19 @@ extension WoDocumentFragments on WoDocument {
       _deleteIn(p, 0, from);
       _cleanFragmentParagraph(p);
       _nameStyles(p, names);
+      _nameLists(p, lists);
     }
-    return WoFragment._(blocks, names, this);
+    return WoFragment._(blocks, names, this, lists: lists, numbers: numbers);
+  }
+
+  // Notes the kinds of the lists that [block] refers to.
+  void _nameLists(XmlElement block, Map<int, WoListKind> lists) {
+    for (final XmlElement e in block.descendantElements) {
+      if (!_isW(e, 'numId')) continue;
+      final int? numId = _int(_attrW(e, 'val'));
+      final WoListLevel? level = numId == null ? null : _numbering.level(numId, 0);
+      if (level != null) lists[numId!] = level.isBullet ? WoListKind.bullet : WoListKind.number;
+    }
   }
 
   // Notes the names of the styles that [block] refers to.
@@ -319,8 +357,15 @@ extension on WoDocument {
         for (final XmlElement p in fragment._blocks) _importW(q, p),
       ];
       if (foreign) {
+        final Map<int, int> lists = <int, int>{};
         for (final XmlElement p in pasted) {
-          _adoptReferences(p, fragment._styleNames);
+          _adoptReferences(p, fragment, lists);
+        }
+      }
+      if (fragment._fitTables && pasted.any((XmlElement p) => _isW(p, 'tbl'))) {
+        final int width = _widthFor(edit.paragraph);
+        for (final XmlElement p in pasted) {
+          if (_isW(p, 'tbl')) _fitTable(p, width);
         }
       }
       List<XmlNode> contentOf(XmlElement p) => <XmlNode>[
@@ -388,11 +433,39 @@ extension on WoDocument {
     });
   }
 
-  // Styles of another document are found by name, lists dropped.
-  void _adoptReferences(XmlElement p, Map<String, String> names) {
+  // Makes [table] (and those in it) at most [width] twips wide.
+  void _fitTable(XmlElement table, int width) {
+    final _TableGrid grid = _TableGrid(table);
+    final int total = grid.total;
+    if (total > width && width > 0) {
+      for (int c = 0; c < grid.widths.length; c++) {
+        grid.widths[c] = max(1, grid.widths[c] * width ~/ total);
+      }
+      grid.write();
+    }
+    for (final _GridRow row in grid.rows) {
+      for (final _GridCell cell in row.cells) {
+        for (final XmlElement inner in _childrenW(cell.element, 'tbl')) {
+          // less the usual cell margins
+          _fitTable(inner, max(360, grid.widthOf(cell.start, cell.end) - 216));
+        }
+      }
+    }
+  }
+
+  // Styles of another document are found by name or added; its lists
+  // become new ones ([lists]: the new number of each).
+  void _adoptReferences(XmlElement p, WoFragment fragment, Map<int, int> lists) {
+    final Map<String, String> names = fragment._styleNames;
     for (final XmlElement e in p.descendantElements.toList()) {
       if (_isW(e, 'numPr')) {
-        e.parent!.children.remove(e);
+        final int? numId = _int(_childValW(e, 'numId'));
+        final WoListKind? kind = fragment._lists[numId];
+        if (numId == null || kind == null) {
+          e.parent!.children.remove(e);
+        } else {
+          _setAttrW(_childW(e, 'numId')!, 'val', '${lists[numId] ??= _defineList(kind)}');
+        }
         continue;
       }
       final String? type = _fragmentStyles[e.name.local];
@@ -402,7 +475,10 @@ extension on WoDocument {
           ? null
           : type == 'table' && name.toLowerCase() == 'table grid'
               ? _tableGridStyle()
-              : formats._styleIdByName(type, name);
+              : formats._styleIdByName(type, name) ??
+                  (type == 'paragraph' && woBuiltInParagraphStyles.any((String s) => s.toLowerCase() == name.toLowerCase())
+                      ? _addBuiltInStyle(name)
+                      : null);
       if (id == null) {
         e.parent!.children.remove(e);
       } else {

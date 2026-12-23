@@ -40,11 +40,12 @@ void main() {
     return ok;
   }
 
-  Future<WoTextReceiver?> receive({bool formatted = true}) async {
-    final WoTextReceiver received = WoTextReceiver(formatted: formatted);
+  Future<WoTextReceiver?> receive([WoTextFormats formats = WoTextFormats.all]) async {
+    final WoTextReceiver received = WoTextReceiver(formats: formats);
     final WxClipboard clipboard = wxGetClipboard()..open();
     final bool ok = await clipboard.getDataAsync(received.data);
     clipboard.close();
+    if (ok) await received.read();
     return ok ? received : null;
   }
 
@@ -53,12 +54,30 @@ void main() {
     expect(give(woTextData('\u00FC bold', fragment)), isTrue);
     expect(system, '\u00FC bold');
     expect((await receive())!.fragment, same(fragment));
-    final WoTextReceiver plain = (await receive(formatted: false))!;
-    expect((plain.fragment, plain.isReadable, plain.text), (null, true, '\u00FC bold'));
+    final WoTextReceiver plain = (await receive(WoTextFormats.plain))!;
+    expect((plain.fragment, plain.otherFormats, plain.text), (null, null, '\u00FC bold'));
     // another program copies
     system = 'other';
     final WoTextReceiver other = (await receive())!;
-    expect((other.fragment, other.isReadable, other.text), (null, true, 'other'));
+    expect((other.fragment, other.otherFormats, other.text), (null, null, 'other'));
+  });
+
+  test('HTML', () async {
+    // for others
+    give(woTextData('\u00FC bold', fragment));
+    final WoFragment read = (await receive(WoTextFormats.standard))!.fragment!;
+    expect((read.text, read.toXml().contains('<w:b/>')), ('\u00FC bold', true));
+    // from others
+    give(WxDataObjectComposite()
+      ..add(WxHTMLDataObject('<p>a <i>b</i></p><p>c</p>'))
+      ..add(WxTextDataObject('a b\nc')));
+    final WoTextReceiver other = (await receive())!;
+    expect((other.otherFormats, other.fragment!.text), (null, 'a b\nc'));
+    expect((await receive(WoTextFormats.plain))!.fragment, isNull);
+    // a picture in a page
+    give(WxHTMLDataObject('<img src="a.png">'));
+    final WoTextReceiver picture = (await receive())!;
+    expect((picture.otherFormats, picture.fragment, picture.text), (null, null, ''));
   });
 
   test('a selection without a fragment', () async {
@@ -83,8 +102,8 @@ void main() {
     ]) {
       give(from(bytes));
       final WoTextReceiver received = (await receive())!;
-      expect((received.fragment, received.isReadable), (null, false));
-      expect((await receive(formatted: false))!.text, 'plain');
+      expect((received.fragment, received.otherFormats), (null, WoTextFormats.standard));
+      expect((await receive(WoTextFormats.plain))!.text, 'plain');
     }
   });
 }

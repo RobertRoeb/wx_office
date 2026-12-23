@@ -221,6 +221,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     add('edit.cut');
     add('edit.copy');
     add('edit.paste');
+    add('edit.paste_text');
     menu.appendSeparator();
     if (state.inTable) {
       add('table.insert_row_above');
@@ -334,9 +335,14 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   static Future<void>? _pasting;
 
   @override
-  void paste() {
+  void paste() => _queuePaste(WoTextFormats.all);
+
+  @override
+  void pasteText() => _queuePaste(WoTextFormats.plain);
+
+  void _queuePaste(WoTextFormats formats) {
     final Future<void>? before = _pasting;
-    final Future<void> next = before == null ? _paste() : before.then((_) => _paste());
+    final Future<void> next = before == null ? _paste(formats) : before.then((_) => _paste(formats));
     final Future<void> settled = next.catchError((Object _) {});
     _pasting = settled;
     unawaited(settled.whenComplete(() {
@@ -345,16 +351,18 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     unawaited(next);
   }
 
-  Future<void> _paste() async {
+  Future<void> _paste(WoTextFormats formats) async {
     final WxClipboard clipboard = wxGetClipboard();
     if (!clipboard.open()) return;
-    WoTextReceiver received = WoTextReceiver();
+    WoTextReceiver received = WoTextReceiver(formats: formats);
     bool ok;
     try {
       ok = await clipboard.getDataAsync(received.data);
-      if (ok && !received.isReadable) {
-        // formatted text of another version of wxoffice: the plain text
-        received = WoTextReceiver(formatted: false);
+      while (ok) {
+        await received.read();
+        final WoTextFormats? others = received.otherFormats;
+        if (others == null) break;
+        received = WoTextReceiver(formats: others);
         ok = await clipboard.getDataAsync(received.data);
       }
     } finally {
@@ -366,6 +374,10 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       return;
     }
     final WoFragment? fragment = received.fragment;
+    if (fragment == null && received.text.isEmpty) {
+      showMessage(woTr('The clipboard has no text.'));
+      return;
+    }
     _edit((WoHistory history, WoViewSelection selection) => fragment != null
         ? woPasteFragment(history, selection, fragment)
         : woPasteText(history, selection, received.text));

@@ -65,8 +65,9 @@ class WoListLevel {
 
 /// The label of a paragraph in a list ([WoDocument.listLabel]): its text,
 /// as drawn (bullets of symbol fonts mapped to Unicode), the formatting it
-/// is drawn with, the level and the list (`w:numId`).
-typedef WoListLabel = ({String text, WoRunFormat format, WoListLevel level, int numId});
+/// is drawn with, the level, the list (`w:numId`) and the number of the
+/// paragraph in its level.
+typedef WoListLabel = ({String text, WoRunFormat format, WoListLevel level, int numId, int number});
 
 /// The list of a paragraph: its concrete numbering and level.
 typedef WoListItem = ({int numId, int level});
@@ -190,7 +191,8 @@ extension on WoDocument {
         return _formatNumber(value, level.legal ? 'decimal' : (other?.format ?? 'decimal'));
       });
       labels[paragraph._element] =
-          (text: text, format: formats._labelFormat(paragraph, level, symbolMapped: mapped), level: level, numId: item.numId);
+          (text: text, format: formats._labelFormat(paragraph, level, symbolMapped: mapped), level: level,
+              numId: item.numId, number: numbers[l]!);
     }
   }
 }

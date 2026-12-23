@@ -7,7 +7,7 @@ part of '../../wo_docx.dart';
 /// that does not define them yet, by name, with Word's definitions (Word
 /// 2016 and later, the Office theme).
 const List<String> woBuiltInParagraphStyles = <String>[
-  'Normal', 'No Spacing', 'Heading 1', 'Heading 2', 'Heading 3', 'Title', 'Subtitle', 'Quote', //
+  'Normal', 'No Spacing', 'Heading 1', 'Heading 2', 'Heading 3', 'Heading 4', 'Heading 5', 'Heading 6', 'Title', 'Subtitle', 'Quote', //
   'Header', 'Footer', 'TOC Heading', //
   'TOC 1', 'TOC 2', 'TOC 3', 'TOC 4', 'TOC 5', 'TOC 6', 'TOC 7', 'TOC 8', 'TOC 9',
 ];
@@ -186,6 +186,15 @@ const Map<String, String> _builtInStyles = <String, String>{
       '<w:spacing w:before="40" w:after="0"/><w:outlineLvl w:val="2"/></w:pPr>'
       '<w:rPr>$_majorFonts<w:color w:val="1F3763" w:themeColor="accent1" w:themeShade="7F"/>'
       '<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>',
+  'Heading 4': '<w:uiPriority w:val="9"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>'
+      '<w:spacing w:before="40" w:after="0"/><w:outlineLvl w:val="3"/></w:pPr>'
+      '<w:rPr>$_majorFonts<w:i/><w:iCs/><w:color w:val="2F5496" w:themeColor="accent1" w:themeShade="BF"/></w:rPr>',
+  'Heading 5': '<w:uiPriority w:val="9"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>'
+      '<w:spacing w:before="40" w:after="0"/><w:outlineLvl w:val="4"/></w:pPr>'
+      '<w:rPr>$_majorFonts<w:color w:val="2F5496" w:themeColor="accent1" w:themeShade="BF"/></w:rPr>',
+  'Heading 6': '<w:uiPriority w:val="9"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>'
+      '<w:spacing w:before="40" w:after="0"/><w:outlineLvl w:val="5"/></w:pPr>'
+      '<w:rPr>$_majorFonts<w:color w:val="1F3763" w:themeColor="accent1" w:themeShade="7F"/></w:rPr>',
   'Title': '<w:uiPriority w:val="10"/><w:qFormat/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>'
       '<w:contextualSpacing/></w:pPr><w:rPr>$_majorFonts<w:spacing w:val="-10"/><w:kern w:val="28"/>'
       '<w:sz w:val="56"/><w:szCs w:val="56"/></w:rPr>',
