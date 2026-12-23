@@ -113,8 +113,13 @@ Promise.all(${jsonEncode(jobs)}.map(async j => {
       '--headless=new', '--user-data-dir=${temp.path}/profile', '--virtual-time-budget=20000', '--dump-dom', //
       page.uri.toString(),
     ]);
-    final String? output = RegExp('<pre id="out">([^<]+)</pre>').firstMatch(result.stdout as String)?[1];
-    if (output == null) throw StateError('Chrome gave no images: ${result.stderr}');
+    // no regular expression: it overflows the stack with megabytes of images
+    final String dom = result.stdout as String;
+    const String tag = '<pre id="out">';
+    final int from = dom.indexOf(tag) + tag.length;
+    final int to = dom.indexOf('</pre>', from);
+    if (from < tag.length || to <= from) throw StateError('Chrome gave no images: ${result.stderr}');
+    final String output = dom.substring(from, to);
     final List<String> images = output.split(' ');
     final Map<String, Uint8List> files = <String, Uint8List>{
       for (int i = 0; i < icons.length; i++) icons[i].file: _png(base64.decode(images[i]), icons[i].shape),

@@ -1,7 +1,7 @@
 # Icon of wxoffice
 
 Two proposals in the style of the welcome picture (`welcome_picture.dart` in
-wo_shell); `quill_w` is in use:
+wo_shell); `quill_scroll` is in use:
 
 - `quill_scroll.svg` — a quill writes on parchment
 - `quill_w.svg` — a W whose last stroke is a quill
@@ -10,8 +10,8 @@ After a change, or to take the other one, run in `apps/office/` (needs Google
 Chrome):
 
 ```sh
-dart tool/app_icons.dart quill_w                 # writes the icons of all platforms
-dart tool/app_icons.dart quill_w --out /tmp/x    # only some sizes, to look at them
+dart tool/app_icons.dart quill_scroll                 # writes the icons of all platforms
+dart tool/app_icons.dart quill_scroll --out /tmp/x    # only some sizes, to look at them
 ```
 
 The drawings are 100 x 100 with the groups `back` (background) and `art`
