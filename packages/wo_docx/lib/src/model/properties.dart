@@ -41,7 +41,7 @@ class WoRunProperties {
         _setAttrW(element, 'val', value ? null : '0');
       }
     }
-    run.document._changed();
+    run.document._changed(run._element);
   }
 
   String? _val(String local) => _childValW(_rPr, local);
@@ -55,7 +55,7 @@ class WoRunProperties {
         _setAttrW(_ensureChildW(rPr, local, _rPrOrder), 'val', value);
       }
     }
-    run.document._changed();
+    run.document._changed(run._element);
   }
 
   /// Bold (`w:b`). Setting it also sets bold for complex scripts (`w:bCs`),
@@ -139,7 +139,7 @@ class WoRunProperties {
         _setAttrW(fonts, theme, null);
       }
     }
-    run.document._changed();
+    run.document._changed(run._element);
   }
 }
 
@@ -178,7 +178,7 @@ class WoParagraphProperties {
     } else {
       _setAttrW(_ensureChildW(pPr, local, _pPrOrder), 'val', value);
     }
-    paragraph.document._changed();
+    paragraph.document._changed(paragraph._element);
   }
 
   String? _attr(String child, String local) => _attrW(_pPr == null ? null : _childW(_pPr!, child), local);
@@ -194,7 +194,7 @@ class WoParagraphProperties {
     if (element.attributes.isEmpty && element.children.isEmpty) {
       pPr.children.remove(element);
     }
-    paragraph.document._changed();
+    paragraph.document._changed(paragraph._element);
   }
 
   bool? _toggle(String local) {
@@ -210,7 +210,7 @@ class WoParagraphProperties {
     } else {
       _setAttrW(_ensureChildW(pPr, local, _pPrOrder), 'val', value ? null : '0');
     }
-    paragraph.document._changed();
+    paragraph.document._changed(paragraph._element);
   }
 
   /// The paragraph style (`w:pStyle`), e.g. `Heading1`.
@@ -242,7 +242,7 @@ class WoParagraphProperties {
       numPr.children.add(_newW(numPr, 'ilvl', val: '${value.level}'));
       numPr.children.add(_newW(numPr, 'numId', val: '${value.numId}'));
     }
-    paragraph.document._changed();
+    paragraph.document._changed(paragraph._element);
   }
 
   /// Indentation of the start (left) edge (`w:ind/@w:left` or `@w:start`).

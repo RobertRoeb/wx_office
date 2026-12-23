@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_fonts/wo_fonts.dart';
 import 'package:wo_layout/wo_layout.dart';
@@ -57,6 +58,12 @@ import 'page_painter.dart';
 ///
 /// The caret blinks while the view has the focus; the selection is blue
 /// then, grey without the focus.
+///
+/// Headers and footers: a double click in the space above or below the text
+/// begins editing them, one in the text or Esc ends it. Meanwhile the body
+/// text is drawn paler, and the caret, the selection and the commands are in
+/// the header or footer of one page ([story]); a click into that of another
+/// page goes there.
 ///
 /// Tables: Tab and Shift+Tab go to the next and the previous cell (after the
 /// last one a row is added), Ctrl+Tab types a tab. A selection from one cell
@@ -205,6 +212,113 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// The zoom in percent.
   int get zoom => (_zoom * 100).round();
 
+  // The header or footer that is edited: its part, and the page (index) it is
+  // edited on, or on which it is looked for first. While its page is not laid
+  // out yet, [_map] is null.
+  String? _storyPart;
+  int _storyPage = 0;
+  // the selection in the body text meanwhile
+  (WoTextPosition, WoTextPosition)? _bodySelection;
+  // where the user has asked for a header or footer with the mouse
+  ({int page, bool footer})? _headerAsked;
+
+  /// The header or footer that is edited, and the index of the page on which
+  /// it is; null while the body text is edited.
+  ({int page, bool footer, String part})? get story {
+    final WoTextMap? map = _map;
+    final WoPlacedContent? content = map?.story;
+    if (map == null || content == null || map.storyPage >= pages.length) return null;
+    return (page: map.storyPage, footer: !identical(content, pages[map.storyPage].header), part: content.part!);
+  }
+
+  /// The index of the page whose header or footer the commands take: that
+  /// with the double click, that of the caret if it is in view, or the
+  /// current one. The `insert.header_footer` command takes it from here.
+  int get headerPage {
+    final int? asked = _headerAsked?.page ?? story?.page;
+    if (asked != null) return asked;
+    final WoTextPosition? caret = _caret;
+    final int? page = caret == null ? null : _map?.caretRect(caret)?.page;
+    if (page != null && page < _pageTops.length) {
+      final int top = getViewStartPixels().y;
+      if (_pageTops[page] < top + getClientSize().y && _pageTops[page] + _pixels(pages[page].height) > top) return page;
+    }
+    return (_currentPage - 1).clamp(0, pages.isEmpty ? 0 : pages.length - 1);
+  }
+
+  /// Edits the header or the footer of the page with the index [page], which
+  /// must have one: the caret goes to its start, or to [at].
+  void editHeaderFooter(int page, {required bool footer, WoTextPosition? at}) {
+    if (page >= pages.length) return;
+    final WoPlacedContent? content = footer ? pages[page].footer : pages[page].header;
+    if (content == null) return;
+    _keepBodySelection();
+    _storyPart = content.part;
+    _storyPage = page;
+    final WoTextMap map = WoTextMap.story(pages, page, content);
+    _map = map;
+    _caret = at != null && map.contains(at.paragraph) ? map.clamp(at) : map.start;
+    _anchor = _caret;
+    _goalX = null;
+    _caretMoved();
+  }
+
+  /// Back from a header or footer to the body text, where the selection was,
+  /// or to [at].
+  void editBody({WoTextPosition? at}) {
+    if (_storyPart == null) return;
+    _storyPart = null;
+    _map = null;
+    _caret = at ?? _bodySelection?.$1;
+    _anchor = at ?? _bodySelection?.$2;
+    _bodySelection = null;
+    _goalX = null;
+    final WoLayoutJob? job = _job;
+    if (job != null) _updateMap(job);
+    _caretMoved(scroll: at == null);
+  }
+
+  void _keepBodySelection() {
+    if (_storyPart != null) return;
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    _bodySelection = caret == null || anchor == null ? null : (caret, anchor);
+  }
+
+  // What is edited on page [index]: the body text, or the header or footer;
+  // null on the other pages then.
+  WoPlacedContent? _editedOn(int index) {
+    if (_storyPart == null) return pages[index];
+    final WoTextMap? map = _map;
+    return map != null && map.storyPage == index ? map.story : null;
+  }
+
+  // Whether [point] is in the space of the header (false) or footer (true) of
+  // a page, null in the text and beside the pages.
+  ({int page, bool footer})? _headerAt(WxPoint point) {
+    final (int index, int x, int y)? at = _pagePoint(point);
+    if (at == null) return null;
+    final WoPage page = pages[at.$1];
+    if (at.$2 < 0 || at.$2 > page.width || at.$3 < 0 || at.$3 > page.height) return null;
+    if (at.$3 < page.marginTop) return (page: at.$1, footer: false);
+    if (at.$3 > page.height - page.marginBottom) return (page: at.$1, footer: true);
+    return null;
+  }
+
+  // While a header or footer is edited, the mouse is for it and the other
+  // ones: goes to that at [point]. False in the body text, and where there is
+  // none.
+  bool _goToHeaderAt(WxPoint point) {
+    final ({int page, bool footer})? zone = _headerAt(point);
+    if (zone == null) return false;
+    final ({int page, bool footer, String part})? now = story;
+    if (now != null && now.page == zone.page && now.footer == zone.footer) return true;
+    final WoPlacedContent? content = zone.footer ? pages[zone.page].footer : pages[zone.page].header;
+    if (content == null) return false;
+    editHeaderFooter(zone.page, footer: zone.footer);
+    return true;
+  }
+
   /// The caret, null before the first page is laid out.
   WoTextPosition? get caret => _caret;
 
@@ -288,9 +402,22 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// at once for a moment (the whole of a short document), so that the
   /// view does not jump; the rest follows as after [setDocument].
   ///
+  /// If the selection is in a header or footer, that is edited from now on, on
+  /// the page with the index [page] or the nearest one that shows it.
+  ///
   /// Only the changed paragraphs are laid out again: the layouts of the
   /// others are taken over (see `WoLayoutJob`); the pages are made anew.
-  void showChange(WoTextSelection selection) {
+  void showChange(WoTextSelection selection, {int? page}) {
+    final WoDocument? document = _document;
+    final String? part = document?.partOf(selection.caret.paragraph);
+    if (document != null && part != document.mainPart) {
+      _keepBodySelection();
+      _storyPage = page ?? (_storyPart == null ? headerPage : _storyPage);
+      _storyPart = part;
+    } else {
+      _storyPart = null;
+      _bodySelection = null;
+    }
     _caret = WoTextPosition(selection.caret.paragraph, selection.caret.offset);
     _anchor = WoTextPosition(selection.anchor.paragraph, selection.anchor.offset);
     _goalX = null;
@@ -303,6 +430,8 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   void setDocument(WoDocument document) {
     _completeFinished(null);
     _document = document;
+    _storyPart = null;
+    _bodySelection = null;
     _caret = null;
     _anchor = null;
     _goalX = null;
@@ -502,6 +631,15 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // the document when its first text is there, and stays where it was
   // when the document is laid out again.
   void _updateMap(WoLayoutJob job) {
+    if (_storyPart != null) {
+      if (_updateStoryMap(job)) return;
+      // no page shows it any more
+      _storyPart = null;
+      _map = null;
+      _caret = _bodySelection?.$1;
+      _anchor = _bodySelection?.$2;
+      _bodySelection = null;
+    }
     WoTextMap? map = _map;
     if (map == null) {
       map = WoTextMap(job.pages);
@@ -521,6 +659,58 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     // positions in text not laid out again yet wait for it
     if (map.contains(caret.paragraph)) _caret = map.clamp(caret);
     if (map.contains(anchor.paragraph)) _anchor = map.clamp(anchor);
+    if (job.isDone && !(map.contains(caret.paragraph) && map.contains(anchor.paragraph))) {
+      _caret = start;
+      _anchor = start;
+    }
+  }
+
+  // The map of the header or footer that is edited, on its page or the
+  // nearest one that shows it. False if there is none in the document.
+  bool _updateStoryMap(WoLayoutJob job) {
+    WoPlacedContent? on(int page) {
+      if (page < 0 || page >= job.pages.length) return null;
+      for (final WoPlacedContent? c in <WoPlacedContent?>[job.pages[page].header, job.pages[page].footer]) {
+        if (c?.part == _storyPart) return c;
+      }
+      return null;
+    }
+
+    int page = _storyPage;
+    WoPlacedContent? content = on(page);
+    if (content == null) {
+      if (!job.isDone) {
+        // it may come
+        _map = null;
+        return true;
+      }
+      for (int by = 1; content == null && by < job.pages.length + _storyPage; by++) {
+        for (final int p in <int>[_storyPage - by, _storyPage + by]) {
+          content ??= on(p);
+          if (content != null) {
+            page = p;
+            break;
+          }
+        }
+      }
+      if (content == null) return false;
+      _storyPage = page;
+    }
+    WoTextMap? map = _map;
+    if (map == null || map.storyPage != page || !identical(map.story, content) || !identical(map.pages, job.pages)) {
+      map = WoTextMap.story(job.pages, page, content);
+      _map = map;
+    }
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    if (caret == null || anchor == null || !map.contains(caret.paragraph) || !map.contains(anchor.paragraph)) {
+      _caret = map.start;
+      _anchor = map.start;
+    } else {
+      _caret = map.clamp(caret);
+      _anchor = map.clamp(anchor);
+    }
+    return true;
   }
 
   // The caret has moved (or the selection changed): it is shown at once
@@ -642,7 +832,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final (int index, int x, int y)? at = _pagePoint(point);
     if (at == null) return null;
     final int near = (3 * _twipsPerPixel / _zoom).round();
-    for (final WoPlacedCell cell in pages[at.$1].cells.reversed) {
+    for (final WoPlacedCell cell in _editedOn(at.$1)?.cells.reversed ?? const <WoPlacedCell>[]) {
       if (at.$3 < cell.y || at.$3 >= cell.y + cell.height) continue;
       if ((at.$2 - cell.x - cell.width).abs() <= near) return (page: at.$1, cell: cell, x: at.$2);
       // inside a cell of a nested table: not a border of the outer one
@@ -732,6 +922,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     // a click ends a composition of an input method
     if (_composition.isNotEmpty) resetTextInput();
     if (!event.shiftDown() && _startColumnDrag(event.getPosition())) {
+      event.skip();
+      return;
+    }
+    if (_storyPart != null && !_goToHeaderAt(event.getPosition())) {
       event.skip();
       return;
     }
@@ -894,6 +1088,34 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   }
 
   void _onLeftDClick(WxMouseEvent event) {
+    final ({int page, bool footer})? zone = _headerAt(event.getPosition());
+    if (zone != null) {
+      final ({int page, bool footer, String part})? now = story;
+      if (now == null || now.page != zone.page || now.footer != zone.footer) {
+        _endDrag();
+        _headerAsked = zone;
+        onCommand?.call('insert.header_footer', <String, Object?>{'part': zone.footer ? 'footer' : 'header'});
+        _headerAsked = null;
+        final WoTextPosition? hit = story == null ? null : _positionAt(event.getPosition());
+        if (hit != null) {
+          _caret = hit;
+          _anchor = hit;
+          _caretMoved(scroll: false);
+        }
+        return;
+      }
+    } else if (_storyPart != null) {
+      _endDrag();
+      final (int index, int x, int y)? at = _pagePoint(event.getPosition());
+      editBody();
+      final WoTextPosition? hit = at == null ? null : _map?.positionAt(at.$1, at.$2, at.$3);
+      if (hit != null) {
+        _caret = hit;
+        _anchor = hit;
+        _caretMoved(scroll: false);
+      }
+      return;
+    }
     final WoTextMap? map = _map;
     final WoTextPosition? hit = _positionAt(event.getPosition());
     if (map == null || hit == null) {
@@ -917,8 +1139,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // click places the caret, as in Word; a long press selects the word, so
   // that there is something to copy.
   void _onRightUp(WxMouseEvent event) {
+    final bool inText = _storyPart == null || _goToHeaderAt(event.getPosition());
     final WoTextMap? map = _map;
-    final WoTextPosition? hit = _positionAt(event.getPosition());
+    final WoTextPosition? hit = inText ? _positionAt(event.getPosition()) : null;
     final bool touch = wxTheApp.isTouch();
     // (on a phone the focus would open the on-screen keyboard)
     if (!touch) setFocus();
@@ -997,6 +1220,12 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         target = event.cmdDown() ? map.start : map.lineStart(caret);
       case WXK_END:
         target = event.cmdDown() ? map.end : map.lineEnd(caret);
+      case WXK_ESCAPE when _storyPart != null:
+        editBody();
+        return;
+      case WXK_PAGEUP || WXK_PAGEDOWN when _storyPart != null:
+        _scrollKeys(event);
+        return;
       case WXK_PAGEUP || WXK_PAGEDOWN:
         vertical = true;
         target = _pageMove(map, caret, event.getKeyCode() == WXK_PAGEDOWN);
@@ -1157,12 +1386,45 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     gc.setBrush(wxWHITE_BRUSH);
     gc.drawRectangle(left, top, width, height);
     gc.setPen(wxTRANSPARENT_PEN);
-    _ScreenPainter(this, dc, gc).drawPage(page, left, top, drawBehindText: () => _drawSelection(gc, index, left, top));
+    _ScreenPainter(this, dc, gc).drawPage(page, left, top,
+        edited: _storyPart == null ? null : _map?.story, drawBehindText: () => _drawSelection(gc, index, left, top));
+    if (_storyPart != null) _drawHeaderMarks(dc, gc, page, left, top);
     _drawCaret(gc, index, left, top);
     _drawComposition(dc, gc, index, left, top);
     final ({int page, WoCellRange range, WoTextPoint at, int x})? drag = _columnDrag;
     if (drag != null && drag.page == index) {
       _fill(gc, WxColour(0x60, 0x60, 0x60), (left + _pixels(_columnDragX)).roundToDouble(), top, 1, height);
+    }
+  }
+
+  // While a header or footer is edited: dashed lines between them and the
+  // text, with labels at the left edge of the page, as in Word.
+  void _drawHeaderMarks(WxPaintDC dc, WxGraphicsContext gc, WoPage page, double left, double top) {
+    final WxColour colour = WxColour(0x5b, 0x7d, 0xb1);
+    final double width = _pixels(page.width);
+    final WxFont font = WxFont(11, family: wxFONTFAMILY_SWISS);
+    dc.setFont(font);
+    final bool several = pages.last.sectionNumber > 1;
+    for (final bool footer in <bool>[false, true]) {
+      final double y = (top + _pixels(footer ? page.height - page.marginBottom : page.marginTop)).roundToDouble();
+      for (double x = 0; x < width; x += 8) {
+        _fill(gc, colour, left + x, y, min(5, width - x), 1);
+      }
+      String label = woTr(switch (page.headerType) {
+        'first' => footer ? woTrMark('First page footer') : woTrMark('First page header'),
+        'even' => footer ? woTrMark('Even page footer') : woTrMark('Even page header'),
+        _ => footer ? woTrMark('Footer') : woTrMark('Header'),
+      });
+      if (several) {
+        label = woTr('{header} – section {number}',
+            args: <String, String>{'header': label, 'number': '${page.sectionNumber}'});
+      }
+      final WxSize extent = dc.getTextExtent(label);
+      final double height = extent.y + 4;
+      final double labelTop = footer ? y - height : y + 1;
+      _fill(gc, WxColour(0xe4, 0xec, 0xf7), left + 1, labelTop, extent.x + 12, height);
+      gc.setFont(font, colour);
+      gc.drawText(label, left + 7, labelTop + 2);
     }
   }
 
@@ -1178,7 +1440,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final Iterable<WoSelectionRect> rects = cells == null
         ? map.selectionRects(anchor, caret, index)
         : <WoSelectionRect>[
-            for (final WoPlacedCell c in pages[index].cells)
+            for (final WoPlacedCell c in _editedOn(index)?.cells ?? const <WoPlacedCell>[])
               if (cells.contains(c.cell)) (x: c.x, y: c.y, width: c.width, height: c.height),
           ];
     for (final WoSelectionRect r in rects) {
@@ -1441,7 +1703,10 @@ class _ScreenPainter extends WxPagePainter {
   final WxPaintDC _dc;
 
   @override
-  bool get paleHeaders => true;
+  bool get paleHeaders => _view._storyPart == null;
+
+  @override
+  bool get paleBody => _view._storyPart != null;
 
   @override
   void drawText(WoLayoutBox box, double x, double baseline) =>

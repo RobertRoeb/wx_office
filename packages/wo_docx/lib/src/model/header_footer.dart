@@ -60,7 +60,7 @@ class WoField {
 
   /// Whether the field shows a number that depends on the page: PAGE,
   /// NUMPAGES, SECTIONPAGES or SECTION.
-  bool get isPageNumber => const <String>{'PAGE', 'NUMPAGES', 'SECTIONPAGES', 'SECTION'}.contains(name);
+  bool get isPageNumber => _pageNumberFields.contains(name);
 
   /// The result of a page number field ([isPageNumber]) on a page with
   /// [numbers], null for other fields. PAGE has the number format of the
@@ -104,22 +104,52 @@ class WoField {
 
 // A field while its paragraph is read.
 class _OpenField {
-  _OpenField(this.begin, {required this.inInstruction});
+  _OpenField(this.begin, {required this.inInstruction, this.inResult = false});
 
   final int begin;
   final bool inInstruction;
+  final bool inResult;
   int? start;
   int? end;
   final StringBuffer instruction = StringBuffer();
-  WoRun? codeRun;
-  WoRun? resultRun;
+  XmlElement? codeRun;
+  XmlElement? resultRun;
+  // the runs with its first and its last character, or its w:fldSimple
+  XmlElement? beginElement;
+  XmlElement? endElement;
+
+  // The name of the field in capitals.
+  String get name => (RegExp(r'^[^\s\\]+').stringMatch(instruction.toString().trim()) ?? '').toUpperCase();
+
+  // Its runs in the paragraph [p], from the first to the last.
+  List<XmlElement> runs(XmlElement p) {
+    if (identical(beginElement, endElement)) {
+      return _isW(beginElement!, 'r') ? <XmlElement>[beginElement!] : WoParagraph._runElements(beginElement!).toList();
+    }
+    final List<XmlElement> all = WoParagraph._runElements(p).toList();
+    int index(XmlElement run) => all.indexWhere((XmlElement r) => identical(r, run));
+    return all.sublist(index(beginElement!), index(endElement!) + 1);
+  }
 }
+
+// The fields of the paragraph [p] that begin and end in it, without those
+// in the instruction or the result of another one.
+List<_OpenField> _wholeFields(XmlElement p) {
+  final List<_OpenField> result = <_OpenField>[];
+  int end = -1;
+  for (final _OpenField f in (_FieldReader().._read(p)).all) {
+    if (f.end == null || f.inInstruction || f.inResult) continue;
+    if (f.begin < end) continue;
+    result.add(f);
+    end = f.end!;
+  }
+  return result;
+}
+
+const Set<String> _pageNumberFields = <String>{'PAGE', 'NUMPAGES', 'SECTIONPAGES', 'SECTION'};
 
 // The fields of a paragraph, in the order in which they begin.
 class _FieldReader {
-  _FieldReader(this.document);
-
-  final WoDocument document;
   final List<_OpenField> all = <_OpenField>[];
   final List<_OpenField> open = <_OpenField>[];
   int offset = 0;
@@ -127,12 +157,13 @@ class _FieldReader {
   // Whether a field that begins now is in an instruction.
   bool get _inInstruction => open.any((_OpenField f) => f.start == null);
 
-  List<WoField> read(XmlElement paragraph) {
+  List<WoField> read(WoDocument document, XmlElement paragraph) {
     _read(paragraph);
     return <WoField>[
       for (final _OpenField f in all)
         if (f.end != null)
-          WoField._(f.instruction.toString().trim(), f.begin, f.start ?? f.end!, f.end!, f.codeRun, f.resultRun,
+          WoField._(f.instruction.toString().trim(), f.begin, f.start ?? f.end!, f.end!, f.codeRun == null ? null : WoRun._(document, f.codeRun!),
+              f.resultRun == null ? null : WoRun._(document, f.resultRun!),
               inInstruction: f.inInstruction),
     ];
   }
@@ -142,7 +173,9 @@ class _FieldReader {
       if (_isW(element, 'r')) {
         _readRun(element);
       } else if (_isW(element, 'fldSimple')) {
-        final _OpenField field = _OpenField(offset, inInstruction: _inInstruction)
+        final _OpenField field = _OpenField(offset, inInstruction: _inInstruction, inResult: open.isNotEmpty)
+          ..beginElement = element
+          ..endElement = element
           ..start = offset
           ..instruction.write(_attrW(element, 'instr') ?? '');
         all.add(field);
@@ -162,24 +195,29 @@ class _FieldReader {
       if (_isW(element, 'fldChar')) {
         switch (_attrW(element, 'fldCharType')) {
           case 'begin':
-            final _OpenField field = _OpenField(offset, inInstruction: _inInstruction);
+            final _OpenField field = _OpenField(offset, inInstruction: _inInstruction, inResult: open.isNotEmpty)
+              ..beginElement = run;
             all.add(field);
             open.add(field);
           case 'separate':
             if (open.isNotEmpty) open.last.start ??= offset;
           case 'end':
-            if (open.isNotEmpty) open.removeLast().end = offset;
+            if (open.isNotEmpty) {
+              open.removeLast()
+                ..end = offset
+                ..endElement = run;
+            }
         }
       } else if (_isW(element, 'instrText')) {
         if (open.isEmpty || open.last.start != null) continue;
         open.last.instruction.write(element.innerText);
-        if (element.innerText.trim().isNotEmpty) open.last.codeRun ??= WoRun._(document, run);
+        if (element.innerText.trim().isNotEmpty) open.last.codeRun ??= run;
       } else {
         final int length = WoRun._textOfElement(element).length;
         if (length == 0) continue;
         offset += length;
         for (final _OpenField f in open) {
-          if (f.start != null) f.resultRun ??= WoRun._(document, run);
+          if (f.start != null) f.resultRun ??= run;
         }
       }
     }

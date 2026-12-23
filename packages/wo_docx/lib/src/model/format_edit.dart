@@ -256,6 +256,13 @@ class _WoCharacterFormatter {
       if (length == 0 || at < start || at + length > end) continue;
       _apply(paragraph, run, insertAt: 0);
     }
+    // the instruction of a field gives the formatting of its next result
+    for (final _OpenField f in _wholeFields(p)) {
+      if (f.begin < start || f.end! > end || f.end == f.begin) continue;
+      for (final XmlElement run in f.runs(p)) {
+        if (_lengthOf(run) == 0) _apply(paragraph, run, insertAt: 0);
+      }
+    }
   }
 
   // Formats the paragraph mark of [p] (`w:pPr/w:rPr`).

@@ -9,6 +9,7 @@ import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import 'commands/editor_state.dart';
+import 'commands/header_edits.dart';
 import 'commands/main_commands.dart';
 import 'commands/table_edits.dart';
 import 'commands/text_edits.dart';
@@ -372,6 +373,88 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     });
   }
 
+  // ---- Header and footer ----
+
+  // The header or footer of the page of the caret.
+  WoHeaderPlace _headerPlace({required bool footer, bool? titlePage, bool? evenPages}) => woHeaderPlaceOf(
+      _session.document, _document.pages, _document.headerPage,
+      footer: footer, titlePage: titlePage, evenPages: evenPages);
+
+  // Whether the header or footer that is edited is a footer.
+  bool get _inFooter => _document.story?.footer ?? false;
+
+  // An edit after which the header or footer of the page of the caret is
+  // edited.
+  void _editHeader(WoTextSelection? Function(WoHistory history, WoTextSelection selection) edit) {
+    final int page = _document.headerPage;
+    _edit((WoHistory history, WoViewSelection selection) => edit(history, woSelectionOf(selection)), page: page);
+  }
+
+  @override
+  void editHeaderFooter({required bool footer}) {
+    if (_document.pages.isEmpty) return;
+    final int page = _document.headerPage;
+    final WoPage shown = _document.pages[page];
+    if ((footer ? shown.footer : shown.header) != null) {
+      _document.editHeaderFooter(page, footer: footer);
+    } else {
+      _editHeader((WoHistory history, WoTextSelection selection) =>
+          woEditHeaderFooter(history, _headerPlace(footer: footer), selection.caret));
+    }
+    _document.setFocus();
+  }
+
+  @override
+  void closeHeaderFooter() {
+    _document.editBody();
+    _document.setFocus();
+  }
+
+  @override
+  void removeHeaderFooter({required bool footer}) => _editHeader((WoHistory history, WoTextSelection selection) =>
+      woRemoveHeaderFooter(history, _headerPlace(footer: footer), selection));
+
+  @override
+  void insertPageNumber({required bool footer, required String alignment}) {
+    if (_document.pages.isEmpty) return;
+    _editHeader((WoHistory history, WoTextSelection selection) =>
+        woInsertPageNumber(history, _headerPlace(footer: footer), alignment, selection));
+    _document.setFocus();
+  }
+
+  @override
+  void insertPageField(String instruction) {
+    _edit((WoHistory history, WoViewSelection selection) => woInsertField(history, selection, instruction));
+    _document.setFocus();
+  }
+
+  @override
+  void setTitlePage(bool value) => _editHeader((WoHistory history, WoTextSelection selection) =>
+      woSetTitlePage(history, _headerPlace(footer: _inFooter, titlePage: value), selection, value: value));
+
+  @override
+  void setEvenPages(bool value) => _editHeader((WoHistory history, WoTextSelection selection) =>
+      woSetEvenPages(history, _headerPlace(footer: _inFooter, evenPages: value), selection, value: value));
+
+  @override
+  void setLinkedToPrevious(bool value) => _editHeader((WoHistory history, WoTextSelection selection) =>
+      woLinkToPrevious(history, _headerPlace(footer: _inFooter), selection, value: value));
+
+  // What the ribbon shows of the header or footer that is edited.
+  void _updateHeaderState(WoViewSelection selection) {
+    final ({int page, bool footer, String part})? story = _document.story;
+    state.inHeaderFooter = story != null;
+    if (story == null) return;
+    final WoHeaderPlace place = _headerPlace(footer: story.footer);
+    final WoSectionProperties section = woPageSetupOf(_session.document, selection);
+    state.titlePage = section.titlePage;
+    state.evenPages = _session.document.formats.evenAndOddHeaders;
+    state.hasPreviousSection = place.section > 0;
+    state.linkedToPrevious = woIsLinkedToPrevious(_session.document, place);
+    state.headerDistance = section.headerDistance ?? 720;
+    state.footerDistance = section.footerDistance ?? 720;
+  }
+
   @override
   void customMargins() {
     final WoViewSelection? selection = _document.selection;
@@ -550,6 +633,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     state.bullets = list == WoListKind.bullet;
     state.numbering = list == WoListKind.number;
     final WoTableCell? cell = _session.document.cellOf(selection.caret.paragraph);
+    _updateHeaderState(selection);
     state.inTable = cell != null && _session.document.cellOf(selection.anchor.paragraph) != null;
     state.severalCells = state.inTable && woSelectedCells(_session.document, selection) != null;
     state.cellAlignment = cell == null ? 'top' : _session.document.formats.cellFormat(cell).verticalAlignment;
@@ -586,10 +670,18 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         state.inTable,
         state.severalCells,
         state.cellAlignment,
+        state.inHeaderFooter,
+        state.titlePage,
+        state.evenPages,
+        state.hasPreviousSection,
+        state.linkedToPrevious,
+        state.headerDistance,
+        state.footerDistance,
       );
 
-  // Applies an edit to the selection of the view.
-  void _edit(WoTextSelection? Function(WoHistory history, WoViewSelection selection) edit) {
+  // Applies an edit to the selection of the view. If the caret is in a header
+  // or footer after it, that of the page with the index [page] is shown.
+  void _edit(WoTextSelection? Function(WoHistory history, WoViewSelection selection) edit, {int? page}) {
     final WoViewSelection? selection = _document.selection;
     if (selection == null) return;
     final WoTextSelection? after;
@@ -600,15 +692,15 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       showMessage(woTr('This cannot be edited yet.'));
       return;
     }
-    if (after != null) _showChange(after);
+    if (after != null) _showChange(after, page: page);
   }
 
   // The document has changed: the view now, the counts and the title a
   // moment after the last change (counting the words of a long document
   // after every key would slow typing down).
-  void _showChange(WoTextSelection selection) {
+  void _showChange(WoTextSelection selection, {int? page}) {
     showMessage('');
-    _document.showChange(selection);
+    _document.showChange(selection, page: page);
     _infoTimer?.cancel();
     _infoTimer = Timer(const Duration(milliseconds: 400), () {
       _infoTimer = null;
@@ -1231,7 +1323,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // and the arrow keys go on there. (Not after the others: they may open
   // a dialog or the backstage, which keep the focus.)
   void _onRibbonClicked(String command) {
-    final bool editing = command.startsWith('edit.') || command.startsWith('format.') || command.startsWith('para.');
+    final bool editing = command.startsWith('header.') || command.startsWith('edit.') || command.startsWith('format.') || command.startsWith('para.');
     if (editing && command != 'edit.find' && command != 'edit.replace') _document.setFocus();
   }
 

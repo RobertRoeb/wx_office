@@ -41,7 +41,11 @@ abstract class WxPagePainter {
   /// them while the body text is edited.
   bool get paleHeaders => false;
 
-  // Whether a header or footer is being drawn in paler colours.
+  /// Whether the body text and the notes are drawn in paler colours, while a
+  /// header or footer is edited.
+  bool get paleBody => false;
+
+  // Whether something is being drawn in paler colours.
   bool _pale = false;
 
   double _pixels(int twips) => twips * unitsPerTwip;
@@ -56,26 +60,29 @@ abstract class WxPagePainter {
 
   /// Draws the content of [page] with its top left corner at [left], [top]:
   /// the header and the footer (see [paleHeaders]), then the body text
-  /// and the notes;
-  /// [drawBehindText] is called after its backgrounds (for the selection).
-  void drawPage(WoPage page, double left, double top, {void Function()? drawBehindText}) {
+  /// and the notes (see [paleBody]);
+  /// [drawBehindText] is called after the backgrounds of the body text, or of
+  /// [edited], a header or footer (for the selection).
+  void drawPage(WoPage page, double left, double top, {void Function()? drawBehindText, WoPlacedContent? edited}) {
     _pale = paleHeaders;
-    if (page.header != null) _drawContent(page.header!, left, top);
-    if (page.footer != null) _drawContent(page.footer!, left, top);
-    _pale = false;
-    _drawContent(page, left, top, drawBehindText: drawBehindText);
+    for (final WoPlacedContent content in <WoPlacedContent>[?page.header, ?page.footer]) {
+      _drawContent(content, left, top, drawBehindText: identical(content, edited) ? drawBehindText : null);
+    }
+    _pale = paleBody;
+    _drawContent(page, left, top, drawBehindText: edited == null ? drawBehindText : null);
     for (final WoColumnLine line in page.columnLines) {
       _drawColumnLine(line, left, top);
     }
     if (page.footnotes != null) _drawContent(page.footnotes!, left, top);
     if (page.endnotes != null) _drawContent(page.endnotes!, left, top);
+    _pale = false;
   }
 
   // The line between two columns of text, 0.75 points thick.
   void _drawColumnLine(WoColumnLine line, double left, double top) {
     final double width = max(minThickness, _pixels(15));
     gc.setPen(wxTRANSPARENT_PEN);
-    _fill(WxColour(0, 0, 0), left + _pixels(line.x) - width / 2, top + _pixels(line.top), width, _pixels(line.bottom - line.top));
+    _fill(_shown(0, 0, 0), left + _pixels(line.x) - width / 2, top + _pixels(line.top), width, _pixels(line.bottom - line.top));
   }
 
   void _drawContent(WoPlacedContent page, double left, double top, {void Function()? drawBehindText}) {

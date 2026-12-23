@@ -2333,7 +2333,43 @@ Split into steps on 2026-12-23; the order may change.
     widths and the line between them; breaks are not shown as marks.
     Word splits paragraphs that are selected in part for columns, here
     the whole paragraphs get them.
-- ☐ **M8.6 Editing headers and footers**
+- ☑ **M8.6 Editing headers and footers** (2026-12-23)
+  - A double click in the space above or below the text, or Insert > Header &
+    footer, begins editing: the body text gets paler, dashed lines and labels
+    ("First page header – section 2") mark the headers. A click into the
+    header of another page goes there; a double click in the text, Esc or
+    Close goes back to the selection in the text. Undo and redo go to the
+    header or the text they change.
+  - Contextual tab "Header & footer": page number (at the cursor, or top and
+    bottom in three alignments), number of pages, different first page,
+    different odd and even pages, link to previous, distances from the edge.
+    Breaks and columns are disabled in headers.
+  - wo_docx: `header_footer_edit.dart` (`WoInsertHeaderFooter`,
+    `WoLinkHeaderFooter`, `WoClearHeaderFooter`, `WoSetEvenAndOddHeaders`,
+    `WoInsertField`), `WoPageSetup.titlePage` and the distances,
+    `WoDocument.partOf`. wo_layout: `WoTextMap.story`, the text of one header
+    on one page; page number fields are one step for the caret. wo_writer:
+    `header_edits.dart`, `WxDocumentView.story`.
+  - As Word: a header made where there is none belongs to the first section,
+    so that all show it; "Link to previous" off makes a copy, on removes the
+    reference; removing leaves an empty paragraph. Other than Word, only the
+    one part needed is made, not all six.
+  - Tab stops behind the end of the line, measured (the right one of the
+    style Header is 46 twips behind the text of A4 with 1440 margins). Word
+    2013 and later: a stop in the right indent counts, and the line goes up
+    to the edge of the text; at a stop behind that edge the text after a
+    right, center or decimal tab ends at the end of the line, and a left one
+    wraps. Before (mode 14): every stop counts, the text goes over the edge.
+    Centered text ends at the end of the line at the latest.
+  - Compared with Word: 2 documents made with our commands (9 pages) open
+    there and are the same within 7 twips; 4 more with tab stops too, but
+    for the gap below. Looked at in the browser; the views of Native and
+    Flutter only analyzed.
+  - Gaps: page number fields in the body text show their stored result; no
+    formats of page numbers (i, a, "Page X of Y") and no start number; an
+    empty header stays after entering and leaving it; undoing leaves an
+    unused style or part in the file; if two tabs in a line go to stops
+    behind the edge, Word breaks the word between them, here it stays whole.
 - ☑ **M8.7 Inserting and editing tables** (2026-12-23, before M8.4 to M8.6)
   - wo_docx: `src/model/table_grid.dart` (`WoCellRange`: a block of cells,
     `WoDocument.cellRange`, `cellOf`) and `table_edit.dart` (`WoInsertTable`,

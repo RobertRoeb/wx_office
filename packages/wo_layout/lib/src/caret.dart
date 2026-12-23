@@ -74,11 +74,37 @@ typedef WoSelectionRect = ({int x, int y, int width, int height});
 /// Paragraphs are in document order; table cells come row by row, left to
 /// right. Copies of repeated header rows of a table are left out: the caret
 /// is in the row itself only.
+///
+/// [WoTextMap.story] is the map of a header or footer, as one page shows it.
+///
+/// Page number fields count as one character for the caret: it goes over
+/// them and is never inside.
 class WoTextMap {
-  /// Creates the map of [pages].
-  WoTextMap(this.pages) {
+  /// Creates the map of the body text of [pages].
+  WoTextMap(this.pages)
+      : story = null,
+        storyPage = -1 {
     update();
   }
+
+  /// Creates the map of [story], the header or footer of the page with the
+  /// index [storyPage]. There is no text on other pages then.
+  WoTextMap.story(this.pages, this.storyPage, WoPlacedContent this.story) {
+    _addLines(story!.lines, storyPage, 0);
+  }
+
+  /// The header or footer whose text it knows, null for the body text.
+  final WoPlacedContent? story;
+
+  /// The index of the page with [story].
+  final int storyPage;
+
+  // The text of a page the map knows.
+  WoPlacedContent _content(int page) => story ?? pages[page];
+
+  // Its columns of text.
+  List<({int x, int width, int line})> _columns(int page) =>
+      story == null ? pages[page].columns : <({int x, int width, int line})>[(x: 0, width: pages[page].width, line: 0)];
 
   /// The pages, as given (the list may grow; see [update]).
   final List<WoPage> pages;
@@ -90,7 +116,9 @@ class WoTextMap {
   int _linesDone = 0;
 
   /// Takes in the lines added to [pages] since the last call.
+  /// (A header or footer does not grow.)
   void update() {
+    if (story != null) return;
     // the last page indexed may have grown
     int index = _pagesDone > 0 ? _pagesDone - 1 : 0;
     int linesFrom = _pagesDone > 0 ? _linesDone : 0;
@@ -98,28 +126,32 @@ class WoTextMap {
       // what it has may be arranged anew
       if (pages[index].isChanging) break;
       final List<WoPlacedLine> lines = pages[index].lines;
-      for (int i = linesFrom; i < lines.length; i++) {
-        final WoPlacedLine placed = lines[i];
-        if (placed.repeated) continue;
-        _ParagraphLines? p = _paragraphs[placed.paragraph];
-        if (p == null) {
-          // nearly always at the end; before it where a cell of a table row
-          // goes on on the next page and the next cell does not
-          int at = _order.length;
-          while (at > 0 && _info(_order[at - 1]).order > placed.order) {
-            at--;
-            _info(_order[at]).index++;
-          }
-          p = _ParagraphLines(at, placed.order, placed.paragraph, placed.layout);
-          _paragraphs[placed.paragraph] = p;
-          _order.insert(at, placed.paragraph);
-        }
-        p.add(_Line(index, placed));
-      }
+      _addLines(lines, index, linesFrom);
       _linesDone = lines.length;
       linesFrom = 0;
     }
     _pagesDone = index;
+  }
+
+  void _addLines(List<WoPlacedLine> lines, int page, int from) {
+    for (int i = from; i < lines.length; i++) {
+      final WoPlacedLine placed = lines[i];
+      if (placed.repeated) continue;
+      _ParagraphLines? p = _paragraphs[placed.paragraph];
+      if (p == null) {
+        // nearly always at the end; before it where a cell of a table row
+        // goes on on the next page and the next cell does not
+        int at = _order.length;
+        while (story == null && at > 0 && _info(_order[at - 1]).order > placed.order) {
+          at--;
+          _info(_order[at]).index++;
+        }
+        p = _ParagraphLines(at, placed.order, placed.paragraph, placed.layout);
+        _paragraphs[placed.paragraph] = p;
+        _order.insert(at, placed.paragraph);
+      }
+      p.add(_Line(page, placed));
+    }
   }
 
   /// The paragraphs known, in document order.
@@ -154,6 +186,7 @@ class WoTextMap {
     if (p == null) return start ?? position;
     int offset = position.offset.clamp(0, p.length);
     if (offset > 0 && offset < p.length && _isLowSurrogate(p.text.codeUnitAt(offset))) offset--;
+    offset = p.fieldStart(offset);
     return offset == position.offset ? position : WoTextPosition(position.paragraph, offset);
   }
 
@@ -188,11 +221,12 @@ class WoTextMap {
   /// characters. Right of a line that wraps the position is [upstream].
   WoTextPosition? positionAt(int page, int x, int y) {
     if (page < 0 || page >= pages.length) return null;
-    final List<WoPlacedLine> lines = pages[page].lines;
+    if (story != null && page != storyPage) return null;
+    final List<WoPlacedLine> lines = _content(page).lines;
     if (lines.isEmpty) return null;
     // in a table the innermost cell at the point, if it has lines there
-    Iterable<WoPlacedLine> candidates = _columnAt(pages[page], x, y);
-    for (final WoPlacedCell cell in pages[page].cells.reversed) {
+    Iterable<WoPlacedLine> candidates = story == null ? _columnAt(pages[page], x, y) : lines;
+    for (final WoPlacedCell cell in _content(page).cells.reversed) {
       if (x < cell.x || x >= cell.x + cell.width || y < cell.y || y >= cell.y + cell.height) continue;
       final List<WoPlacedLine> inside = <WoPlacedLine>[
         for (final WoPlacedLine l in lines)
@@ -274,6 +308,7 @@ class WoTextMap {
     int bestOffset = range.start;
     int bestDistance = -1;
     for (final (int, int) boundary in _boundaries(p, i)) {
+      if (p.fieldStart(boundary.$1) != boundary.$1) continue;
       final int d = (boundary.$2 - x).abs();
       if (bestDistance < 0 || d < bestDistance) {
         bestDistance = d;
@@ -290,14 +325,14 @@ class WoTextMap {
   /// mark, as in Word.
   List<WoSelectionRect> selectionRects(WoTextPosition a, WoTextPosition b, int page) {
     final List<WoSelectionRect> result = <WoSelectionRect>[];
-    if (page < 0 || page >= pages.length || a == b) return result;
+    if (page < 0 || page >= pages.length || a == b || story != null && page != storyPage) return result;
     final bool ordered = compare(a, b) <= 0;
     final WoTextPosition from = ordered ? a : b;
     final WoTextPosition to = ordered ? b : a;
     final int first = indexOf(from.paragraph);
     final int last = indexOf(to.paragraph);
     if (first < 0 || last < 0) return result;
-    for (final WoPlacedLine placed in pages[page].lines) {
+    for (final WoPlacedLine placed in _content(page).lines) {
       if (placed.repeated) continue;
       final _ParagraphLines p = _info(placed.paragraph);
       if (p.index < first || p.index > last) continue;
@@ -335,7 +370,7 @@ class WoTextMap {
     if (position.offset < p.length) {
       int offset = position.offset + 1;
       if (offset < p.length && _isLowSurrogate(p.text.codeUnitAt(offset))) offset++;
-      return WoTextPosition(position.paragraph, offset);
+      return WoTextPosition(position.paragraph, p.fieldEnd(offset));
     }
     if (p.index + 1 < _order.length) return WoTextPosition(_order[p.index + 1], 0);
     return position.withUpstream(false);
@@ -348,7 +383,7 @@ class WoTextMap {
     if (position.offset > 0) {
       int offset = position.offset - 1;
       if (offset > 0 && _isLowSurrogate(p.text.codeUnitAt(offset))) offset--;
-      return WoTextPosition(position.paragraph, offset);
+      return WoTextPosition(position.paragraph, p.fieldStart(offset));
     }
     if (p.index > 0) {
       final WoParagraph previous = _order[p.index - 1];
@@ -374,7 +409,7 @@ class WoTextMap {
     while (i < text.length && _classOf(text.codeUnitAt(i)) == _CharClass.space) {
       i++;
     }
-    return WoTextPosition(position.paragraph, i);
+    return WoTextPosition(position.paragraph, p.fieldEnd(i));
   }
 
   /// To the end of the word (Option+Right on macOS): over spaces and
@@ -391,7 +426,7 @@ class WoTextMap {
     while (i < text.length && _classOf(text.codeUnitAt(i)) == _CharClass.word) {
       i++;
     }
-    return WoTextPosition(position.paragraph, i);
+    return WoTextPosition(position.paragraph, p.fieldEnd(i));
   }
 
   /// To the start of the word (Ctrl+Left, Option+Left): over spaces, then
@@ -411,7 +446,7 @@ class WoTextMap {
         i--;
       }
     }
-    return WoTextPosition(position.paragraph, i);
+    return WoTextPosition(position.paragraph, p.fieldStart(i));
   }
 
   /// The word at [position] (for a double click): the letters and digits
@@ -437,7 +472,10 @@ class WoTextMap {
         e++;
       }
     }
-    return (start: WoTextPosition(position.paragraph, s), end: WoTextPosition(position.paragraph, e));
+    return (
+      start: WoTextPosition(position.paragraph, p.fieldStart(s)),
+      end: WoTextPosition(position.paragraph, p.fieldEnd(e)),
+    );
   }
 
   /// The start of the line of [position] (Home).
@@ -494,13 +532,14 @@ class WoTextMap {
     bool sameColumn = true;
     // columns that can have [goalX]: it is moved into the one searched
     ({int x, int width, int line})? goalColumn;
-    for (final ({int x, int width, int line}) c in pages[page].columns) {
+    for (final ({int x, int width, int line}) c in _columns(page)) {
       if (goalX >= c.x && goalX <= c.x + c.width) goalColumn ??= c;
     }
     while (true) {
-      final WoPage at = pages[page];
-      final ({int x, int width, int line}) c = at.columns[column];
-      final int end = column + 1 < at.columns.length ? at.columns[column + 1].line : at.lines.length;
+      final WoPlacedContent at = _content(page);
+      final List<({int x, int width, int line})> columns = _columns(page);
+      final ({int x, int width, int line}) c = columns[column];
+      final int end = column + 1 < columns.length ? columns[column + 1].line : at.lines.length;
       final int goal = goalColumn == null || goalX >= c.x && goalX <= c.x + c.width ? goalX : goalX - goalColumn.x + c.x;
       // a line in the table column at the goal wins, then the nearest one
       WoPlacedLine? best;
@@ -509,7 +548,7 @@ class WoTextMap {
         final WoPlacedLine placed = at.lines[i];
         if (placed.repeated) continue;
         if (sameColumn && (down ? placed.y <= top : placed.y >= top)) continue;
-        final int dy = sameColumn ? (placed.y - top).abs() : (down ? placed.y : at.height - placed.y);
+        final int dy = sameColumn ? (placed.y - top).abs() : (down ? placed.y : pages[page].height - placed.y);
         final int dx = _distance(goal, placed);
         final (int, int, int) key = (dx == 0 ? 0 : 1, dy, dx);
         if (bestKey == null || _less(key, bestKey)) {
@@ -518,6 +557,7 @@ class WoTextMap {
         }
       }
       if (best != null) return _positionOnLine(best, goal - best.x);
+      if (story != null) return null;
       sameColumn = false;
       column += down ? 1 : -1;
       while (column < 0 || column >= pages[page].columns.length) {
@@ -530,6 +570,7 @@ class WoTextMap {
 
   // The column of the page [page] with the line [placed].
   int _columnOf(int page, WoPlacedLine placed) {
+    if (story != null) return 0;
     final int line = pages[page].lines.indexOf(placed);
     final List<({int x, int width, int line})> columns = pages[page].columns;
     int i = columns.length - 1;
@@ -633,6 +674,28 @@ class _ParagraphLines {
   List<({int start, int end})>? _ranges;
 
   int get length => text.length;
+
+  // Where the page number fields are in the text.
+  late final List<WoField> _fields = <WoField>[
+    for (final WoField f in paragraph.fields)
+      if (f.isPageNumber && !f.inInstruction && f.end - f.begin > 1) f,
+  ];
+
+  // [offset], or the start of the field it is inside of.
+  int fieldStart(int offset) {
+    for (final WoField f in _fields) {
+      if (f.begin < offset && offset < f.end) return f.begin;
+    }
+    return offset;
+  }
+
+  // [offset], or the end of the field it is inside of.
+  int fieldEnd(int offset) {
+    for (final WoField f in _fields) {
+      if (f.begin < offset && offset < f.end) return f.end;
+    }
+    return offset;
+  }
 
   void add(_Line line) {
     lines.add(line);

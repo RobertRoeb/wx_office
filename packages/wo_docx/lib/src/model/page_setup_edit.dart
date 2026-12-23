@@ -3,8 +3,9 @@
 
 part of '../../wo_docx.dart';
 
-/// Paper size, orientation, margins (in twips) and number of columns; null leaves a value as it
-/// is.
+/// Paper size, orientation, margins (in twips), number of columns, own header
+/// and footer of the first page and their distances; null leaves a value as
+/// it is.
 ///
 /// | Field | XML |
 /// | --- | --- |
@@ -12,6 +13,8 @@ part of '../../wo_docx.dart';
 /// | [landscape] | `w:pgSz/@w:orient` |
 /// | [marginTop], [marginBottom], [marginLeft], [marginRight] | `w:pgMar/@w:top`, … |
 /// | [columns] | `w:cols/@w:num` |
+/// | [titlePage] | `w:titlePg` |
+/// | [headerDistance], [footerDistance] | `w:pgMar/@w:header`, `@w:footer` |
 ///
 /// ```dart
 /// // A4 landscape with margins of 2 cm
@@ -29,6 +32,9 @@ class WoPageSetup {
     this.marginLeft,
     this.marginRight,
     this.columns,
+    this.titlePage,
+    this.headerDistance,
+    this.footerDistance,
   });
 
   /// The paper size: the shorter and the longer edge. With [landscape] (or
@@ -57,8 +63,19 @@ class WoPageSetup {
   /// stays, half an inch if there is none.
   final int? columns;
 
+  /// Whether the first page has a header and a footer of its own
+  /// ([WoSectionProperties.titlePage]).
+  final bool? titlePage;
+
+  /// The distance of the header from the top edge of the page.
+  final int? headerDistance;
+
+  /// The distance of the footer from the bottom edge of the page.
+  final int? footerDistance;
+
   /// Whether nothing would change.
-  bool get isEmpty => !_hasPage && columns == null;
+  bool get isEmpty =>
+      !_hasPage && columns == null && titlePage == null && headerDistance == null && footerDistance == null;
 
   // Whether the size or the margins change.
   bool get _hasPage => !(pageWidth == null &&
@@ -231,8 +248,13 @@ extension on WoDocument {
 
     final int? columns = setup.columns;
     if (columns != null && (columns < 1 || columns > 45)) throw WoDocxException('$columns columns');
+    for (final int? distance in <int?>[setup.headerDistance, setup.footerDistance]) {
+      if (distance != null && (distance < 0 || distance > 31680)) {
+        throw WoDocxException('distance $distance is outside 0..31680 twips');
+      }
+    }
     return _changeSection(edit, edit.section, edit.caret, (XmlElement sectPr) {
-      if (setup._hasPage) {
+      if (setup._hasPage || setup.headerDistance != null || setup.footerDistance != null) {
         final XmlElement pgSz = _ensureChildW(sectPr, 'pgSz', _sectPrOrder);
         _setAttrW(pgSz, 'w', '$width');
         _setAttrW(pgSz, 'h', '$height');
@@ -246,7 +268,12 @@ extension on WoDocument {
         for (final (String name, String value) in <(String, String)>[('header', '708'), ('footer', '708'), ('gutter', '0')]) {
           if (_attrW(pgMar, name) == null) _setAttrW(pgMar, name, value);
         }
-
+        if (setup.headerDistance != null) _setAttrW(pgMar, 'header', '${setup.headerDistance}');
+        if (setup.footerDistance != null) _setAttrW(pgMar, 'footer', '${setup.footerDistance}');
+      }
+      if (setup.titlePage != null) {
+        _removeChildrenW(sectPr, 'titlePg');
+        if (setup.titlePage!) _insertOrdered(sectPr, _newW(sectPr, 'titlePg'), 'titlePg', _sectPrOrder);
       }
       if (columns != null) {
         final XmlElement cols = _ensureChildW(sectPr, 'cols', _sectPrOrder);
@@ -259,7 +286,10 @@ extension on WoDocument {
   }
 
   // Replaces the properties of a section by a copy that [change] edits.
-  WoChange _changeSection(WoEdit edit, int section, WoTextPoint fixedCaret, void Function(XmlElement sectPr) change) {
+  // The caret goes to [fixedCaret]; when the change is undone, to
+  // [undoneCaret] if that is another place.
+  WoChange _changeSection(WoEdit edit, int section, WoTextPoint fixedCaret, void Function(XmlElement sectPr) change,
+      {WoTextPoint? undoneCaret}) {
     // where the w:sectPr is (or goes): in the properties of the last
     // paragraph of a section, or at the end of the body
     final XmlElement? element = sections[section].properties._element;
@@ -273,10 +303,10 @@ extension on WoDocument {
     } else {
       parent.children[start] = sectPr;
     }
-    _changed();
+    _changed(parent);
     final (int, int) caret = (0, fixedCaret.offset);
     return WoChange._(this, edit, parent, start, before, <XmlNode>[sectPr], caret, caret,
-        fixedCaret: fixedCaret);
+        fixedCaret: fixedCaret, undoneCaret: undoneCaret);
   }
 
   WoChange _continueSection(WoContinueSection edit) {

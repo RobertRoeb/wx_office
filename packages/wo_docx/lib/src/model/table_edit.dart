@@ -209,6 +209,7 @@ extension on WoDocument {
     final XmlNode? parentNode = p.parent;
     if (parentNode is! XmlElement) throw const WoDocxException('the paragraph is not in the document');
     final XmlElement parent = parentNode;
+    _editRoot = _rootOf(parent);
     final int available = _widthFor(edit.paragraph);
     final bool nested = _cellsAround(p).isNotEmpty;
     final String style = _tableGridStyle();
@@ -268,7 +269,7 @@ extension on WoDocument {
         tc.children.add(_blankLike(model, tc));
       }
     }
-    _changed();
+    _changed(parent);
     // Before Word 2013 the text of the cells is in line with the text
     // around the table, which is wider by the margins of the cells.
     int width = available;
@@ -308,10 +309,15 @@ extension on WoDocument {
     return _sectionWidth(paragraph);
   }
 
-  // The width of the text area of the section of [paragraph].
+  // The width of the text area of the section of [paragraph]; for a header
+  // or footer of the first section that has it.
   int _sectionWidth(WoParagraph paragraph) {
     final List<WoSection> all = sections;
-    final int index = sectionIndexOf(paragraph);
+    final String part = partOf(paragraph);
+    final int index = part == mainPart
+        ? sectionIndexOf(paragraph)
+        : all.indexWhere((WoSection s) =>
+            s.properties.headerParts.containsValue(part) || s.properties.footerParts.containsValue(part));
     final WoSectionProperties section = all[index < 0 ? all.length - 1 : index].properties;
     return (section.pageWidth ?? _defaultSectionWidth) -
         max<int>(0, section.marginLeft ?? _defaultSectionMargin) -
@@ -352,9 +358,14 @@ extension on WoDocument {
 
   // ---- paragraphs of new cells
 
+  // The w14 prefix for new elements in [context]. A table is made before it
+  // is put into the document: then that of the part edited last counts,
+  // see [_editIn].
+  String _w14For(XmlElement context) => _ensureW14(_rootOf(context) ?? _editRoot ?? _root);
+
   // An empty paragraph with a new id, for a place in [context].
   XmlElement _newParagraph(XmlElement context) => _newW(context, 'p')
-    ..attributes.add(XmlAttribute(XmlName.parse('${_ensureW14(_root)}:paraId', namespaceUri: woNsW14), newParaId()));
+    ..attributes.add(XmlAttribute(XmlName.parse('${_w14For(context)}:paraId', namespaceUri: woNsW14), newParaId()));
 
   // An empty paragraph with the formatting of [p] (null: none), but without
   // its section, page break and list.
@@ -419,7 +430,7 @@ extension on WoDocument {
       parent.children[start] = table;
       rethrow;
     }
-    _changed();
+    _changed(parent);
     return WoChange._(this, edit, parent, start, <XmlNode>[table], <XmlNode>[copy], (0, 0), (0, 0),
         fixedCaret: cell == null
             ? (paragraph: WoParagraph._(this, moved[caret.paragraph._element]!), offset: caret.offset)
@@ -738,7 +749,7 @@ extension on WoDocument {
     if (next == null) after.add(next = _newParagraph(parent));
     parent.children.removeAt(start);
     parent.children.insertAll(start, after);
-    _changed();
+    _changed(parent);
     return WoChange._(this, edit, parent, start, <XmlNode>[table], after, (0, 0), (0, 0),
         fixedCaret: (paragraph: WoParagraph._(this, next), offset: 0), undoneCaret: caret);
   }

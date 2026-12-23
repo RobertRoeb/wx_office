@@ -245,4 +245,73 @@ void main() {
     printOnFailure('${watch.elapsedMilliseconds} ms');
     expect(watch.elapsedMilliseconds, lessThan(3000));
   });
+
+  group('the caret in headers and footers', () {
+    String field(String code, String result) =>
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> $code </w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>${run(result)}<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    String para(String content) => '<w:p><w:pPr>$exact</w:pPr>$content</w:p>';
+
+    // 12 pages with a header and a table in the footer
+    List<WoPage> pages(String code, String result) {
+      final Builder b = Builder();
+      final String sect = b.sect(parts: <String, String>{
+        'hd': '${para('${run('ab')}${field(code, result)}${run('cd')}')}${p('second')}',
+        'fd': '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/></w:tblGrid><w:tr>'
+            '<w:tc>${p('one')}</w:tc><w:tc>${p('two')}</w:tc></w:tr></w:tbl>${p('three')}',
+      });
+      b.body = '${ps('b', 240)}$sect';
+      return b.layout().pages;
+    }
+
+    test('goes over a page number, whatever its length', () {
+      for (final (String code, String result, int page) in const <(String, String, int)>[
+        ('PAGE', '9', 11), ('PAGE', '123', 2), ('PAGE', '10', 10), (r'PAGE \* ArabicDash', '- 3 -', 11), //
+        (r'PAGE \* ArabicDash', '3', 11), (r'PAGE \* ArabicDash', '- 13 -', 11),
+      ]) {
+        final List<WoPage> all = pages(code, result);
+        final WoTextMap map = WoTextMap.story(all, page, all[page].header!);
+        expect(map.paragraphs, hasLength(2));
+        final int n = result.length;
+        final List<int> stops = <int>[];
+        final List<int> xs = <int>[];
+        WoTextPosition at = map.start!;
+        while (at.paragraph == map.start!.paragraph) {
+          stops.add(at.offset);
+          final WoCaretRect rect = map.caretRect(at)!;
+          expect(rect.page, page);
+          xs.add(rect.x);
+          // a click there finds it again
+          expect(map.positionAt(page, rect.x, rect.y + 5), at, reason: '$code $result');
+          final WoTextPosition next = map.nextCharacter(at);
+          expect(map.previousCharacter(next), at);
+          at = next;
+        }
+        expect(stops, <int>[0, 1, 2, 2 + n, 3 + n, 4 + n]);
+        // the field is as wide as the number shown
+        for (int i = 1; i < xs.length; i++) {
+          expect(xs[i], greaterThan(xs[i - 1]));
+        }
+        final WoLayoutLine line = all[page].header!.lines.first.line;
+        expect(xs.last, 1000 + line.boxes.last.x + line.boxes.last.width);
+        expect(map.clamp(WoTextPosition(map.start!.paragraph, 3)).offset, n > 1 ? 2 : 3);
+      }
+    });
+
+    test('stays in the header or footer of its page', () {
+      final List<WoPage> all = pages('PAGE', '1');
+      final WoTextMap map = WoTextMap.story(all, 3, all[3].footer!);
+      expect(<String>[for (final WoParagraph q in map.paragraphs) q.text], <String>['one', 'two', 'three']);
+      final WoTextPosition two = WoTextPosition(map.paragraphs[1], 1);
+      expect(map.lineAbove(two, 2100), isNull);
+      expect(map.lineBelow(two, 2100)!.paragraph.text, 'three');
+      expect(map.lineBelow(map.end!, 1000), isNull);
+      expect(map.nextCharacter(map.end!), map.end);
+      expect(map.positionAt(4, 1000, 2900), isNull);
+      expect(map.positionAt(3, 2200, all[3].footer!.lines[1].y + 10)!.paragraph.text, 'two');
+      expect(map.selectionRects(map.start!, map.end!, 3), hasLength(3));
+      expect(map.selectionRects(map.start!, map.end!, 2), isEmpty);
+      expect(all[3].footer!.part, startsWith('word/footer'));
+    });
+  });
 }

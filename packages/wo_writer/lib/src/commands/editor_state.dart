@@ -110,6 +110,30 @@ class WoEditorState {
   /// Last colour chosen for the background of cells.
   String cellColour = '#deeaf6';
 
+  // ---- Header and footer ----
+
+  /// The caret is in a header or footer.
+  bool inHeaderFooter = false;
+
+  /// The first page of the section has a header and footer of its own.
+  bool titlePage = false;
+
+  /// Even pages have headers and footers of their own.
+  bool evenPages = false;
+
+  /// The section shows the header or footer of the caret of the section
+  /// before.
+  bool linkedToPrevious = false;
+
+  /// There is a section before.
+  bool hasPreviousSection = false;
+
+  /// The distances of header and footer from the edge of the page, in twips.
+  int headerDistance = 708;
+
+  /// See [headerDistance].
+  int footerDistance = 708;
+
   /// Last colour chosen for the page colour.
   String pageColour = '#fff2cc';
 
@@ -142,6 +166,7 @@ class WoEditorState {
     inTable = d.inTable;
     severalCells = d.severalCells;
     cellAlignment = d.cellAlignment;
+    inHeaderFooter = d.inHeaderFooter;
     formatPainter = d.formatPainter;
   }
 

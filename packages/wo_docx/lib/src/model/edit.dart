@@ -22,6 +22,11 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoInsertBreak] | inserts a page break or a section break |
 /// | [WoSetPageSetup] | gives a section paper size, orientation, margins and columns |
 /// | [WoContinueSection] | sets how a section follows the one before |
+/// | [WoInsertHeaderFooter] | gives a section a header or footer of its own |
+/// | [WoLinkHeaderFooter] | gives a section the header or footer of the one before again |
+/// | [WoClearHeaderFooter] | removes the content of a header or footer |
+/// | [WoSetEvenAndOddHeaders] | switches headers and footers of their own for even pages |
+/// | [WoInsertField] | inserts a field (page number) |
 /// | [WoInsertTable] | inserts a table |
 /// | [WoEditTable] | inserts and deletes rows and columns, merges cells, … ([WoTableAction]) |
 /// | [WoSplitCell] | splits a table cell |
@@ -195,7 +200,7 @@ class WoChange {
       children.removeAt(_start);
     }
     children.insertAll(_start, into);
-    document._changed();
+    document._changed(_parent);
   }
 }
 
@@ -212,6 +217,11 @@ extension on WoDocument {
         WoSetPageSetup() => _setPageSetup(edit),
         WoInsertBreak() => _insertBreak(edit),
         WoContinueSection() => _continueSection(edit),
+        WoInsertHeaderFooter() => _insertHeaderFooter(edit),
+        WoLinkHeaderFooter() => _linkHeaderFooter(edit),
+        WoClearHeaderFooter() => _clearHeaderFooter(edit),
+        WoSetEvenAndOddHeaders() => _setEvenAndOddHeaders(edit),
+        WoInsertField() => _insertField(edit),
         WoInsertTable() => _insertTable(edit),
         WoEditTable() => _editTable(edit),
         WoSplitCell() => _splitCell(edit),
@@ -231,6 +241,7 @@ extension on WoDocument {
       throw const WoDocxException('the paragraphs are not in the same container');
     }
     final XmlElement parent = parentNode;
+    _editRoot = _rootOf(parent);
     final int start = parent.children.indexOf(first);
     final int end = parent.children.indexOf(last);
     if (start < 0 || end < start) throw const WoDocxException('the paragraphs are not in order');
@@ -257,7 +268,7 @@ extension on WoDocument {
     // the range now runs from the first to the last paragraph of the result
     final int newEnd = parent.children.indexOf(result.$1.last);
     final List<XmlNode> after = parent.children.sublist(start, newEnd + 1);
-    _changed();
+    _changed(parent);
     return WoChange._(this, edit, parent, start, before, after, result.$2, result.$3);
   }
 
@@ -332,7 +343,7 @@ extension on WoDocument {
   WoChange _splitParagraph(WoSplitParagraph edit) {
     final XmlElement p = edit.paragraph._element;
     _checkOffset(p, edit.offset);
-    final String w14 = _ensureW14(_root);
+    final String w14 = _ensureW14(_rootOf(p) ?? _root);
     final String id = newParaId();
     return _record(edit, p, p, (List<XmlElement> working) {
       final XmlElement q = working.first;
@@ -462,7 +473,35 @@ void _insertInto(XmlElement p, int offset, String text) {
     p.children.add(run);
     target = (run, offset);
   }
+  if (_insertBesideField(p, target.$1, offset, text)) return;
   _insertIntoRun(target.$1, offset - target.$2, text);
+}
+
+// Text typed directly after or before a field does not become part of its
+// result: it would be gone when the field is computed again. It gets a run
+// of its own with the formatting of [run], in which it would go else.
+bool _insertBesideField(XmlElement p, XmlElement run, int offset, String text) {
+  final List<_OpenField> fields = _wholeFields(p);
+  if (fields.isEmpty) return false;
+  final Set<XmlElement> runs = Set<XmlElement>.identity()..add(run);
+  _OpenField? field;
+  bool after = true;
+  for (final _OpenField f in fields) {
+    if (f.end == offset && f.begin < offset && f.runs(p).any(runs.contains)) field ??= f;
+  }
+  if (field == null) {
+    after = false;
+    for (final _OpenField f in fields) {
+      if (f.begin == offset && f.end! > offset && f.runs(p).any(runs.contains)) field ??= f;
+    }
+  }
+  if (field == null) return false;
+  final XmlElement beside = after ? field.endElement! : field.beginElement!;
+  final XmlElement parent = beside.parent! as XmlElement;
+  final XmlElement added = _shell(run);
+  parent.children.insert(parent.children.indexOf(beside) + (after ? 1 : 0), added);
+  _insertIntoRun(added, 0, text);
+  return true;
 }
 
 // Inserts [text] at [offset] of [run].
@@ -563,8 +602,29 @@ void _normalizeRun(XmlElement run) {
 // lose all their text are removed (and hyperlinks and the like that lose
 // all their runs), but a paragraph keeps one run, for the formatting of
 // what is typed next.
+//
+// A field whose whole result is deleted goes with it (its instruction would
+// bring the result back).
 void _deleteIn(XmlElement p, int start, int end) {
   if (end <= start) return;
+  for (final _OpenField f in _wholeFields(p).reversed) {
+    if (f.begin < start || f.end! > end || f.end == f.begin) continue;
+    final List<XmlElement> runs = f.runs(p);
+    final int length = runs.fold<int>(0, (int sum, XmlElement run) => sum + _lengthOf(run));
+    if (length != f.end! - f.begin) continue; // other text in its runs
+    final XmlElement model = _shell(f.resultRun ?? runs.last);
+    final XmlElement parent = f.beginElement!.parent! as XmlElement;
+    final int at = parent.children.indexOf(f.beginElement!);
+    if (identical(f.beginElement, f.endElement)) {
+      parent.children.remove(f.beginElement);
+    } else {
+      for (final XmlElement run in runs) {
+        run.parent!.children.remove(run);
+      }
+    }
+    if (WoParagraph._runElements(p).isEmpty) parent.children.insert(at, model);
+    end -= length;
+  }
   final List<(XmlElement, int)> runs = _runsWithStarts(p);
   final List<XmlElement> emptied = <XmlElement>[];
   for (final (XmlElement run, int at) in runs) {
@@ -620,7 +680,7 @@ void _splitContent(XmlElement from, int offset, XmlElement to) {
     if (_isProperties(node)) continue;
     final int length = _lengthOf(node);
     if (!moving) {
-      if (position >= offset && length > 0) {
+      if (position >= offset && (length > 0 || _beginsField(node))) {
         moving = true;
       } else if (position + length <= offset) {
         position += length;
@@ -638,6 +698,11 @@ void _splitContent(XmlElement from, int offset, XmlElement to) {
     to.children.add(node);
   }
 }
+
+// Whether [node] is a run with the start of a field.
+bool _beginsField(XmlNode node) =>
+    _isW(node, 'r') &&
+    (node as XmlElement).childElements.any((XmlElement e) => _isW(e, 'fldChar') && _attrW(e, 'fldCharType') == 'begin');
 
 // Splits [element] at [offset] inside it: it keeps the part before, the
 // part after is returned as a new element (with copies of its properties

@@ -98,6 +98,7 @@ class _HeaderFooterLayouter {
         : document.formats.evenAndOddHeaders && page.pageNumber.isEven
             ? 'even'
             : 'default';
+    page._headerType = type;
     final WoPageNumbers numbers = (
       page: page.pageNumber,
       format: section.properties.pageNumberFormat,
@@ -178,7 +179,9 @@ class _HeaderFooterLayouter {
       }
     }
     y += previous?.spaceAfter ?? 0;
-    content._height = y;
+    content
+      .._height = y
+      .._part = key.part;
     return content._moved(key.footer ? key.pageHeight - key.distance - y : key.distance);
   }
 }

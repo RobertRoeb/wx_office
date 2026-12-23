@@ -55,6 +55,16 @@ String? _childValW(XmlElement? parent, String local) {
 /// An integer attribute value, or null.
 int? _int(String? value) => value == null ? null : int.tryParse(value);
 
+/// The root element of the tree [node] is in, null if it is not in a part
+/// (a node just made or taken out).
+XmlElement? _rootOf(XmlNode node) {
+  XmlNode top = node;
+  while (top.parent is XmlElement) {
+    top = top.parent!;
+  }
+  return top is XmlElement && top.parent is XmlDocument ? top : null;
+}
+
 /// The prefix used for [uri] in the scope of [element] ('w'), or null if
 /// it is the default namespace.
 String? _prefixOf(XmlElement element, String uri) {

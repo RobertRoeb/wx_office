@@ -114,6 +114,14 @@ WoTextSelection woInsertText(WoHistory history, WoViewSelection selection, Strin
   return _collapsed(after);
 }
 
+/// Deletes the selected text, if any, in the open transaction of [history];
+/// returns the place where it was, or the caret.
+WoTextPoint woDeleteSelected(WoHistory history, WoViewSelection selection) {
+  final bool forward = selection.map.compare(selection.anchor, selection.caret) <= 0;
+  return _deleteSelected(history, selection, forward ? selection.anchor : selection.caret,
+      forward ? selection.caret : selection.anchor);
+}
+
 WoTextSelection? _delete(WoHistory history, WoViewSelection selection, String label, String key,
     WoTextPosition Function(WoTextPosition) step) {
   final WoTextMap map = selection.map;
@@ -411,7 +419,7 @@ WoCharacterFormat woFormatOf(WoDocument document, WoViewSelection selection) {
   }
   // the paragraphs of the selection in reading order
   final WoCellRange? cells = woSelectedCells(document, selection);
-  final List<WoParagraph> all = _allParagraphs(document, cells);
+  final List<WoParagraph> all = _allParagraphs(document, selection.map, cells);
   final int first = cells != null ? 0 : all.indexOf(start.paragraph);
   final int last = cells != null ? all.length - 1 : all.indexOf(end.paragraph);
   if (first < 0 || last < first) return const WoCharacterFormat();
@@ -437,10 +445,23 @@ WoCharacterFormat woFormatOf(WoDocument document, WoViewSelection selection) {
   return result ?? const WoCharacterFormat();
 }
 
-// The paragraphs of [cells], or all of the document.
-List<WoParagraph> _allParagraphs(WoDocument document, WoCellRange? cells) => cells == null
-    ? document.body.paragraphs.toList()
+// The paragraphs of [cells], or all of the text [map] is of: the body, a
+// header or a footer.
+List<WoParagraph> _allParagraphs(WoDocument document, WoTextMap map, WoCellRange? cells) => cells == null
+    ? _containerOf(document, map).paragraphs.toList()
     : <WoParagraph>[for (final WoTableCell cell in cells.cells) ...cell.paragraphs];
+
+WoBlockContainer _containerOf(WoDocument document, WoTextMap map) {
+  final String? part = map.story?.part;
+  return part == null ? document.body : document.headerFooter(part) ?? document.body;
+}
+
+// The section [position] of [selection] is in, that of the page for text in
+// a header or footer; -1 if it is in none.
+int _sectionOf(WoDocument document, WoViewSelection selection, WoTextPosition position) {
+  final WoTextMap map = selection.map;
+  return map.story == null ? document.sectionIndexOf(position.paragraph) : map.pages[map.storyPage].sectionNumber - 1;
+}
 
 // A selection of more runs (paragraphs) is not looked at as a whole: it
 // counts as mixed.
@@ -512,17 +533,17 @@ WoTextSelection? woFormatParagraphs(WoHistory history, WoViewSelection selection
 /// The paragraphs of [selection] that paragraph commands change, in
 /// reading order: the last one is left out when the selection ends at its
 /// start (as `WoFormatParagraphs` and `WoSetList` do). Empty where the
-/// selection is not in the body or spans more than [_maxRuns] paragraphs.
+/// selection is in several texts or spans more than [_maxRuns] paragraphs.
 List<WoParagraph> _selectedParagraphs(WoDocument document, WoViewSelection selection) {
   final WoCellRange? cells = woSelectedCells(document, selection);
   if (cells != null) {
-    final List<WoParagraph> all = _allParagraphs(document, cells);
+    final List<WoParagraph> all = _allParagraphs(document, selection.map, cells);
     return all.length >= _maxRuns ? const <WoParagraph>[] : all;
   }
   final bool forward = selection.map.compare(selection.anchor, selection.caret) <= 0;
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
-  final List<WoParagraph> all = document.body.paragraphs.toList();
+  final List<WoParagraph> all = _containerOf(document, selection.map).paragraphs.toList();
   final int first = all.indexOf(start.paragraph);
   int last = all.indexOf(end.paragraph);
   if (first < 0 || last < first || last - first >= _maxRuns) return const <WoParagraph>[];
@@ -627,7 +648,7 @@ WoParagraphSettings woParagraphFormatOf(WoDocument document, WoViewSelection sel
       );
   if (start == end) return describe(formats.paragraphFormat(start));
   final WoCellRange? cells = woSelectedCells(document, selection);
-  final List<WoParagraph> all = _allParagraphs(document, cells);
+  final List<WoParagraph> all = _allParagraphs(document, selection.map, cells);
   final int first = cells != null ? 0 : all.indexOf(start);
   final int last = cells != null ? all.length - 1 : all.indexOf(end);
   if (first < 0 || last < first) return describe(formats.paragraphFormat(start));
@@ -678,12 +699,13 @@ enum WoBreakKind {
 /// a page break in a paragraph of its own, a column break at the start of
 /// a new paragraph, a section break at the end of the text before it. With
 /// [blankPage] two page breaks. Returns the selection after it. Throws a
-/// [WoDocxException] in a table.
+/// [WoDocxException] in a table, a header or a footer.
 WoTextSelection woInsertBreak(WoHistory history, WoViewSelection selection, WoBreakKind kind, {bool blankPage = false}) {
   final WoDocument document = history.document;
   if (document.cellOf(selection.anchor.paragraph) != null || document.cellOf(selection.caret.paragraph) != null) {
     throw const WoDocxException('no breaks in a table');
   }
+  if (selection.map.story != null) throw const WoDocxException('no breaks in a header or footer');
   final bool forward = selection.map.compare(selection.anchor, selection.caret) <= 0;
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
@@ -767,8 +789,8 @@ WoTextSelection woSetColumns(WoHistory history, WoViewSelection selection, int c
 WoTextSelection woSetPageSetup(WoHistory history, WoViewSelection selection, WoPageSetup setup) {
   final WoDocument document = history.document;
   final WoTextSelection points = woSelectionOf(selection);
-  final int a = document.sectionIndexOf(points.anchor.paragraph);
-  final int b = document.sectionIndexOf(points.caret.paragraph);
+  final int a = _sectionOf(document, selection, selection.anchor);
+  final int b = _sectionOf(document, selection, selection.caret);
   final int last = document.sections.length - 1;
   final int first = a < 0 || b < 0 ? last : (a < b ? a : b);
   final int end = a < 0 || b < 0 ? last : (a < b ? b : a);
@@ -783,6 +805,6 @@ WoTextSelection woSetPageSetup(WoHistory history, WoViewSelection selection, WoP
 /// The page setup of the section of the caret, as the menus show it.
 WoSectionProperties woPageSetupOf(WoDocument document, WoViewSelection selection) {
   final List<WoSection> sections = document.sections;
-  final int index = document.sectionIndexOf(selection.caret.paragraph);
+  final int index = _sectionOf(document, selection, selection.caret);
   return sections[index < 0 ? sections.length - 1 : index].properties;
 }

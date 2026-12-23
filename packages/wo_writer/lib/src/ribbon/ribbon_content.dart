@@ -42,6 +42,26 @@ List<WoMenuEntry> _colourMenu(String command, List<(String, String)> colours, {S
         WoMenuEntry(command, label: label, params: <String, Object?>{'colour': colour}, colour: colour),
     ];
 
+WoRibbonButton _headerFooterButton() => WoRibbonButton('insert.header_footer',
+    menu: _stringMenu('insert.header_footer', 'part', <(String, String)>[
+      ('header', woTrMark('Edit header')),
+      ('footer', woTrMark('Edit footer')),
+      ('remove_header', woTrMark('Remove header')),
+      ('remove_footer', woTrMark('Remove footer')),
+    ]));
+
+// [inside] a header or footer also at the cursor.
+WoRibbonButton _pageNumberButton({bool inside = false}) => WoRibbonButton('insert.page_number',
+    menu: _stringMenu('insert.page_number', 'position', <(String, String)>[
+      if (inside) ('current', woTrMark('At the cursor')),
+      ('top_left', woTrMark('Top left')),
+      ('top_center', woTrMark('Top center')),
+      ('top_right', woTrMark('Top right')),
+      ('bottom_left', woTrMark('Bottom left')),
+      ('bottom_center', woTrMark('Bottom center')),
+      ('bottom_right', woTrMark('Bottom right')),
+    ]));
+
 final List<(String, String)> _textColours = <(String, String)>[
   (woTrMark('Black'), '#000000'),
   (woTrMark('Dark red'), '#c00000'),
@@ -271,22 +291,8 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
         WoRibbonGroup(
             woTrMark('Header & footer'),
             WoRibbonButtons(<WoRibbonButton>[
-              WoRibbonButton('insert.header_footer',
-                  menu: _stringMenu('insert.header_footer', 'part', <(String, String)>[
-                    ('header', woTrMark('Edit header')),
-                    ('footer', woTrMark('Edit footer')),
-                    ('remove_header', woTrMark('Remove header')),
-                    ('remove_footer', woTrMark('Remove footer')),
-                  ])),
-              WoRibbonButton('insert.page_number',
-                  menu: _stringMenu('insert.page_number', 'position', <(String, String)>[
-                    ('top_left', woTrMark('Top left')),
-                    ('top_center', woTrMark('Top center')),
-                    ('top_right', woTrMark('Top right')),
-                    ('bottom_left', woTrMark('Bottom left')),
-                    ('bottom_center', woTrMark('Bottom center')),
-                    ('bottom_right', woTrMark('Bottom right')),
-                  ])),
+              _headerFooterButton(),
+              _pageNumberButton(),
             ])),
         WoRibbonGroup(
             woTrMark('Text'),
@@ -460,6 +466,43 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
             ], columns: true),
             icon: 'view.navigation'),
       ]),
+
+      // ----------------------------------------------------- Header & footer
+      // shown while the caret is in a header or footer
+      WoRibbonTab(woTrMark('Header & footer'), <WoRibbonGroup>[
+        _clipboard(),
+        WoRibbonGroup(
+            woTrMark('Header & footer'),
+            WoRibbonButtons(<WoRibbonButton>[
+              _headerFooterButton(),
+              _pageNumberButton(inside: true),
+              const WoRibbonButton('header.page_count'),
+            ])),
+        WoRibbonGroup(
+            woTrMark('Options'),
+            const WoRibbonControls(<List<WoRibbonItem>>[
+              <WoRibbonItem>[WoRibbonCheck('header.first_page')],
+              <WoRibbonItem>[WoRibbonCheck('header.even_pages')],
+              <WoRibbonItem>[WoRibbonCheck('header.link_to_previous')],
+            ]),
+            icon: 'insert.header_footer'),
+        WoRibbonGroup(
+            woTrMark('Position'),
+            WoRibbonControls(<List<WoRibbonItem>>[
+              <WoRibbonItem>[
+                WoRibbonSpin('header.header_distance',
+                    valueCm: () => woTwipsToCm(state.headerDistance),
+                    toParams: (double cm) => <String, Object?>{'twips': woCmToTwips(cm)}),
+              ],
+              <WoRibbonItem>[
+                WoRibbonSpin('header.footer_distance',
+                    valueCm: () => woTwipsToCm(state.footerDistance),
+                    toParams: (double cm) => <String, Object?>{'twips': woCmToTwips(cm)}),
+              ],
+            ]),
+            icon: 'layout.space_before'),
+        WoRibbonGroup(woTrMark('Close'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('header.close')])),
+      ], isShown: () => state.inHeaderFooter),
 
       // --------------------------------------------------------------- Table
       // shown while the caret is in a table

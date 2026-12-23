@@ -80,6 +80,11 @@ class WoPlacedContent {
   /// The table cells.
   final List<WoPlacedCell> cells = <WoPlacedCell>[];
 
+  /// The name of the part with the text of a header or footer
+  /// ([WoHeaderFooter.part]), null for other text.
+  String? get part => _part;
+  String? _part;
+
   // The height of a header or footer with the space around it.
   int _height = 0;
 
@@ -127,7 +132,9 @@ class WoPlacedContent {
 
   // A copy, [dy] further down.
   WoPlacedContent _moved(int dy) {
-    final WoPlacedContent result = WoPlacedContent._().._height = _height;
+    final WoPlacedContent result = WoPlacedContent._()
+      .._height = _height
+      .._part = _part;
     for (final WoPlacedCell c in cells) {
       result.cells.add((
         cell: c.cell,
@@ -194,6 +201,11 @@ class WoPage extends WoPlacedContent {
   /// The footer, null for none.
   WoPlacedContent? get footer => _footer;
   WoPlacedContent? _footer;
+
+  /// Which header and footer the page shows, if there are any: `first`,
+  /// `even` or `default` ([WoSectionProperties.headerParts]).
+  String get headerType => _headerType;
+  String _headerType = 'default';
 
   /// The footnotes with the line above them, null for none.
   WoPlacedContent? get footnotes => _footnotes;

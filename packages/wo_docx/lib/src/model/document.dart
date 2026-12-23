@@ -110,6 +110,8 @@ class WoDocument {
   // Changes so far (for the labels of lists, which are kept until the
   // next change), the definitions of the numbering part and the labels.
   int _changes = 0;
+  // the root of the part that is being edited
+  XmlElement? _editRoot;
   _WoNumbering? _numberingDefinitions;
   _WoNumbering get _numbering => _numberingDefinitions ??= _WoNumbering(this);
   Map<XmlElement, WoListLabel>? _labels;
@@ -171,6 +173,10 @@ class WoDocument {
     }
     return -1;
   }
+
+  /// The part [paragraph] is in: [mainPart], or that of a header, a footer
+  /// or notes (see [storyParts]).
+  String partOf(WoParagraph paragraph) => _partOf(paragraph._element);
 
   /// The effective formatting of paragraphs and runs (styles, theme fonts,
   /// document defaults and direct formatting). Read once and again after
@@ -304,10 +310,24 @@ class WoDocument {
     return package.save();
   }
 
-  void _changed() {
+  // Notes a change of the XML around [node] (in the main part, a header or
+  // footer, the settings).
+  void _changed(XmlNode node) {
     _changes++;
     _modified = true;
-    package.markXmlChanged(mainPart);
+    final String part = _partOf(node);
+    package.markXmlChanged(part);
+    if (part == package.settingsPart) _formats = null;
+  }
+
+  // The part whose tree [node] is in; the main part if it is in none.
+  String _partOf(XmlNode node) {
+    final XmlElement? root = _rootOf(node);
+    if (root == null || identical(root, _root)) return mainPart;
+    for (final String part in <String>[...storyParts, ?package.settingsPart]) {
+      if (package.isXmlParsed(part) && identical(package.xmlOf(part).rootElement, root)) return part;
+    }
+    return mainPart;
   }
 }
 

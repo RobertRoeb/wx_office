@@ -517,6 +517,7 @@ class WxMainRibbon {
       if (check.getValue() != command.isChecked) {
         check.setValue(command.isChecked);
       }
+      check.enable(enable: command.isEnabled);
     });
     return check;
   }

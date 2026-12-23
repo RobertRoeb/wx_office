@@ -61,10 +61,10 @@ class WoLayoutBox {
 
   /// Start of the box in the paragraph's text ([WoParagraph.text]), in
   /// UTF-16 code units.
-  final int start;
+  int start;
 
   /// Length in the paragraph's text (0 for a hyphen at a soft hyphen).
-  final int length;
+  int length;
 
   /// The effective formatting of the run.
   final WoRunFormat format;
@@ -237,9 +237,9 @@ class WoHyphenation {
 /// table cell ([inTable]) page breaks in the text do nothing, as in Word.
 ///
 /// With [pageNumbers] (in headers and footers) the page number fields show
-/// these numbers instead of their last results; the offsets of the boxes
-/// ([WoLayoutBox.start]) then count in the text shown, not in that of
-/// the paragraph.
+/// these numbers instead of their last results. Their boxes have the place
+/// of the last result in the paragraph's text ([WoLayoutBox.start]), whose
+/// length may be another one.
 ///
 /// References to notes show [noteMarks] by their place in the text; without
 /// it the numbers that the document gives them
@@ -251,6 +251,8 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
   final WoFormats formats = document.formats;
   final List<WoLayoutRun> runs = <WoLayoutRun>[];
   final Map<int, WoObject> objects = <int, WoObject>{};
+  // where the fields are in the text shown
+  final List<int> shownAt = <int>[];
   final List<_FieldText> fields =
       pageNumbers == null ? const <_FieldText>[] : _fieldTexts(paragraph, pageNumbers);
   int offset = 0; // in the text of the paragraph
@@ -259,6 +261,7 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
 
   void addField() {
     final _FieldText field = fields[next++];
+    shownAt.add(shown);
     if (field.text.isEmpty) return;
     final WoRun? run = field.run;
     runs.add((
@@ -303,7 +306,7 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
   while (next < fields.length) {
     addField();
   }
-  return woLayoutParagraph(
+  final WoParagraphLayout layout = woLayoutParagraph(
     format: formats.paragraphFormat(paragraph),
     runs: runs,
     objects: objects,
@@ -317,6 +320,38 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     noteMarks: noteMarks,
     from: from,
   );
+  if (fields.isNotEmpty) _placeInParagraph(layout, fields, shownAt);
+  return layout;
+}
+
+// Gives the boxes of [layout], whose offsets count in the text shown, those
+// in the text of the paragraph. A field is at [shownAt] in the text shown;
+// its boxes share the length of its last result.
+void _placeInParagraph(WoParagraphLayout layout, List<_FieldText> fields, List<int> shownAt) {
+  int next = 0;
+  int by = 0; // from the text shown to the paragraph's text
+  int left = 0; // of the length of the last result
+  for (final WoLayoutLine line in layout.lines) {
+    for (final WoLayoutBox box in line.boxes) {
+      if (box.length == 0) continue;
+      // fields before the box
+      while (next < fields.length && shownAt[next] + fields[next].text.length <= box.start) {
+        final _FieldText f = fields[next++];
+        by = f.end - shownAt[next - 1] - f.text.length;
+        left = 0;
+      }
+      if (next == fields.length || box.start < shownAt[next]) {
+        box.start += by;
+        continue;
+      }
+      final _FieldText f = fields[next];
+      if (box.start == shownAt[next]) left = f.end - f.begin;
+      final bool last = box.start + box.length >= shownAt[next] + f.text.length;
+      box.start = f.end - left;
+      box.length = last || left == 0 ? left : 1;
+      left -= box.length;
+    }
+  }
 }
 
 /// The numbers of the notes in [paragraph] by the place of their references
@@ -384,7 +419,10 @@ List<_FieldText> _fieldTexts(WoParagraph paragraph, WoPageNumbers numbers) {
 ///   overhangs by at most 0.341 of its width with the space before it; the
 ///   spaces then shrink evenly. Measured in Word, which does this only in
 ///   compatibility mode 15; it does not change left, centred or right
-///   aligned text.
+///   aligned text;
+/// - a custom tab stop behind the end of the line: with [compressSpaces]
+///   the text after a right, center or decimal tab ends at the end of the
+///   line; without it the text goes over the edge, as in the Word versions.
 ///
 /// Drawings ([objects], by their offset in the text) are as wide and high
 /// as given; floating ones take no space on the line (not placed yet).
@@ -422,7 +460,8 @@ WoParagraphLayout woLayoutParagraph({
 }) {
   final _LineBreaker breaker = _LineBreaker(
       format, markFormat, width, defaultTabStop, format.suppressAutoHyphens ? null : hyphenation,
-      compressSpaces: compressSpaces && (format.alignment == 'both' || format.alignment == 'distribute'));
+      compressSpaces: compressSpaces && (format.alignment == 'both' || format.alignment == 'distribute'),
+      word2013: compressSpaces);
   List<_Fragment> fragments = _fragments(runs, objects, noteMarks, pageBreaks: pageBreaks);
   if (from > 0) {
     breaker.atStart = false;
@@ -613,7 +652,7 @@ int _shiftOf(WoRunFormat format) {
 
 class _LineBreaker {
   _LineBreaker(this.format, this.markFormat, this.width, this.defaultTabStop, this.hyphenation,
-      {required this.compressSpaces});
+      {required this.compressSpaces, required this.word2013});
 
   final WoParagraphFormat format;
   final WoRunFormat markFormat;
@@ -621,6 +660,7 @@ class _LineBreaker {
   final int defaultTabStop;
   final WoHyphenation? hyphenation;
   final bool compressSpaces;
+  final bool word2013;
 
   // Lines in a row that end with a hyphen.
   int _hyphenatedLines = 0;
@@ -640,7 +680,13 @@ class _LineBreaker {
 
   int get _left => format.indentLeft + (_firstLine ? format.indentFirstLine : 0);
 
-  int get _right => width - format.indentRight;
+  // Where the lines end, and where the current one does: a tab to a stop
+  // behind that lets the text of the line go further (see [_tab]).
+  int get _baseRight => width - format.indentRight;
+
+  int? _reach;
+
+  int get _right => _reach ?? _baseRight;
 
   void run(List<_Fragment> fragments, {WoListLabel? label}) {
     _x = _left;
@@ -851,19 +897,36 @@ class _LineBreaker {
     // The next custom stop after x, else the next default stop; a hanging
     // indent counts as a stop on the first line.
     ({int position, String alignment, String leader})? stop;
+    bool custom = false;
     for (final WoTabStop tab in format.tabs) {
       if (tab.alignment == 'bar') continue;
       if (tab.position > _x) {
         stop = (position: tab.position, alignment: tab.alignment, leader: tab.leader);
+        custom = true;
         break;
       }
     }
     if (_firstLine && format.indentFirstLine < 0 && format.indentLeft > _x &&
         (stop == null || format.indentLeft < stop.position)) {
       stop = (position: format.indentLeft, alignment: 'left', leader: 'none');
+      custom = false;
     }
     stop ??= (position: (_x ~/ defaultTabStop + 1) * defaultTabStop, alignment: 'left', leader: 'none');
-    if (stop.position > _right && _boxes.isNotEmpty) {
+    // A custom stop behind the end of the line (measured in Word). Word 2013
+    // and later: one before the edge of the text area counts, and the line
+    // then goes up to that edge; at one behind it the text after a right,
+    // center or decimal tab ends at the end of the line, a left one wraps.
+    // Before: every one counts, and the text goes on over the edge.
+    if (custom && stop.position > _right) {
+      if (!word2013) {
+        _reach = 1 << 30;
+      } else if (stop.position <= width) {
+        _reach = width;
+      } else if (stop.alignment != 'left' && _x < _right) {
+        stop = (position: _right, alignment: 'right', leader: stop.leader);
+      }
+    }
+    if (stop.position > (custom ? _right : _baseRight) && _boxes.isNotEmpty && (custom || _reach == null)) {
       _endLine('wrap');
       _tab(f);
       return;
@@ -872,7 +935,7 @@ class _LineBreaker {
     if (stop.leader != 'none') box.leader = stop.leader;
     _place(box);
     if (stop.alignment == 'left') {
-      box.width = stop.position > _right ? 0 : stop.position - box.x;
+      box.width = stop.position > (custom ? _right : _baseRight) ? 0 : stop.position - box.x;
       _x = box.x + box.width;
     } else {
       box.width = 0;
@@ -901,12 +964,14 @@ class _LineBreaker {
       }
       if (i < _boxes.length - 1 || b.kind != WoBoxKind.space) textWidth += b.width;
     }
-    final int target = switch (pending.alignment) {
+    int target = switch (pending.alignment) {
       'right' => pending.stop - textWidth,
       'center' => pending.stop - textWidth ~/ 2,
       'decimal' => pending.stop - beforeDecimal,
       _ => pending.tab.x,
     };
+    // not over the end of the line
+    if (target + textWidth > _right) target = _right - textWidth;
     final int tabWidth = target > pending.tab.x ? target - pending.tab.x : 0;
     pending.tab.width = tabWidth;
     for (int i = pending.first; i < _boxes.length; i++) {
@@ -945,14 +1010,15 @@ class _LineBreaker {
     _align(line, last);
     lines.add(line);
     _boxes = <WoLayoutBox>[];
+    _reach = null;
     _x = _left;
   }
 
   void _align(WoLayoutLine line, bool last) {
     final List<WoLayoutBox> boxes = line.boxes;
     if (boxes.isEmpty) return;
-    final int free = _right - line.contentRight;
-    if (free == 0 || (free < 0 && !compressSpaces)) return;
+    final int free = _baseRight - line.contentRight;
+    if (free == 0 || (free < 0 && (!compressSpaces || _reach != null))) return;
     // Alignment applies to the text after the last tab.
     int first = 0;
     for (int i = boxes.length - 1; i >= 0; i--) {

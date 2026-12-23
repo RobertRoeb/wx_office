@@ -146,6 +146,33 @@ abstract interface class WoMainCommandHost {
   /// breaks.
   void insertBreak(WoBreakKind kind, {bool blankPage = false});
 
+  /// Goes to the header, or the [footer], of the page of the caret; creates
+  /// it if there is none.
+  void editHeaderFooter({required bool footer});
+
+  /// Goes back from a header or footer to the text.
+  void closeHeaderFooter();
+
+  /// Empties the header, or the [footer], of the page of the caret.
+  void removeHeaderFooter({required bool footer});
+
+  /// Puts the page number into the header, or the [footer], of the page of
+  /// the caret: [alignment] `left`, `center` or `right`.
+  void insertPageNumber({required bool footer, required String alignment});
+
+  /// Replaces the selection in a header or footer by a field with
+  /// [instruction] (`PAGE`, `NUMPAGES`).
+  void insertPageField(String instruction);
+
+  /// Different first page, for the section of the page of the caret.
+  void setTitlePage(bool value);
+
+  /// Different odd and even pages, for the document.
+  void setEvenPages(bool value);
+
+  /// Whether the header or footer of the caret is that of the section before.
+  void setLinkedToPrevious(bool value);
+
   /// Inserts a table at the caret.
   void insertTable({required int rows, required int columns});
 
@@ -647,7 +674,7 @@ class _MainCommandFactory {
             label: woTrMark('Blank page'),
             icon: 'insert.blank_page',
             execute: () => host.insertBreak(WoBreakKind.page, blankPage: true),
-            isEnabled: () => !state.inTable),
+            isEnabled: () => !state.inTable && !state.inHeaderFooter),
         WoCommand<String>(
             id: 'insert.break',
             label: woTrMark('Breaks'),
@@ -658,7 +685,7 @@ class _MainCommandFactory {
                 if (kind.name == name) host.insertBreak(kind);
               }
             },
-            isEnabled: () => !state.inTable),
+            isEnabled: () => !state.inTable && !state.inHeaderFooter),
         WoCommand<WoTableSize>(
             id: 'insert.table',
             label: woTrMark('Table'),
@@ -675,8 +702,38 @@ class _MainCommandFactory {
         todoString('insert.chart', woTrMark('Chart'), 'kind', icon: 'insert.chart'),
         todo('insert.comment', woTrMark('Comment'), icon: 'insert.comment'),
         todo('insert.link', woTrMark('Link'), icon: 'insert.link', shortcut: const WoShortcut('K', primary: true)),
-        todoString('insert.header_footer', woTrMark('Header & footer'), 'part', icon: 'insert.header_footer'),
-        todoString('insert.page_number', woTrMark('Page number'), 'position', icon: 'insert.page_number'),
+        WoCommand<String>(
+            id: 'insert.header_footer',
+            label: woTrMark('Header & footer'),
+            icon: 'insert.header_footer',
+            codec: const WoStringParamCodec('part', description: 'header, footer, remove_header or remove_footer'),
+            execute: (String part) {
+              switch (part) {
+                case 'header' || 'footer':
+                  host.editHeaderFooter(footer: part == 'footer');
+                case 'remove_header' || 'remove_footer':
+                  host.removeHeaderFooter(footer: part == 'remove_footer');
+              }
+            }),
+        WoCommand<String>(
+            id: 'insert.page_number',
+            label: woTrMark('Page number'),
+            icon: 'insert.page_number',
+            codec: const WoStringParamCodec('position',
+                description: 'top_ or bottom_ with left, center or right; or current'),
+            execute: (String position) {
+              if (position == 'current') {
+                if (state.inHeaderFooter) {
+                  host.insertPageField('PAGE');
+                } else {
+                  host.showMessage(woTr('Page numbers go into a header or footer.'));
+                }
+                return;
+              }
+              final List<String> parts = position.split('_');
+              if (parts.length != 2 || !const <String>{'left', 'center', 'right'}.contains(parts[1])) return;
+              host.insertPageNumber(footer: parts[0] == 'bottom', alignment: parts[1]);
+            }),
         todo('insert.text_box', woTrMark('Text box'), icon: 'insert.text_box'),
         todo('insert.text_art', woTrMark('Text Art'), icon: 'insert.text_art'),
         todoString('insert.drop_cap', woTrMark('Drop cap'), 'kind', icon: 'insert.drop_cap'),
@@ -684,6 +741,32 @@ class _MainCommandFactory {
         todo('insert.text_from_file', woTrMark('Text from file'), icon: 'insert.text_from_file'),
         todo('insert.field', woTrMark('Field'), icon: 'insert.field'),
         todoString('insert.symbol', woTrMark('Symbol'), 'char', icon: 'insert.symbol'),
+
+        // ---- Header and footer ----
+        WoSimpleCommand(
+            id: 'header.page_count',
+            label: woTrMark('Number of pages'),
+            icon: 'insert.field',
+            execute: () => host.insertPageField('NUMPAGES'),
+            isEnabled: () => state.inHeaderFooter),
+        toggle('header.first_page', woTrMark('Different first page'), () => state.titlePage, host.setTitlePage),
+        toggle('header.even_pages', woTrMark('Different odd and even pages'), () => state.evenPages, host.setEvenPages),
+        WoSimpleCommand(
+            id: 'header.link_to_previous',
+            label: woTrMark('Link to previous'),
+            execute: () => host.setLinkedToPrevious(!state.linkedToPrevious),
+            isChecked: () => state.linkedToPrevious,
+            isEnabled: () => state.inHeaderFooter && state.hasPreviousSection),
+        twips('header.header_distance', woTrMark('Header from top'), 'layout.space_before',
+            (int t) => host.setPageSetup(WoPageSetup(headerDistance: t.clamp(0, 31680)))),
+        twips('header.footer_distance', woTrMark('Footer from bottom'), 'layout.space_after',
+            (int t) => host.setPageSetup(WoPageSetup(footerDistance: t.clamp(0, 31680)))),
+        WoSimpleCommand(
+            id: 'header.close',
+            label: woTrMark('Close header & footer'),
+            icon: 'file.close',
+            execute: host.closeHeaderFooter,
+            isEnabled: () => state.inHeaderFooter),
 
         // ---- Table ----
         table('table.insert_row_above', woTrMark('Insert row above'), WoTableAction.insertRowsAbove, 'table.row_above'),
@@ -796,7 +879,8 @@ class _MainCommandFactory {
             codec: const WoIntParamCodec('count', description: 'Number of columns'),
             execute: (int count) {
               if (count >= 1 && count <= 45) host.setColumns(count);
-            }),
+            },
+            isEnabled: () => !state.inHeaderFooter),
         todoString('layout.line_numbers', woTrMark('Line numbers'), 'mode', icon: 'layout.line_numbers'),
         todoString('layout.hyphenation', woTrMark('Hyphenation'), 'mode', icon: 'layout.hyphenation'),
         // Arrange: only enabled when an object is selected (M7 and later).

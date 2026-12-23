@@ -34,7 +34,7 @@ final class WoParagraph extends WoBlock {
 
   /// The fields that begin and end in the paragraph, also fields in fields,
   /// in the order in which they begin.
-  List<WoField> get fields => _FieldReader(document).read(_element);
+  List<WoField> get fields => _FieldReader().read(document, _element);
 
   static Iterable<XmlElement> _runElements(XmlElement parent) sync* {
     for (final XmlElement element in _inlineElements(parent)) {
@@ -321,7 +321,7 @@ final class WoRun extends WoInline {
       }
     }
     flush();
-    document._changed();
+    document._changed(_element);
   }
 }
 

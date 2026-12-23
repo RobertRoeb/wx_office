@@ -8,6 +8,7 @@ part of '../../wo_docx.dart';
 /// 2016 and later, the Office theme).
 const List<String> woBuiltInParagraphStyles = <String>[
   'Normal', 'No Spacing', 'Heading 1', 'Heading 2', 'Heading 3', 'Title', 'Subtitle', 'Quote', //
+  'Header', 'Footer',
 ];
 
 /// Gives the paragraphs from [start] to [end] the paragraph style named
@@ -132,7 +133,7 @@ extension on WoDocument {
     if (key != 'Normal') {
       id = newId(key.replaceAll(' ', ''));
       add('<w:style w:type="paragraph" w:styleId="$id"><w:name w:val="${_wordName(key)}"/>'
-          '<w:basedOn w:val="$normal"/><w:next w:val="$normal"/>${_builtInStyles[key]}</w:style>');
+          '<w:basedOn w:val="$normal"/>${_builtInStyles[key] == _headerStyle ? '' : '<w:next w:val="$normal"/>'}${_builtInStyles[key]}</w:style>');
     }
     package.markXmlChanged(part);
     _formats = null;
@@ -141,15 +142,23 @@ extension on WoDocument {
 }
 
 // The name Word writes for a built-in style ("heading 1" in lower case).
-String _wordName(String name) => name.startsWith('Heading') ? name.toLowerCase() : name;
+String _wordName(String name) => name.startsWith('Head') || name == 'Footer' ? name.toLowerCase() : name;
 
 // Fonts of the theme, with the font names of the Office theme for a
 // document without a theme.
 const String _majorFonts = '<w:rFonts w:ascii="Calibri Light" w:hAnsi="Calibri Light" w:asciiTheme="majorHAnsi" '
     'w:eastAsiaTheme="majorEastAsia" w:hAnsiTheme="majorHAnsi" w:cstheme="majorBidi"/>';
 
+// The style of the paragraphs of headers and footers: a centred tab stop in
+// the middle and a right one at the right edge.
+const String _headerStyle = '<w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:pPr><w:tabs>'
+    '<w:tab w:val="center" w:pos="4536"/><w:tab w:val="right" w:pos="9072"/></w:tabs>'
+    '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>';
+
 // Word's definitions of the built-in styles (after w:next).
 const Map<String, String> _builtInStyles = <String, String>{
+  'Header': _headerStyle,
+  'Footer': _headerStyle,
   'No Spacing': '<w:uiPriority w:val="1"/><w:qFormat/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>',
   'Heading 1': '<w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>'
       '<w:spacing w:before="240" w:after="0"/><w:outlineLvl w:val="0"/></w:pPr>'

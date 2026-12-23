@@ -233,6 +233,17 @@ XmlElement _importW(XmlElement context, XmlElement element) {
 void _cleanFragmentParagraph(XmlElement p) {
   p.attributes.clear();
   final List<XmlNode> kept = <XmlNode>[];
+  // page number fields stay fields
+  final Set<XmlElement> fieldRuns = Set<XmlElement>.identity();
+  final Set<XmlElement> simple = Set<XmlElement>.identity();
+  for (final _OpenField f in _wholeFields(p)) {
+    if (!_pageNumberFields.contains(f.name)) continue;
+    if (identical(f.beginElement, f.endElement)) {
+      simple.add(f.beginElement!);
+    } else {
+      fieldRuns.addAll(f.runs(p));
+    }
+  }
   void take(XmlElement parent) {
     for (final XmlNode node in parent.children) {
       if (node is! XmlElement) continue;
@@ -240,10 +251,13 @@ void _cleanFragmentParagraph(XmlElement p) {
       if (_isW(node, 'r')) {
         node.attributes.clear();
         node.children.removeWhere((XmlNode c) => c is! XmlElement || !_isW(c, c.name.local) ||
-            !_fragmentRunContent.contains(c.name.local));
+            !_fragmentRunContent.contains(c.name.local) &&
+                !(fieldRuns.contains(node) && (_isW(c, 'fldChar') || _isW(c, 'instrText'))));
         final XmlElement? rPr = _childW(node, 'rPr');
         if (rPr != null) _removeChildrenW(rPr, 'rPrChange');
         if (node.childElements.any((XmlElement c) => !_isW(c, 'rPr'))) kept.add(node);
+      } else if (simple.contains(node)) {
+        kept.add(node);
       } else if (_isW(node, local) && _fragmentUnwrapped.contains(local)) {
         take(node);
       }
@@ -275,7 +289,7 @@ extension on WoDocument {
     _checkOffset(target, edit.offset);
     final WoFragment fragment = edit.fragment;
     final int n = fragment._blocks.length;
-    final String? w14 = n > 1 ? _ensureW14(_root) : null;
+    final String? w14 = n > 1 ? _ensureW14(_rootOf(target) ?? _root) : null;
     final bool foreign = !identical(fragment._source, this);
     return _record(edit, target, target, (List<XmlElement> working) {
       final XmlElement q = working.first;
