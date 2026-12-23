@@ -60,7 +60,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         onResized: _onViewResized,
         onCommand: _executeFromView,
         onSelectionChanged: _onSelectionChanged,
-        onContextMenu: _showContextMenu);
+        onContextMenu: _showContextMenu,
+        onDragData: _selectedData);
     // build ribbon after document so that backstage is
     // always above the document
     _ribbon = WxMainRibbon(this, commands, woMainRibbonTabs(state), onError: showMessage, onClicked: _onRibbonClicked);
@@ -319,13 +320,11 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // Puts the selected text on the clipboard, formatted (for wxoffice) and
   // as plain text; false if there was none.
   bool _copySelection() {
-    final WoViewSelection? selection = _document.selection;
-    if (selection == null || selection.anchor == selection.caret) return false;
+    if (!hasSelection) return false;
     final WxClipboard clipboard = wxGetClipboard();
     if (!clipboard.open()) return false;
-    final bool ok = clipboard.setData(
-        woTextData(woSelectedText(selection), woSelectedFragment(_session.document, selection),
-            bitmap: _document.selectedBitmap));
+    final WxDataObject? data = _selectedData();
+    final bool ok = data != null && clipboard.setData(data);
     clipboard.close();
     return ok;
   }
@@ -657,6 +656,38 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       return;
     }
     _edit((WoHistory history, WoViewSelection selection) => woFormatText(history, selection, format));
+  }
+
+  // The selected text for the clipboard or drag and drop, null without one.
+  WxDataObject? _selectedData() {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null || selection.anchor == selection.caret) return null;
+    return woTextData(woSelectedText(selection), woSelectedFragment(_session.document, selection),
+        bitmap: _document.selectedBitmap);
+  }
+
+  @override
+  void dropData() {
+    final WoTextPosition? to = _document.dropTarget;
+    if (to == null) return;
+    unawaited(_insertDropped(to, _document.dropped));
+    // In wxDart Native, code after an await runs only after the next event of
+    // Dart. None may come: the mouse is in the hands of the other program.
+    Timer.run(() {});
+  }
+
+  Future<void> _insertDropped(WoTextPosition to, WoTextReceiver received) async {
+    final String text = received.text;
+    final WoFragment? fragment = await received.read();
+    if (isBeingDeleted()) return;
+    if (fragment == null && text.isEmpty) {
+      showMessage(woTr('This cannot be inserted here. Try copy and paste.'));
+      return;
+    }
+    _edit((WoHistory history, WoViewSelection selection) =>
+        woDropData(history, selection, to, fragment: fragment, text: text));
+    raise();
+    _document.setFocus();
   }
 
   @override

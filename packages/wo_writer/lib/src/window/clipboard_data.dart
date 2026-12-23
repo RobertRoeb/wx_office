@@ -1,4 +1,4 @@
-// Text for the clipboard (later also drag and drop) in the formats of
+// Text for the clipboard and drag and drop in the formats of
 // wxoffice: formatted (a fragment, see WoFragment), HTML and plain.
 
 import 'dart:async';
@@ -49,6 +49,11 @@ enum WoTextFormats {
 
   /// Plain text only.
   plain,
+
+  /// All of them, for a drop target: the format of wxoffice, an image, HTML,
+  /// plain text. Images come before HTML, which for a picture dragged from a
+  /// browser has only its address.
+  dropped,
 }
 
 // The names of image files on the clipboard, the best one first: their data
@@ -100,7 +105,7 @@ class WoTextReceiver {
         next = switch (next) {
           WoTextFormats.all || WoTextFormats.standard => WoTextFormats.picture,
           WoTextFormats.picture => formats == WoTextFormats.picture ? null : WoTextFormats.plain,
-          WoTextFormats.plain => null,
+          WoTextFormats.plain || WoTextFormats.dropped => null,
         };
       }
     }
@@ -109,14 +114,14 @@ class WoTextReceiver {
 
   /// Creates a receiver for one paste.
   WoTextReceiver({WoTextFormats formats = WoTextFormats.all}) : _formats = formats {
-    if (formats == WoTextFormats.picture) {
+    if (formats == WoTextFormats.all || formats == WoTextFormats.dropped) data.add(_custom, preferred: true);
+    if (formats == WoTextFormats.picture || formats == WoTextFormats.dropped) {
       for (final WxCustomDataObject file in _imageFiles) {
         data.add(file);
       }
       data.add(_bitmap);
-      return;
+      if (formats == WoTextFormats.picture) return;
     }
-    if (formats == WoTextFormats.all) data.add(_custom, preferred: true);
     if (formats != WoTextFormats.plain) data.add(_html);
     data.add(_text);
   }
@@ -137,6 +142,12 @@ class WoTextReceiver {
 
   bool get _isHtml => data.getReceivedFormat().getType() == wxDF_HTML;
 
+  bool get _isPicture {
+    final WxDataFormat format = data.getReceivedFormat();
+    return format.getType() == wxDF_BITMAP ||
+        _imageFormats.any((WxDataFormat image) => image.getId() == format.getId());
+  }
+
   bool get _isFormatted => data.getReceivedFormat().getId() == woFragmentFormat.getId();
 
   /// The formatted text, null if plain [text] was received, or if it cannot
@@ -144,19 +155,21 @@ class WoTextReceiver {
   WoFragment? get fragment => _fragment;
   WoFragment? _fragment;
 
-  /// Reads the formatted text received, for [fragment].
-  Future<void> read() async {
+  /// Reads the formatted text received, for [fragment], and returns it. The
+  /// data is taken at once, before the first await.
+  Future<WoFragment?> read() async {
     try {
-      _fragment = await _readFragment();
+      return _fragment = await _readFragment();
     } on DeferredLoadException {
       _failed = true; // wxDart Web: no connection to load the HTML parser
+      return _fragment = null;
     }
   }
 
   bool _failed = false;
 
   Future<WoFragment?> _readFragment() async {
-    if (_formats == WoTextFormats.picture) return _readPicture();
+    if (_formats == WoTextFormats.picture || _formats == WoTextFormats.dropped && _isPicture) return _readPicture();
     if (_isHtml) return woFragmentFromHtml(_html.getHTML(), loadImage: _wordImage);
     if (!_isFormatted) return null;
     final Uint8List bytes = _custom.getCustomData();
@@ -205,7 +218,7 @@ class WoTextReceiver {
                   : null;
 
   /// The plain text, if that was received.
-  String get text => _text.getText();
+  String get text => _formats == WoTextFormats.dropped && (_isFormatted || _isHtml || _isPicture) ? '' : _text.getText();
 
   static bool _equal(Uint8List a, Uint8List b) {
     if (a.length != b.length) return false;

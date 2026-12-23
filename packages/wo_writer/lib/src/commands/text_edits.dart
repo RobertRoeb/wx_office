@@ -301,28 +301,71 @@ WoTextSelection? woDropText(WoHistory history, WoViewSelection selection, WoText
 /// null if there is nothing to paste. See [woDeleteBackward] for the
 /// exception.
 WoTextSelection? woPasteText(WoHistory history, WoViewSelection selection, String text) {
-  final List<String> lines = <String>[
-    for (final String line in text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n'))
-      String.fromCharCodes(line.runes.where((int c) => c == 0x09 || (c >= 0x20 && c != 0x7F && c != 0xFFFC))),
-  ];
+  final List<String> lines = _pastedLines(text);
   if (lines.length == 1 && lines.single.isEmpty) return null;
   final WoTextMap map = selection.map;
   final bool forward = map.compare(selection.anchor, selection.caret) <= 0;
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
   final WoTextPoint after = history.transact(woTrMark('Paste'), () {
-    WoTextPoint at = _deleteSelected(history, selection, start, end);
-    for (int i = 0; i < lines.length; i++) {
-      if (lines[i].isNotEmpty) {
-        at = history.apply(WoInsertText(at.paragraph, at.offset, lines[i])).caret;
-      }
-      if (i < lines.length - 1) {
-        at = history.apply(WoSplitParagraph(at.paragraph, at.offset)).caret;
-      }
-    }
-    return at;
+    return _insertLines(history, _deleteSelected(history, selection, start, end), lines).caret;
   }, selection: woSelectionOf(selection));
   return _collapsed(after);
+}
+
+/// Drag and drop from another window or program: inserts [fragment], or
+/// [text] without one, at [to], in one undo step. Returns the selection after
+/// it, the text at its new place (as [woDropText], which it also follows with
+/// the spaces around words); null if there is nothing to insert, or if [to]
+/// is not in the document any more (it was edited since the drop).
+WoTextSelection? woDropData(WoHistory history, WoViewSelection selection, WoTextPosition to,
+    {WoFragment? fragment, String text = ''}) {
+  if (!selection.map.contains(to.paragraph)) return null;
+  final List<String> lines = _pastedLines(text);
+  if (fragment == null && lines.length == 1 && lines.single.isEmpty) return null;
+  final String words = fragment?.text ?? lines.join('\n');
+  return history.transact(woTrMark('Insert text'), () {
+    WoTextPoint at = _point(to);
+    if (!words.contains('\n')) {
+      final ({bool before, bool after}) spaces = woSmartInsertSpaces(at.paragraph.text, at.offset, words);
+      if (spaces.before || spaces.after) {
+        final WoTextPoint typed = history
+            .apply(WoInsertText(at.paragraph, at.offset, spaces.before && spaces.after ? '  ' : ' '))
+            .caret;
+        at = (paragraph: typed.paragraph, offset: at.offset + (spaces.before ? 1 : 0));
+      }
+    }
+    if (fragment != null) {
+      final WoChange inserted = history.apply(WoInsertFragment(at.paragraph, at.offset, fragment));
+      return (anchor: (paragraph: inserted.paragraphs.first, offset: at.offset), caret: inserted.caret);
+    }
+    return _insertLines(history, at, lines);
+  }, selection: woSelectionOf(selection));
+}
+
+// The lines of [text] from another program, without control characters.
+List<String> _pastedLines(String text) => <String>[
+      for (final String line in text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n'))
+        String.fromCharCodes(line.runes.where((int c) => c == 0x09 || (c >= 0x20 && c != 0x7F && c != 0xFFFC))),
+    ];
+
+// Inserts [lines] as paragraphs at [at]; returns the text inserted.
+WoTextSelection _insertLines(WoHistory history, WoTextPoint at, List<String> lines) {
+  final int start = at.offset;
+  WoTextPoint point = at;
+  WoTextPoint? first;
+  for (int i = 0; i < lines.length; i++) {
+    if (lines[i].isNotEmpty) {
+      point = history.apply(WoInsertText(point.paragraph, point.offset, lines[i])).caret;
+      if (i == 0) first = (paragraph: point.paragraph, offset: start);
+    }
+    if (i < lines.length - 1) {
+      final WoChange split = history.apply(WoSplitParagraph(point.paragraph, point.offset));
+      if (i == 0) first = (paragraph: split.paragraphs.first, offset: start);
+      point = split.caret;
+    }
+  }
+  return (anchor: first ?? at, caret: point);
 }
 
 /// Enter: deletes the selection and splits the paragraph at the caret. At

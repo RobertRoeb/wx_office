@@ -141,6 +141,10 @@ abstract interface class WoMainCommandHost {
   /// (the view's drop target), or copies it with [copy].
   void dropText({required bool copy});
 
+  /// Drag and drop from another window or program: inserts what the view has
+  /// received at the place it was dropped.
+  void dropData();
+
   /// The style gallery: gives the paragraphs of the selection the
   /// paragraph style named [name].
   void setParagraphStyle(String name);
@@ -546,6 +550,10 @@ class _MainCommandFactory {
             codec: const WoStringParamCodec('mode',
                 description: 'move or copy the selected text to where it was dropped in the view'),
             execute: (String mode) => host.dropText(copy: mode == 'copy')),
+        WoSimpleCommand(
+            id: 'edit.drop_data',
+            label: woTrMark('Insert text'),
+            execute: host.dropData),
         WoSimpleCommand(
             id: 'edit.cut',
             label: woTrMark('Cut'),

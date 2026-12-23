@@ -2522,9 +2522,36 @@ Split into steps on 2026-12-23; the order may change.
     - Limits: pictures are left out. Web: the Paste button in another tab
       gets no own format from the Clipboard API (HTML since M9.3). Flutter: the own
       format only within the program.
-- ☐ M9.2 Drag and drop with these formats (also images): from other windows and programs
-  into the text, and out of the view (`WxDropTarget`, `WxDropSource`). Until
-  now the drag is made by the view itself and stays in it.
+- ☑ M9.2 Drag and drop with these formats, also pictures (2026-12-23): from
+  other windows and programs into the text, and out of the view.
+    - The view starts a `WxDropSource` with the data of copy
+      (`onDragData`) and has a `WxDropTarget` with
+      `WoTextReceiver(formats: WoTextFormats.dropped)`: own format, picture
+      files, picture, HTML, text.
+    - Within a view the text is moved, with Ctrl (Option on the Mac) copied
+      (`edit.drop_text`). From another window or program it is always
+      copied (new command `edit.drop_data`, `woDropData()`): the source
+      keeps its text, as a reported move is no proof that it arrived.
+      Spaces as with paste, one undo step, the new text is selected.
+    - Scrolls at the upper and lower edge during the drag.
+    - Native: no Dart timers run while a drag of its own goes on, so the
+      repeated drag events scroll. After a drop from another program, code
+      after an `await` ran only at the next event (the text appeared at the
+      next click); a `Timer.run` in `dropData()` wakes it.
+    - wxDart (for a wxDart PR): `wxDRAG_DEFAULT_MOVE` in Web and Flutter;
+      `WxDropEvent.setResult()` of the target counts in all ports (Native:
+      `core.cpp`, see `NATIVE_CHANGES.md`).
+    - Tests: `drop_test.dart` in apps/office. Tried in Web (Chromium: within
+      the page, HTML and picture files from outside), Native on macOS (within
+      the text, from TextEdit, into an AppKit text view and the Finder,
+      between two windows, undo, scrolling) and Flutter on macOS (within
+      the text, undo, scrolling). Not tested: Safari, Firefox, Windows, Linux,
+      Escape during a drag, pictures in Native and Flutter. TextEdit refused
+      text in the test, also from a plain AppKit window; reason not found.
+    - Limits: Web: dragging out works only within the page (a browser wants
+      a `draggable` element before the mouse is pressed). Flutter: only
+      within the program. HTML that has only the address of a picture gives
+      no picture.
 - ☑ M9.3 HTML (2026-12-23): copy to and paste from other programs.
     - `wo_docx/lib/src/html/`: `WoFragment.toHtml()` (styles resolved to CSS;
       headings, lists, tables as such; `mso-…` for tabs, spaces, highlights;

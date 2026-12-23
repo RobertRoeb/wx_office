@@ -12,6 +12,7 @@ import 'package:wx_dart/wx_dart.dart';
 
 import '../commands/editor_state.dart';
 import '../commands/text_edits.dart';
+import '../window/clipboard_data.dart';
 import 'page_painter.dart';
 import 'pictures.dart';
 
@@ -89,8 +90,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// [onCommand] executes the command with the given id, for the keys
   /// that edit (Backspace, Delete, Enter). [onSelectionChanged] is called
   /// when the caret or the selection may have changed. [onContextMenu]
-  /// shows the context menu at a position in the view.
-  WxDocumentView(WxWindow parent, {this.onPagesChanged, this.onResized, this.onCommand, this.onSelectionChanged, this.onContextMenu})
+  /// shows the context menu at a position in the view. [onDragData] gives the
+  /// selected text for drag and drop.
+  WxDocumentView(WxWindow parent, {this.onPagesChanged, this.onResized, this.onCommand, this.onSelectionChanged, this.onContextMenu, this.onDragData})
       // wxWANTS_CHARS: Tab is a character here, not the way to the next control
       : super(parent, -1, style: wxBORDER_NONE | wxWANTS_CHARS) {
     setBackgroundColour(WxColour(0xe8, 0xe8, 0xe8));
@@ -107,6 +109,11 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     bindMotionEvent(_onMotion);
     bindSetFocusEvent(_onSetFocus);
     bindKillFocusEvent(_onKillFocus);
+    setDropTarget(_target);
+    bindDropDragOverEvent(_onDropDragOver, -1);
+    bindDropLeaveEvent((_) => _endDrop(), -1);
+    bindDropDropEvent(_onDropDrop, -1);
+    bindDropDataEvent(_onDropData, -1);
     setCursor(WxCursor(wxCURSOR_IBEAM));
     // typed text, input methods and on-screen keyboards
     setTextInputClient(this);
@@ -132,6 +139,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   /// Shows the context menu at the position in the view.
   final void Function(WxPoint position)? onContextMenu;
+
+  /// The selected text to be dragged, null if there is none.
+  final WxDataObject? Function()? onDragData;
 
   // Twips per pixel at 100 %.
   static const double _twipsPerPixel = 15;
@@ -172,11 +182,19 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   bool _caretOn = true;
   bool _dragging = false;
   // Drag and drop of the selected text: where the button went down in the
-  // selection, whether the mouse has moved far enough to drag, and the
-  // place it would be dropped.
+  // selection, until the mouse has moved far enough to drag; then the drag
+  // from this view, and the place in this view where it was dropped.
   WxPoint? _textDragFrom;
-  bool _textDragging = false;
+  ({WxDropSource source, WxDataObject data})? _drag;
+  WoTextPosition? _draggedTo;
+  // What is dropped on the view, and the place it would be dropped.
+  final WoTextReceiver _received = WoTextReceiver(formats: WoTextFormats.dropped);
+  late final WxDropTarget _target = WxDropTarget(_received.data);
   WoTextPosition? _dropTarget;
+  // scrolls while the mouse is held near the upper or lower edge
+  Timer? _dropScroll;
+  final Stopwatch _sinceDropScroll = Stopwatch()..start();
+  int _dropScrollBy = 0;
   // pixels the mouse must move before the drag begins
   static const int _dragThreshold = 4;
   // the provisional text of an input method, shown at the caret, and the
@@ -344,9 +362,13 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// Whether text is selected.
   bool get hasSelection => _caret != null && _anchor != null && _caret != _anchor;
 
-  /// Where the selected text is being dropped (the `edit.drop_text`
-  /// command takes it from here), null when no text is dragged.
+  /// Where text is being dropped (the commands `edit.drop_text` and
+  /// `edit.drop_data` take it from here), null when nothing is dragged.
   WoTextPosition? get dropTarget => _dropTarget;
+
+  /// What was dropped from another window or program (the `edit.drop_data`
+  /// command takes it from here).
+  WoTextReceiver get dropped => _received;
 
   /// The column widths of the table around `at` that the user has dragged a
   /// border to (the `table.column_widths` command takes them from here).
@@ -1004,7 +1026,6 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     // table cells)
     if (hit != null && !event.shiftDown() && _selectedCells == null && _inSelection(hit)) {
       _textDragFrom = event.getPosition();
-      _textDragging = false;
       _capture();
       event.skip();
       return;
@@ -1012,7 +1033,6 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     // a click selects a picture, and the press may begin dragging it
     if (!event.shiftDown() && _selectPicture(event.getPosition())) {
       _textDragFrom = event.getPosition();
-      _textDragging = false;
       _capture();
       event.skip();
       return;
@@ -1058,63 +1078,114 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   void _cancelTextDrag() {
     if (_textDragFrom == null) return;
     _textDragFrom = null;
-    _textDragging = false;
-    _dropTarget = null;
     if (hasCapture()) releaseMouse();
-    setCursor(WxCursor(wxCURSOR_IBEAM));
-    refresh();
   }
 
   void _onTextDragMotion(WxMouseEvent event) {
     final WxPoint from = _textDragFrom!;
     final WxPoint point = event.getPosition();
-    if (!event.leftIsDown()) {
-      _cancelTextDrag();
+    if (event.leftIsDown() &&
+        (point.x - from.x).abs() < _dragThreshold &&
+        (point.y - from.y).abs() < _dragThreshold) {
       return;
     }
-    if (!_textDragging) {
-      if ((point.x - from.x).abs() < _dragThreshold && (point.y - from.y).abs() < _dragThreshold) return;
-      _textDragging = true;
-      setCursor(WxCursor(wxCURSOR_ARROW));
-    }
+    _cancelTextDrag();
+    if (event.leftIsDown()) _startDrag();
+  }
+
+  // Drags the selected text, to a place in this view or elsewhere. In wxDart
+  // Native the drag is over when doDragDrop returns, in the other ports it
+  // only begins there.
+  void _startDrag() {
+    final WxDataObject? data = onDragData?.call();
+    if (data == null) return;
+    final WxDropSource source = WxDropSource(data, this);
+    _drag = (source: source, data: data);
+    _draggedTo = null;
+    source.doDragDrop(flags: wxDRAG_DEFAULT_MOVE, onDone: _onDragDone);
+  }
+
+  // Only text dropped in this view is moved. In other windows and programs
+  // it is copied: what they report is no proof that they have kept it.
+  void _onDragDone(int result) {
+    final WoTextPosition? to = _draggedTo;
+    _drag = null;
+    _draggedTo = null;
+    _endDrop();
+    if (to == null || (result != wxDRAG_RESULT_COPY && result != wxDRAG_RESULT_MOVE) || _inSelection(to)) return;
+    _dropTarget = to;
+    onCommand?.call('edit.drop_text', <String, Object?>{'mode': result == wxDRAG_RESULT_COPY ? 'copy' : 'move'});
+    _dropTarget = null;
+  }
+
+  // ---- drops from this view, other windows and programs
+
+  void _onDropDragOver(WxDropEvent event) {
+    final WxPoint point = event.getPosition();
     final int height = getClientSize().y;
-    if (point.y < 0 || point.y > height) {
-      final int top = getViewStartPixels().y;
-      _scrollToY(point.y < 0 ? top - _scrollStep : top + _scrollStep);
+    _dropScrollBy = point.y < _dropScrollZone
+        ? -_scrollStep
+        : point.y >= height - _dropScrollZone
+            ? _scrollStep
+            : 0;
+    if (_dropScrollBy == 0) {
+      _dropScroll?.cancel();
+      _dropScroll = null;
+    } else {
+      // no timer runs during a drag from wxDart Native, but the event is sent
+      // again and again
+      _scrollForDrop();
+      _dropScroll ??= Timer.periodic(_dropScrollTime, (_) => _scrollForDrop());
     }
     final WoTextPosition? hit = _positionAt(point);
+    if (hit == null) {
+      event.setResult(wxDRAG_RESULT_NONE);
+    } else if (_drag == null) {
+      // the other window or program keeps its text
+      event.setResult(wxDRAG_RESULT_COPY);
+    }
     if (hit != _dropTarget) {
       _dropTarget = hit;
       refresh();
     }
   }
 
-  void _onTextDragUp(WxMouseEvent event) {
-    final bool dragged = _textDragging;
-    final WoTextPosition? hit = _positionAt(event.getPosition());
-    _textDragFrom = null;
-    _textDragging = false;
-    if (hasCapture()) releaseMouse();
-    setCursor(WxCursor(wxCURSOR_IBEAM));
-    if (!dragged) {
-      // a click in the selection without dragging puts the caret there
-      _dropTarget = null;
-      if (hit != null && !_selectPicture(event.getPosition())) {
-        _caret = hit;
-        _anchor = hit;
-        _goalX = null;
-        _caretMoved(scroll: false);
-      }
-      return;
-    }
-    _dropTarget = hit;
-    if (hit != null && !_inSelection(hit)) {
-      // copies with Alt (Option on the Mac) or Ctrl, as Word
-      final bool copy = event.altDown() || event.controlDown();
-      onCommand?.call('edit.drop_text', <String, Object?>{'mode': copy ? 'copy' : 'move'});
-    }
+  // Height of the zones at the upper and lower edge where a drag scrolls, in
+  // pixels, and the time between two steps.
+  static const int _dropScrollZone = 24;
+  static const Duration _dropScrollTime = Duration(milliseconds: 50);
+
+  void _scrollForDrop() {
+    if (_sinceDropScroll.elapsed < _dropScrollTime) return;
+    _sinceDropScroll.reset();
+    _scrollToY(getViewStartPixels().y + _dropScrollBy);
+  }
+
+  void _endDrop() {
+    _dropScroll?.cancel();
+    _dropScroll = null;
+    if (_dropTarget == null) return;
     _dropTarget = null;
     refresh();
+  }
+
+  void _onDropDrop(WxDropEvent event) {
+    if (_positionAt(event.getPosition()) == null) event.veto();
+  }
+
+  void _onDropData(WxDropEvent event) {
+    final WoTextPosition? hit = _positionAt(event.getPosition());
+    _endDrop();
+    if (_drag != null) {
+      // _onDragDone knows whether it is to be moved or copied
+      _draggedTo = hit;
+      return;
+    }
+    event.setResult(wxDRAG_RESULT_COPY);
+    if (hit == null || !_target.getData()) return;
+    _dropTarget = hit;
+    onCommand?.call('edit.drop_data');
+    _dropTarget = null;
   }
 
   void _onMotion(WxMouseEvent event) {
@@ -1151,7 +1222,15 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   void _onLeftUp(WxMouseEvent event) {
     if (_textDragFrom != null) {
-      _onTextDragUp(event);
+      // a click in the selection without dragging puts the caret there
+      _cancelTextDrag();
+      final WoTextPosition? hit = _positionAt(event.getPosition());
+      if (hit != null && !_selectPicture(event.getPosition())) {
+        _caret = hit;
+        _anchor = hit;
+        _goalX = null;
+        _caretMoved(scroll: false);
+      }
       event.skip();
       return;
     }
