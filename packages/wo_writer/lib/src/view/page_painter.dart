@@ -1,5 +1,7 @@
 // Draws the content of a laid out page, on the screen or into a PDF.
 
+import 'dart:math';
+
 import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_fonts/wo_fonts.dart';
 import 'package:wo_layout/wo_layout.dart';
@@ -53,7 +55,8 @@ abstract class WxPagePainter {
   void drawSpace(WoLayoutBox box, double x, double baseline) {}
 
   /// Draws the content of [page] with its top left corner at [left], [top]:
-  /// the header and the footer (see [paleHeaders]), then the body text;
+  /// the header and the footer (see [paleHeaders]), then the body text
+  /// and the notes;
   /// [drawBehindText] is called after its backgrounds (for the selection).
   void drawPage(WoPage page, double left, double top, {void Function()? drawBehindText}) {
     _pale = paleHeaders;
@@ -61,6 +64,8 @@ abstract class WxPagePainter {
     if (page.footer != null) _drawContent(page.footer!, left, top);
     _pale = false;
     _drawContent(page, left, top, drawBehindText: drawBehindText);
+    if (page.footnotes != null) _drawContent(page.footnotes!, left, top);
+    if (page.endnotes != null) _drawContent(page.endnotes!, left, top);
   }
 
   void _drawContent(WoPlacedContent page, double left, double top, {void Function()? drawBehindText}) {
@@ -311,6 +316,12 @@ abstract class WxPagePainter {
   void _drawObject(WoLayoutBox box, double x, double baseline) {
     final WoObject? object = box.object;
     if (object != null && object.floating) return;
+    if (object != null && (object.kind == 'separator' || object.kind == 'continuationSeparator')) {
+      // the line above notes: half a point, a fifth of the font size above
+      // the baseline
+      _fill(colourOf(null), x, _round(baseline - _pixels(box.fontSize * 2 + 5)), _pixels(box.width), max(_pixels(10), minThickness));
+      return;
+    }
     final double width = _pixels(box.width);
     final int heightTwips = box.objectHeight > 0
         ? box.objectHeight

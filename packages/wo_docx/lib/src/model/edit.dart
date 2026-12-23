@@ -360,7 +360,7 @@ const Set<String> _wrappers = <String>{
 
 const Set<String> _oneCharacter = <String>{
   'tab', 'ptab', 'br', 'cr', 'noBreakHyphen', 'softHyphen', 'drawing', 'pict', 'object', 'sym', //
-  'footnoteReference', 'endnoteReference',
+  'footnoteReference', 'endnoteReference', 'footnoteRef', 'endnoteRef', 'separator', 'continuationSeparator',
 };
 
 // The length of the text an element contributes: a paragraph or wrapper,

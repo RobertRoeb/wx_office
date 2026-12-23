@@ -143,7 +143,7 @@ class WoLayoutLine {
 
 /// The result of [woLayoutParagraph].
 class WoParagraphLayout {
-  WoParagraphLayout._(this.lines, this.format, this.width, this.label);
+  WoParagraphLayout._(this.lines, this.format, this.width, this.label, this.noteMarks);
 
   /// The lines, top to bottom.
   final List<WoLayoutLine> lines;
@@ -156,6 +156,10 @@ class WoParagraphLayout {
 
   /// The text of the list label laid out, null for none.
   final String? label;
+
+  /// The numbers shown at references to notes, by their place in the text;
+  /// empty for none.
+  final Map<int, String> noteMarks;
 
   /// Height of all lines in twips (without [WoParagraphFormat.spaceBefore]
   /// and [WoParagraphFormat.spaceAfter]).
@@ -236,8 +240,13 @@ class WoHyphenation {
 /// these numbers instead of their last results; the offsets of the boxes
 /// ([WoLayoutBox.start]) then count in the text shown, not in that of
 /// the paragraph.
+///
+/// References to notes show [noteMarks] by their place in the text; without
+/// it the numbers that the document gives them
+/// ([WoDocumentNotes.noteReferencesOf]).
 WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph paragraph, int width,
-    {WoHyphenation? hyphenation, bool inTable = false, WoPageNumbers? pageNumbers}) {
+    {WoHyphenation? hyphenation, bool inTable = false, WoPageNumbers? pageNumbers, Map<int, String>? noteMarks}) {
+  noteMarks ??= woNoteMarks(document, paragraph);
   final WoFormats formats = document.formats;
   final List<WoLayoutRun> runs = <WoLayoutRun>[];
   final Map<int, WoObject> objects = <int, WoObject>{};
@@ -277,7 +286,14 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
       final int c = text.codeUnitAt(i);
       final WoObject? object = c == 0xFFFC && k < list.length ? list[k++] : null;
       if (next < fields.length && fields[next].begin <= offset) continue;
-      if (object != null) objects[shown] = object;
+      if (object != null) {
+        objects[shown] = switch (object.kind) {
+          // the line above notes: two inches, or as wide as the text
+          'separator' => (kind: object.kind, width: width < 2880 ? width : 2880, height: null, floating: false),
+          'continuationSeparator' => (kind: object.kind, width: width, height: null, floating: false),
+          _ => object,
+        };
+      }
       kept.writeCharCode(c);
       shown++;
     }
@@ -297,7 +313,16 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     compressSpaces: formats.compatibilityMode >= 15,
     label: document.listLabel(paragraph),
     pageBreaks: !inTable,
+    noteMarks: noteMarks,
   );
+}
+
+/// The numbers of the notes in [paragraph] by the place of their references
+/// in the text.
+Map<int, String> woNoteMarks(WoDocument document, WoParagraph paragraph) {
+  final List<WoNoteReference> references = document.noteReferencesOf(paragraph);
+  if (references.isEmpty) return const <int, String>{};
+  return <int, String>{for (final WoNoteReference r in references) r.offset: r.mark};
 }
 
 // What is shown instead of the text of a paragraph from [begin] to [end],
@@ -367,6 +392,9 @@ List<_FieldText> _fieldTexts(WoParagraph paragraph, WoPageNumbers numbers) {
 /// says (right: it ends there), followed by a tab (to the next tab stop;
 /// a hanging indent counts as one), a space or nothing.
 ///
+/// An object whose offset is in [noteMarks] is the reference to a note: it
+/// shows that text, as a part of the word before it.
+///
 /// Without [pageBreaks], `\f` in the text takes no space and ends no line.
 ///
 /// Open: right-to-left text, East Asian line breaking, text wrapping
@@ -382,12 +410,13 @@ WoParagraphLayout woLayoutParagraph({
   Map<int, WoObject> objects = const <int, WoObject>{},
   WoListLabel? label,
   bool pageBreaks = true,
+  Map<int, String> noteMarks = const <int, String>{},
 }) {
   final _LineBreaker breaker = _LineBreaker(
       format, markFormat, width, defaultTabStop, format.suppressAutoHyphens ? null : hyphenation,
       compressSpaces: compressSpaces && (format.alignment == 'both' || format.alignment == 'distribute'));
-  breaker.run(_fragments(runs, objects, pageBreaks: pageBreaks), label: label);
-  return WoParagraphLayout._(breaker.lines, format, width, label?.text);
+  breaker.run(_fragments(runs, objects, noteMarks, pageBreaks: pageBreaks), label: label);
+  return WoParagraphLayout._(breaker.lines, format, width, label?.text, noteMarks);
 }
 
 // ------------------------------------------------------------------ pieces
@@ -458,7 +487,8 @@ bool _breaksAfter(int c) => c == 0x2D || c == 0x2013 || c == 0x2014;
 
 // Splits the runs into fragments: text in one font without a break
 // opportunity inside, spaces, tabs, line ends, objects.
-List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, {required bool pageBreaks}) {
+List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, Map<int, String> noteMarks,
+    {required bool pageBreaks}) {
   final List<_Fragment> result = <_Fragment>[];
   int offset = 0;
   for (final WoLayoutRun run in runs) {
@@ -489,6 +519,14 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, {
       final int length = c > 0xFFFF ? 2 : 1;
       if (c == 0x09 || c == 0x0A || c == 0x0C || c == 0xAD || c == 0xFFFC) {
         flush();
+        final String? mark = c == 0xFFFC ? noteMarks[position] : null;
+        if (mark != null) {
+          final WoFontMetrics m = woLayoutMetrics(format, mark.isEmpty ? 0x20 : mark.runes.first);
+          result.add(_Fragment(WoBoxKind.text, mark, position, length, format, m, _sizeOf(format), _shiftOf(format)));
+          position += length;
+          start = position;
+          continue;
+        }
         final WoFontMetrics m = woLayoutMetrics(format, 0x20);
         final WoBoxKind k = c == 0xFFFC ? WoBoxKind.object : (c == 0x09 ? WoBoxKind.tab : WoBoxKind.text);
         final _Fragment f = _Fragment(k, '', position, length, format, m, format.fontSize, _shiftOf(format));

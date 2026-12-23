@@ -2250,7 +2250,40 @@ Split into steps on 2026-12-23; the order may change.
     space for the text, Word puts it below the page or on more pages; here
     it takes the free space. Pictures in headers are placeholders, as in the
     text. An empty page is shown in the view, too (Word only prints it).
-- ☐ **M8.4 Footnotes** (Doc_07).
+- ☑ **M8.4 Footnotes and endnotes** (2026-12-23), shown, not editable yet
+  - wo_docx: `src/model/notes.dart` (`WoDocument.note`, `noteSeparator`,
+    `noteReferences`, `noteReferencesOf`; `WoNoteReference` with its number
+    as text; `WoSectionProperties.noteSettings`). wo_layout:
+    `notes_layout.dart`; `WoPage.footnotes` and `endnotes`, both in
+    `contents`, so that the view and the PDF draw them. A reference is a text
+    box of length 1; deleting one numbers the others again.
+  - Rules of Word, measured (compatibility modes 14 and 15):
+    - Notes stand at the bottom of the text area or `beneathText`. A line with
+      references needs the start of each of its notes on the page (mode 14:
+      of the first), else it goes to the next page. The last note is split;
+      then no more text goes on the page. The rest comes first on the next
+      pages, which may hold notes only, and before a section on a new page.
+    - Widow control, keep lines and the space after count in notes (mode 14:
+      the space after need not fit). Text kept with the next paragraph takes
+      the start of its notes into account, in mode 14 the whole notes.
+    - Table rows take the notes of their lines; repeated header rows do not
+      repeat the note. In mode 14 a continuous section starts a new page if
+      the page has footnotes.
+    - Numbers: continuous, by section or page; the start is an offset to the
+      count; custom marks do not count; `chicago` is * † ‡ § ** …. From
+      settings.xml only the position counts.
+    - Endnotes follow the text of the document or section (`sectEnd`), with
+      their separator on the page of the first line; on the next pages with
+      the continuation separator. Footnotes always have the short line.
+  - Compared with Word: ten test documents, about 260 pages, the same lines on
+    every page within 4 twips, except the gaps below and the page break of
+    M8.5. 1000 pages with 1000 notes: 0.3 s in the VM. Looked at in the browser
+    (display, click, deleting a reference, undo); the views of Native and
+    Flutter not looked at.
+  - Gaps: inserting and editing notes; keep with next in notes is ignored
+    (Word 2013 and later puts text and note on pages of their own); numbers
+    by page are not counted by page for references in tables; list labels
+    and page number fields in notes; the continuation notice.
 - ☐ **M8.5 Breaks**: commands for page, column and section breaks; columns.
   A paragraph that holds only a page break makes an empty line on the next
   page here, not in Word.

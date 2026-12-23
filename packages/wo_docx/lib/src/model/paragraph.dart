@@ -131,7 +131,8 @@ final class WoHyperlink extends WoInline {
 
 /// An object in the text of a run ([WoRun.objects]): what it is
 /// (`drawing`, `pict`, `object`, `sym`, `footnoteReference`,
-/// `endnoteReference`), its size in twips if known, and whether it floats
+/// `endnoteReference`; in notes `footnoteRef`, `endnoteRef` for their number
+/// and `separator`, `continuationSeparator`), its size in twips if known, and whether it floats
 /// (an anchored drawing or an absolutely positioned VML shape: not part of
 /// the line).
 typedef WoObject = ({String kind, int? width, int? height, bool floating});
@@ -170,7 +171,9 @@ final class WoRun extends WoInline {
       'cr' => '\n',
       'noBreakHyphen' => '\u2011',
       'softHyphen' => '\u00AD',
-      'drawing' || 'pict' || 'object' || 'sym' || 'footnoteReference' || 'endnoteReference' => woObjectCharacter,
+      'drawing' || 'pict' || 'object' || 'sym' || //
+      'footnoteReference' || 'endnoteReference' || 'footnoteRef' || 'endnoteRef' || //
+      'separator' || 'continuationSeparator' => woObjectCharacter,
       _ => '',
     };
   }
@@ -190,7 +193,8 @@ final class WoRun extends WoInline {
       switch (local) {
         case 'drawing' || 'pict' || 'object':
           result.add(_objectOf(local, element));
-        case 'sym' || 'footnoteReference' || 'endnoteReference':
+        case 'sym' || 'footnoteReference' || 'endnoteReference' || 'footnoteRef' || 'endnoteRef' || //
+              'separator' || 'continuationSeparator':
           result.add((kind: local, width: null, height: null, floating: false));
       }
     }

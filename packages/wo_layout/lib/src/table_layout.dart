@@ -198,7 +198,7 @@ typedef _TableCut = ({_Part part, _TableAt at, bool done});
 // ---------------------------------------------------------------- layout
 
 class _TableLayouter {
-  _TableLayouter(this.document, this._layoutOf);
+  _TableLayouter(this.document, this._layoutOf, {this.forNotes = false});
 
   final WoDocument document;
 
@@ -206,6 +206,13 @@ class _TableLayouter {
   final WoParagraphLayout Function(WoParagraph, int) _layoutOf;
 
   late final bool _modern = document.formats.compatibilityMode >= 15;
+
+  // Whether this is for the blocks of footnotes: there widow control and
+  // keep lines always count (in tables since Word 2013), keep with next
+  // never, and before Word 2013 the space after a paragraph need not fit.
+  final bool forNotes;
+  late final bool _keeps = forNotes || _modern;
+  late final bool _afterFits = !forNotes || _modern;
 
   // ---- measuring
 
@@ -332,12 +339,17 @@ class _TableLayouter {
   }
 
   void _measureCell(_Cell c) {
-    final int width = c.width - c.format.marginLeft - c.format.marginRight;
-    for (final WoBlock block in _flatBlocks(c.cell.blocks)) {
-      final _CellBlock? previous = c.blocks.lastOrNull;
+    c.height = _measureBlocks(c.cell.blocks, c.width - c.format.marginLeft - c.format.marginRight, c.blocks);
+  }
+
+  // Lays out [content] in [width] and adds it to [blocks]; returns the
+  // height of all.
+  int _measureBlocks(List<WoBlock> content, int width, List<_CellBlock> blocks, {bool nested = true}) {
+    for (final WoBlock block in _flatBlocks(content)) {
+      final _CellBlock? previous = blocks.lastOrNull;
       if (block is WoTable) {
-        final _Table table = measure(block, width, nested: true);
-        if (table.rows.isNotEmpty) c.blocks.add(_CellTable(table));
+        final _Table table = measure(block, width, nested: nested);
+        if (table.rows.isNotEmpty) blocks.add(_CellTable(table));
       } else if (block is WoParagraph) {
         final _CellParagraph p = _CellParagraph(block, _layoutOf(block, width));
         final WoParagraphFormat format = p.layout.format;
@@ -347,25 +359,26 @@ class _TableLayouter {
           if (previous.layout.format.contextualSpacing) previous.after = 0;
           if (format.contextualSpacing) p.before = 0;
         }
-        c.blocks.add(p);
+        blocks.add(p);
       }
     }
-    final _CellBlock? last = c.blocks.lastOrNull;
-    if (last is _CellParagraph && c.blocks.length > 1 && c.blocks[c.blocks.length - 2] is _CellTable) {
+    final _CellBlock? last = blocks.lastOrNull;
+    if (last is _CellParagraph && blocks.length > 1 && blocks[blocks.length - 2] is _CellTable) {
       final List<WoLayoutLine> lines = last.layout.lines;
       last.hidden = lines.length == 1 && lines.first.boxes.isEmpty;
       if (last.hidden) last.before = last.after = 0;
     }
+    int height = 0;
     int after = 0;
-    for (final _CellBlock block in c.blocks) {
-      c.height += max(after, block.before) +
+    for (final _CellBlock block in blocks) {
+      height += max(after, block.before) +
           switch (block) {
             _CellParagraph() => block.hidden ? 0 : block.layout.height,
             _CellTable() => block.table.height,
           };
       after = block.after;
     }
-    c.height += after;
+    return height + after;
   }
 
   // Numbers the paragraphs of [table] in document order from [order];
@@ -407,24 +420,26 @@ class _TableLayouter {
     int result = row.fixed;
     for (final _Cell c in row.cells) {
       if (c.continues || c.continued || c.blocks.isEmpty) continue;
-      final int first = switch (c.blocks.first) {
-        final _CellParagraph p => p.before + _leastLines(p),
-        final _CellTable t => _leastHeight(t.table.rows.first) + t.table.rows.first.breakBelow,
-      };
-      result = max(result, row.marginTop + first + row.marginBottom);
+      result = max(result, row.marginTop + _leastOf(c.blocks.first) + row.marginBottom);
     }
     return row.border + result;
   }
 
+  // The least height of [block] at the start of a cell or note.
+  int _leastOf(_CellBlock block) => switch (block) {
+        _CellParagraph() => block.before + _leastLines(block),
+        _CellTable() => _leastHeight(block.table.rows.first) + block.table.rows.first.breakBelow,
+      };
+
   int _leastLines(_CellParagraph p) {
     final WoParagraphFormat format = p.layout.format;
     final List<WoLayoutLine> lines = p.layout.lines;
-    final int count = !_modern
+    final int count = !_keeps
         ? 1
         : format.keepLines || (format.widowControl && lines.length <= 3)
             ? lines.length
             : (format.widowControl ? 2 : 1);
-    if (count >= lines.length) return p.layout.height + p.after;
+    if (count >= lines.length) return p.layout.height + (_afterFits ? p.after : 0);
     return lines[count - 1].top + lines[count - 1].height;
   }
 
@@ -433,9 +448,12 @@ class _TableLayouter {
   // Cuts off what fits into [available] from [from] on. [fresh]: the part
   // starts at the top of a page, what does not fit there fits nowhere;
   // [force]: take at least one line.
-  _CellCut _cutCell(_Cell cell, _CellAt from, int available, {bool fresh = false, bool force = false}) {
+  _CellCut _cutCell(_Cell cell, _CellAt from, int available, {bool fresh = false, bool force = false}) =>
+      _cutBlocks(cell.blocks, from, available, fresh: fresh, force: force);
+
+  // The same for the [blocks] of a cell or a note.
+  _CellCut _cutBlocks(List<_CellBlock> blocks, _CellAt from, int available, {bool fresh = false, bool force = false}) {
     final _Part part = _Part();
-    final List<_CellBlock> blocks = cell.blocks;
     // for each block begun here: what was there before it
     final Map<int, ({int lines, int cells, int y})> marks = <int, ({int lines, int cells, int y})>{};
     int y = 0;
@@ -500,11 +518,11 @@ class _TableLayouter {
     int height = 0;
     while (fit < rest) {
       height += lines[first + fit].height;
-      if (height + (fit + 1 == rest ? p.after : 0) > available) break;
+      if (height + (fit + 1 == rest && _afterFits ? p.after : 0) > available) break;
       fit++;
     }
     int count = fit;
-    if (count < rest && _modern) {
+    if (count < rest && _keeps) {
       if (format.keepLines && first == 0) {
         count = 0;
       } else if (format.widowControl) {
@@ -524,7 +542,7 @@ class _TableLayouter {
       {required bool begun, required bool fresh}) {
     if (begun) return (part: part, at: from, done: false);
     int k = i;
-    while (_modern && marks.containsKey(k - 1)) {
+    while (_keeps && !forNotes && marks.containsKey(k - 1)) {
       final _CellBlock previous = blocks[k - 1];
       if (previous is! _CellParagraph || !previous.layout.format.keepWithNext) break;
       k--;
