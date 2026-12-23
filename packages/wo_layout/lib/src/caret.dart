@@ -6,6 +6,8 @@ import 'package:wo_fonts/wo_fonts.dart';
 import 'page_layout.dart';
 import 'paragraph_layout.dart';
 
+part 'smart_spaces.dart';
+
 /// A place between two characters of a paragraph: [offset] in UTF-16 code
 /// units of [WoParagraph.text], from 0 to its length.
 ///

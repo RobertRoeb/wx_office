@@ -7,7 +7,18 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
-- Correctly move/insert/remove trailing or leading space on drag and drop if whole words are dragged. 
+- ☑ (2026-12-23) Correctly move/insert/remove trailing or leading space
+  on drag and drop if whole words are dragged: `woSmartCut` and
+  `woSmartInsertSpaces` (wo_layout, `smart_spaces.dart`), used by
+  `woDropText`. One space stays where the words were, spaces are added
+  where they go; no space before `.,;:!?…)]}` and after `([{„`; none
+  between Chinese, Japanese or Thai words; parts of words, punctuation
+  alone and selections over several paragraphs move as they are.
+  Dropping at the ends of the selection does nothing when moving. Tests in
+  `smart_spaces_test.dart` (5; wo_layout 100 pass), checked in Web with
+  undo; Native and Flutter not run (shared code). The rules are not
+  measured in Word. Open: the same for cut and paste (Word has it there
+  too); quotation marks (which one opens depends on the language).
 - Linux/GTK and Windows use different font scaling. Currently corrected in _font(), but consider general fix in wxDart. Evaluate impact.
 - (none open; the scroll bar bug and WxClipboard were done on 2026-12-20,
   see M5.5)
@@ -1680,8 +1691,8 @@ Proposed 2026-12-20 (may change as the work shows):
       In the browser pane paste was checked with a dispatched paste event,
       as before.
     - Limits: no formatted text to or from other programs (HTML, RTF,
-      docx), no images; no smart spaces when moving words (Word removes
-      and adds the space around a moved word); drag & drop only within a
+      docx), no images; smart spaces only for drag & drop (2026-12-23, see
+      the top), not for cut and paste; drag & drop only within a
       view, not between windows or from other programs; no scrolling while
       dragging beyond the view except at its upper and lower edge; tables
       in the selection are not copied.

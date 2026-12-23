@@ -161,27 +161,54 @@ WoTextSelection woPasteFragment(WoHistory history, WoViewSelection selection, Wo
 /// Drag and drop of text: moves the formatted text of [selection] to [to]
 /// (copies it with [copy]), in one undo step. Returns the selection after
 /// it, the text at its new place (as Word), null where [to] is inside the
-/// selection (nothing to do). Throws a [WoDocxException] where the model
-/// cannot copy or delete the text (see [woDeleteBackward]).
+/// selection, or at its ends when moving (nothing to do).
+///
+/// Whole words of one paragraph take their space with them, as in Word
+/// (`woSmartCut`, `woSmartInsertSpaces`): one space is left where they
+/// were, and spaces are added where they go; these have the formatting of
+/// the text there and are not selected.
+///
+/// Throws a [WoDocxException] where the model cannot copy or delete the
+/// text (see [woDeleteBackward]).
 WoTextSelection? woDropText(WoHistory history, WoViewSelection selection, WoTextPosition to, {required bool copy}) {
   final WoTextMap map = selection.map;
   final bool forward = map.compare(selection.anchor, selection.caret) <= 0;
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
   if (start == end || (map.compare(start, to) < 0 && map.compare(to, end) < 0)) return null;
-  final WoFragment fragment = history.document.copyFragment(_point(start), _point(end));
+  if (!copy && (to == start || to == end)) return null;
+  final ({int cutStart, int cutEnd, int coreStart, int coreEnd})? smart =
+      start.paragraph == end.paragraph ? woSmartCut(start.paragraph.text, start.offset, end.offset) : null;
+  // the text to insert, and the text to delete when moving
+  final WoTextPoint from = (paragraph: start.paragraph, offset: smart?.coreStart ?? start.offset);
+  final WoTextPoint until = (paragraph: end.paragraph, offset: smart?.coreEnd ?? end.offset);
+  final WoTextPoint cutStart = (paragraph: start.paragraph, offset: smart?.cutStart ?? start.offset);
+  final WoTextPoint cutEnd = (paragraph: end.paragraph, offset: smart?.cutEnd ?? end.offset);
+  final WoFragment fragment = history.document.copyFragment(from, until);
+  final String? words = smart == null ? null : from.paragraph.text.substring(from.offset, until.offset);
   return history.transact(copy ? woTrMark('Copy text') : woTrMark('Move text'), () {
     WoTextPoint target = _point(to);
     if (!copy) {
-      final WoChange deleted = history.apply(WoDeleteText(_point(start), _point(end)));
+      final WoChange deleted = history.apply(WoDeleteText(cutStart, cutEnd));
       // the paragraphs of the ends were merged into a new one: a target in
       // them moves into it
       final WoParagraph merged = deleted.caret.paragraph;
       final int at = map.indexOf(to.paragraph);
       if (at == map.indexOf(end.paragraph) && map.compare(end, to) <= 0) {
-        target = (paragraph: merged, offset: start.offset + to.offset - end.offset);
+        // (a space after the end may have been deleted too)
+        final int beyond = to.offset - cutEnd.offset;
+        target = (paragraph: merged, offset: cutStart.offset + (beyond > 0 ? beyond : 0));
       } else if (at == map.indexOf(start.paragraph)) {
-        target = (paragraph: merged, offset: to.offset);
+        target = (paragraph: merged, offset: to.offset < cutStart.offset ? to.offset : cutStart.offset);
+      }
+    }
+    if (words != null) {
+      final ({bool before, bool after}) spaces =
+          woSmartInsertSpaces(target.paragraph.text, target.offset, words);
+      if (spaces.before || spaces.after) {
+        final String text = spaces.before && spaces.after ? '  ' : ' ';
+        final WoTextPoint typed = history.apply(WoInsertText(target.paragraph, target.offset, text)).caret;
+        target = (paragraph: typed.paragraph, offset: target.offset + (spaces.before ? 1 : 0));
       }
     }
     final WoChange inserted = history.apply(WoInsertFragment(target.paragraph, target.offset, fragment));

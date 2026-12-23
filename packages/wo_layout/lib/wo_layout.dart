@@ -25,6 +25,8 @@
 /// - [WoTextMap]: caret and selection on laid out pages: where a
 ///   [WoTextPosition] is shown, which position is at a point, moving by
 ///   character, word, line and paragraph.
+/// - [woSmartCut], [woSmartInsertSpaces]: the spaces around whole words
+///   that are moved or copied.
 /// - [woLayoutMetrics]: the font metrics a character is measured with,
 ///   with a free font of the same kind for fonts without metrics.
 library;
