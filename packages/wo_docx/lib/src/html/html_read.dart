@@ -135,6 +135,7 @@ class _HtmlFlow {
   bool hasText = false;
   int longest = 0; // characters of the longest paragraph
   bool endsPlain = true; // the last block is a paragraph without properties
+  bool startsPartly = false; // what comes next continues a paragraph
   bool endsPartly = false; // only a part of the last paragraph was copied
   _HtmlParagraph? partly; // that one, once known
 }
@@ -187,7 +188,9 @@ class _HtmlReader {
     }
     final html_dom.Element? body = page.body;
     if (body == null) return null;
-    final _HtmlFlow flow = _HtmlFlow();
+    final _HtmlFlow flow = _HtmlFlow()
+      // (a comment before the text is not in the body)
+      ..startsPartly = page.nodes.any((html_dom.Node n) => n is html_dom.Comment && n.data == 'StartFragment');
     _nodes(body, _HtmlStyle(), flow, <String>[], 0);
     _close(flow);
     if (!flow.hasText) return null;
@@ -209,8 +212,9 @@ class _HtmlReader {
         _text(node.data, style, flow);
       } else if (node is html_dom.Element) {
         _element(node, style, flow, lists, depth);
-      } else if (node is html_dom.Comment && node.data == 'EndFragment') {
-        flow.partly = flow.open;
+      } else if (node is html_dom.Comment) {
+        if (node.data == 'StartFragment') flow.startsPartly = true;
+        if (node.data == 'EndFragment') flow.partly = flow.open;
       }
     }
   }
@@ -246,6 +250,7 @@ class _HtmlReader {
     }
 
     _close(flow);
+    flow.startsPartly = false;
     final _HtmlBlock around = flow.block;
     final _HtmlBlock block = flow.block = around.inner();
     List<String> inner = lists;
@@ -481,6 +486,9 @@ class _HtmlReader {
           // document exceeds by about a fifth
           if (factor != null && factor >= 0.5 && factor <= 10) {
             style.line = (factor * (v.endsWith('%') ? 240 : 200)).round();
+          } else if (v == 'normal') {
+            // single in Word, elsewhere as in the document
+            style.line = _isWord ? 240 : null;
           }
       }
     }
@@ -564,7 +572,9 @@ class _HtmlReader {
       return;
     }
     text = text.replaceAll(_white, ' ');
-    if (flow.open?.afterSpace ?? true) text = text.replaceFirst(RegExp('^ '), '');
+    // a space at the edge of a part of a paragraph belongs to it
+    final bool kept = flow.open == null && flow.startsPartly && data.startsWith(' ') && text != ' ';
+    if (!kept && (flow.open?.afterSpace ?? true)) text = text.replaceFirst(RegExp('^ '), '');
     if (text.isEmpty) return;
     // browsers write several spaces with non-breaking ones between them
     text = text.replaceAllMapped(RegExp('\u00A0+ | \u00A0+'), (Match m) => ' ' * m.group(0)!.length);
@@ -604,7 +614,7 @@ class _HtmlReader {
     final _HtmlParagraph? p = flow.open;
     if (p == null) return;
     flow.open = null;
-    p.trim();
+    if (!identical(p, flow.partly)) p.trim();
     final _HtmlBlock block = p.block;
     final String text = p.runs.map(((String, StringBuffer) r) => r.$2.toString()).join();
     // Word and others write empty paragraphs with a non-breaking space
@@ -940,6 +950,10 @@ class _HtmlReader {
       for (final String what in const <String>['width', 'style', 'color']) {
         read(css['border-$edge-$what']);
       }
+      // Word: the borders as they are in the document (`border` has at least
+      // a point, and none where the cell beside it has one)
+      read(css['mso-border-alt']);
+      read(css['mso-border-$edge-alt']);
       if (!given) continue;
       if (line == null || line == 'none' || line == 'hidden' || (width ?? 1) <= 0 || colour == '') {
         // hides the line of the style "Table Grid"

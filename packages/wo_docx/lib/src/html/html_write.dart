@@ -12,9 +12,12 @@ extension WoFragmentHtml on WoFragment {
   /// A part of one paragraph gives only its text without a `<p>`, so that
   /// it goes into the line where it is pasted.
   String toHtml() {
-    final StringBuffer out = StringBuffer('<meta charset="utf-8">');
+    final StringBuffer out = StringBuffer();
     _HtmlWriter(_source ?? WoDocument.blank(), this, out).write();
-    return out.toString();
+    final String body = out.toString();
+    // Word makes headings bold unless a style sheet says that they are not
+    final String style = body.contains('<h') ? '<style>h1,h2,h3,h4,h5,h6{font-weight:normal}</style>' : '';
+    return '<meta charset="utf-8">$style$body';
   }
 }
 
@@ -69,8 +72,6 @@ class _HtmlWriter {
         'line-height:${_pt(format.lineSpacing)}',
       if (format.shading != null) 'background:#${format.shading}',
       if (format.pageBreakBefore) 'page-break-before:always',
-      // the runs say what is bold
-      if (heading > 0) 'font-weight:normal',
     ];
     if (item == null) {
       _closeLists(0);
@@ -85,7 +86,7 @@ class _HtmlWriter {
     }
     final String tag = heading > 0 ? 'h$heading' : 'p';
     out.write('<$tag style="${css.join(';')}">');
-    _runs(paragraph);
+    _runs(paragraph, heading: heading > 0);
     out.write('</$tag>');
   }
 
@@ -131,7 +132,7 @@ class _HtmlWriter {
 
   // ---- Text ----
 
-  void _runs(WoParagraph paragraph) {
+  void _runs(WoParagraph paragraph, {bool heading = false}) {
     final List<(WoRunFormat, StringBuffer)> pieces = <(WoRunFormat, StringBuffer)>[];
     for (final WoRun run in paragraph.runs) {
       final WoRunFormat format = document.formats.runFormat(paragraph, run);
@@ -143,7 +144,7 @@ class _HtmlWriter {
     // an empty paragraph has no height in HTML
     if (pieces.isEmpty) pieces.add((document.formats.paragraphMarkFormat(paragraph), StringBuffer('\u00A0')));
     for (int i = 0; i < pieces.length; i++) {
-      _span(pieces[i].$1, pieces[i].$2.toString(), first: i == 0, last: i == pieces.length - 1);
+      _span(pieces[i].$1, pieces[i].$2.toString(), first: i == 0, last: i == pieces.length - 1, heading: heading);
     }
   }
 
@@ -167,7 +168,7 @@ class _HtmlWriter {
     return out.toString();
   }
 
-  void _span(WoRunFormat f, String text, {required bool first, required bool last}) {
+  void _span(WoRunFormat f, String text, {required bool first, required bool last, required bool heading}) {
     final String font = f.font.replaceAll(RegExp('["\';<>&]'), '');
     final String kind = switch (f.fontKind) { 'roman' => ',serif', 'swiss' => ',sans-serif', 'modern' => ',monospace', _ => '' };
     final String? background = f.highlight != null ? _highlightColours[f.highlight] : null;
@@ -181,6 +182,7 @@ class _HtmlWriter {
         'background:#${f.shading}',
       if (f.caps) 'text-transform:uppercase',
       if (f.smallCaps) 'font-variant:small-caps',
+      if (heading && !f.bold) 'font-weight:normal',
     ];
     final List<String> tags = <String>[
       if (f.bold) 'b',

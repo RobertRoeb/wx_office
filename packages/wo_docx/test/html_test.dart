@@ -83,6 +83,8 @@ void main() {
       // only a part of the paragraph was copied
       expect(await xml('<html><body><p align=center><!--StartFragment--><span>a</span><!--EndFragment--></p></body></html>'),
           '<p><pPr><jc val="center"/></pPr><r><t>a</t></r></p>');
+      expect(await xml('<!--StartFragment--><span> a </span><!--EndFragment-->\n'), '<p><r><t> a </t></r></p>');
+      expect(await xml('<!--StartFragment-->\n <p> a </p>\n<!--EndFragment-->'), '<p><r><t>a</t></r></p>');
     });
 
     test('headings take the formatting of the style', () async {
@@ -131,6 +133,22 @@ style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp; </span></span><![endif]>dot<o:
       expect((format.font, format.fontSize, format.highlight, format.shading), ('Calibri', 22, 'yellow', null));
       expect(document.formats.paragraphFormat(first).lineSpacing, 257);
       expect(document.formats.paragraphFormat(first).spaceAfter, 160);
+    });
+
+    test('borders and spacing in tables of Word', () async {
+      final WoDocument document = await pasted('''
+<html><head><meta name=Generator content="Microsoft Word 15"><style>p.MsoNormal {line-height:107%}</style></head><body><table border=1 style='border:none'><tr>
+<td width=44 style='width:32.8pt;border:solid windowtext 1.0pt;mso-border-alt:solid windowtext .5pt;padding:0cm 5.4pt 0cm 5.4pt'>
+<p class=MsoNormal style='line-height:normal'>a</p></td>
+<td width=44 style='width:32.8pt;border:solid windowtext 1.0pt;border-left:none;mso-border-left-alt:dashed red .75pt;mso-border-alt:solid windowtext .5pt'>
+<p class=MsoNormal>b</p></td></tr></table></body></html>''');
+      final WoTable table = document.body.blocks.whereType<WoTable>().single;
+      expect(table.gridColumns, <int>[656, 656]);
+      final List<WoBorders> borders = <WoBorders>[for (final WoTableCell c in table.rows.single.cells) document.formats.cellFormat(c).borders];
+      expect(borders[0].top, (style: 'single', size: 4, color: null));
+      expect(borders[1].left, (style: 'dashed', size: 6, color: 'FF0000'));
+      expect(document.paragraphs.where((WoParagraph p) => p.text.isNotEmpty).map((WoParagraph p) => document.formats.paragraphFormat(p).lineSpacing),
+          <int>[240, 257]);
     });
 
     test('tables', () async {
@@ -216,6 +234,10 @@ style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp; </span></span><![endif]>dot<o:
             ].join('\n');
         expect(dump(two), dump(one), reason: '$source\n${await html(source)}');
       }
+    });
+
+    test('headings are bold only where the style is', () async {
+      expect(await html('<h1>a</h1><p>b</p>'), matches(RegExp('<h1 style="[^"]*"><span style="[^"]*;font-weight:normal">a</span></h1>')));
     });
 
     test('numbers go on', () async {

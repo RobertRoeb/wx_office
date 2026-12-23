@@ -2546,8 +2546,14 @@ Split into steps on 2026-12-23; the order may change.
       with a document exchanged with LibreOffice (files, both directions),
       HTML of the macOS text system, Chrome (from a page into wxoffice and
       back, Ctrl+V), Native on macOS (system clipboard, both directions).
-      1000 pages: copy 0.8 s, paste 6 s. Not tested: Word itself (only
-      HTML written like that of Word), Safari, Firefox, Windows, Linux.
+      1000 pages: copy 0.8 s, paste 6 s. Not tested: Safari, Firefox, Windows,
+      Linux.
+    - Checked with Word for Mac (2026-12-23), both directions: a document
+      with headings, character formatting, nested lists and a table with
+      merged cells, and a part of a paragraph. Fixed: border widths
+      (`mso-border-alt`) and `line-height: normal` of Word, spaces at the
+      edge of a part of a paragraph, headings bold in Word (it takes
+      `font-weight` of headings only from a style sheet).
     - Limits: links give only their text; no pictures (M9.5); number formats
       and first numbers of lists are not read; Flutter: HTML only within
       the program.
