@@ -2497,8 +2497,11 @@ Split into steps on 2026-12-23; the order may change.
       and paste events, or the Clipboard API with a bitmap); HTML and other
       types dropped from outside. Flutter: only text on the system clipboard,
       the other formats within the application.
-    - Native: the generator text is in wxDart's `NATIVE_CHANGES.md`; the
-      user runs the generator. Linux needs a change of `MyTextDataObject`.
+    - Native: generated and built by the user on 2026-12-23. The clipboard
+      is tested on macOS. Drop targets crash on any class but `WxWindow`
+      until `setDropTarget` is changed (wxDart's `NATIVE_CHANGES.md`; with
+      the change drag and drop works). Linux needs a change of
+      `MyTextDataObject`.
     - Sample with tests: wxDart `samples/data_objects`.
 - Then here: the own format instead of `WxMainFrame._copied`, HTML, RTF
   (`WxCustomDataObject`), images.
