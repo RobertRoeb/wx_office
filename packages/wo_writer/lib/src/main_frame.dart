@@ -321,7 +321,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     final WxClipboard clipboard = wxGetClipboard();
     if (!clipboard.open()) return false;
     final bool ok = clipboard.setData(
-        woTextData(woSelectedText(selection), woSelectedFragment(_session.document, selection)));
+        woTextData(woSelectedText(selection), woSelectedFragment(_session.document, selection),
+            bitmap: _document.selectedBitmap));
     clipboard.close();
     return ok;
   }
@@ -354,33 +355,54 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   Future<void> _paste(WoTextFormats formats) async {
     final WxClipboard clipboard = wxGetClipboard();
     if (!clipboard.open()) return;
-    WoTextReceiver received = WoTextReceiver(formats: formats);
-    bool ok;
+    final WoTextReceiver? received;
     try {
-      ok = await clipboard.getDataAsync(received.data);
-      while (ok) {
-        await received.read();
-        final WoTextFormats? others = received.otherFormats;
-        if (others == null) break;
-        received = WoTextReceiver(formats: others);
-        ok = await clipboard.getDataAsync(received.data);
-      }
+      received = await WoTextReceiver.from(clipboard, formats);
     } finally {
       clipboard.close();
     }
     if (isBeingDeleted()) return;
-    if (!ok) {
-      showMessage(woTr('The clipboard has no text.'));
-      return;
-    }
-    final WoFragment? fragment = received.fragment;
-    if (fragment == null && received.text.isEmpty) {
-      showMessage(woTr('The clipboard has no text.'));
+    final WoFragment? fragment = received?.fragment;
+    final String text = fragment == null ? received?.text ?? '' : '';
+    if (fragment == null && text.isEmpty) {
+      showMessage(formats == WoTextFormats.plain
+          ? woTr('The clipboard has no text.')
+          : woTr('The clipboard has no text and no picture.'));
       return;
     }
     _edit((WoHistory history, WoViewSelection selection) => fragment != null
         ? woPasteFragment(history, selection, fragment)
-        : woPasteText(history, selection, received.text));
+        : woPasteText(history, selection, text));
+  }
+
+  static const String _imageWildcard =
+      'Pictures (*.png;*.jpg;*.jpeg;*.gif;*.bmp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp';
+
+  @override
+  void insertPictureFromFile() {
+    final WxFileDialog dialog = WxFileDialog(this, woTr('Insert picture'),
+        defaultWildCard: _imageWildcard, style: wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+    dialog.showModal((int ret, Object? _) {
+      final WxFileStoreFile? file = ret == wxID_OK ? dialog.getStoreFile() : null;
+      if (file != null) unawaited(_insertPicture(file));
+    });
+  }
+
+  Future<void> _insertPicture(WxFileStoreFile file) async {
+    final WoDocumentSession session = _session;
+    final WoImageData? image;
+    try {
+      image = WoImageData.read(await file.read());
+      if (image == null) throw const FormatException('not a PNG, JPEG, GIF or BMP image');
+    } on Object catch (e) {
+      if (!_destroyed) _showError(woTr('{name} could not be opened.', args: <String, String>{'name': file.name}), e);
+      return;
+    }
+    if (_destroyed || !identical(session, _session)) return;
+    final WoFragment picture = WoFragment.picture(image);
+    _edit((WoHistory history, WoViewSelection selection) =>
+        woPasteFragment(history, selection, picture, label: woTrMark('Insert picture')));
+    _document.setFocus();
   }
 
   @override
@@ -1093,6 +1115,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _exportCancelled = true;
     _progress.stopTimer();
     _find?.stopTimer();
+    _document.dropPictures();
     woDocumentWindowClosed(this);
     destroy();
   }

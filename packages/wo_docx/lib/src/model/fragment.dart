@@ -14,11 +14,13 @@ part of '../../wo_docx.dart';
 /// several splits the paragraph, and the paragraph marks copied come with
 /// it (the first paragraph takes the properties of the first copied one).
 ///
-/// Only text and its formatting are kept: runs with text, tabs, breaks,
-/// hyphens and symbols, with character formatting and the properties of
+/// Text and pictures are kept: runs with text, tabs, breaks,
+/// hyphens, symbols and pictures, with character formatting and the properties of
 /// their paragraphs (styles, lists, alignment, …), in tables too. Hyperlinks, fields,
-/// content controls and revisions give their text; pictures, objects,
-/// notes, bookmarks and comments are left out. Styles and lists refer to the document copied from: inserted into
+/// content controls and revisions give their text; shapes, objects,
+/// notes, bookmarks and comments are left out. Pictures keep their size,
+/// rotation, cropping and description, not their effects; floating ones go
+/// into the line. Styles and lists refer to the document copied from: inserted into
 /// another one, styles are found by name (built-in ones are added, others
 /// dropped), and lists become new lists of the same kind, bullets or
 /// numbers, in the format of [WoSetList].
@@ -32,14 +34,51 @@ part of '../../wo_docx.dart';
 /// ```
 final class WoFragment {
   WoFragment._(this._blocks, this._styleNames, this._source,
-      {Map<int, WoListKind> lists = const <int, WoListKind>{}, Map<XmlElement, int> numbers = const <XmlElement, int>{}})
+      {Map<int, WoListKind> lists = const <int, WoListKind>{},
+      Map<XmlElement, int> numbers = const <XmlElement, int>{},
+      Map<String, WoImageData> images = const <String, WoImageData>{}})
       : _lists = lists,
-        _numbers = numbers;
+        _numbers = numbers,
+        _images = images;
+
+  /// A picture from an image file, to be inserted into the line. It is as
+  /// large as its resolution says, but not wider than the text or higher
+  /// than the page where it is inserted; a photo is turned upright.
+  factory WoFragment.picture(WoImageData image, {String? description}) {
+    final XmlElement p = XmlDocument.parse('<w:p xmlns:w="$woNsW"><w:r>'
+            '${_pictureXml('image1', image, description: description)}</w:r></w:p>')
+        .rootElement;
+    return WoFragment._(<XmlElement>[_detached(p)], const <String, String>{}, null,
+        images: <String, WoImageData>{'image1': image}).._fit = true;
+  }
+
+  // The `w:drawing` of a fragment for [image]; its size in EMU, if given, is
+  // that of the picture as it is seen.
+  static String _pictureXml(String key, WoImageData image, {int? width, int? height, String? description}) {
+    final int o = image.orientation;
+    final bool sideways = o >= 5;
+    final int w = (sideways ? height : width) ?? (image.width * _emuPerInch / image.dpi).round();
+    final int h = (sideways ? width : height) ?? (image.height * _emuPerInch / image.dpi).round();
+    final XmlElement drawing = _newW(XmlDocument.parse('<w:x xmlns:w="$woNsW"/>').rootElement, 'drawing');
+    final double scale = min(1.0, _maxPictureEmu / max(w, h));
+    _setPicture(drawing, key,
+        width: max(1, (w * scale).round()),
+        height: max(1, (h * scale).round()),
+        // mirrored first, then turned
+        rotation: switch (o) { 3 => 180, 6 || 7 => 90, 5 || 8 => 270, _ => 0 } * 60000,
+        flipHorizontal: o == 2 || o == 5 || o == 7,
+        flipVertical: o == 4,
+        description: description);
+    return drawing.toXmlString();
+  }
 
   /// Reads a fragment written by [toXml]. Throws a [WoDocxException] if
   /// [xml] is not one. The text may come from another program (the
   /// clipboard): what a fragment does not hold is left out.
-  factory WoFragment.fromXml(String xml) {
+  factory WoFragment.fromXml(String xml) => WoFragment._read(xml, <String, WoImageData>{});
+
+  // [images]: those the XML does not hold itself.
+  factory WoFragment._read(String xml, Map<String, WoImageData> images) {
     final XmlElement root;
     try {
       root = XmlDocument.parse(xml).rootElement;
@@ -60,6 +99,15 @@ final class WoFragment {
       } else if (child.name.local == 'list' && child.name.namespaceUri == _nsFragment) {
         final int? num = _int(child.getAttribute('num'));
         if (num != null) lists[num] = child.getAttribute('kind') == 'number' ? WoListKind.number : WoListKind.bullet;
+      } else if (child.name.local == 'image' && child.name.namespaceUri == _nsFragment) {
+        final String? key = child.getAttribute('key');
+        WoImageData? image;
+        try {
+          image = WoImageData.read(base64.decode(child.innerText));
+        } on FormatException {
+          // the picture is left out
+        }
+        if (key != null && image != null) images[key] = image;
       } else if (_isW(child, 'p') || _isW(child, 'tbl')) {
         final XmlElement block = _detached(child);
         if (!_isWholeBlock(block)) throw const WoDocxException('a fragment with an incomplete table');
@@ -69,10 +117,15 @@ final class WoFragment {
         blocks.add(block);
       }
     }
+    for (final XmlElement block in blocks) {
+      for (final XmlElement e in block.descendantElements.toList()) {
+        if (_isW(e, 'drawing') && !_isPicture(e, images)) e.parent!.children.remove(e);
+      }
+    }
     if (blocks.isEmpty || !_isW(blocks.first, 'p') || !_isW(blocks.last, 'p')) {
       throw const WoDocxException('a fragment that does not start and end with a paragraph');
     }
-    return WoFragment._(blocks, names, null, lists: lists);
+    return WoFragment._(blocks, names, null, lists: lists, images: images);
   }
 
   // the paragraphs and tables, detached (each the root of its own copy);
@@ -86,9 +139,11 @@ final class WoFragment {
   final Map<int, WoListKind> _lists;
   // the numbers of the numbered paragraphs where they were copied
   final Map<XmlElement, int> _numbers;
-  // tables wider than the text where they are inserted are made narrower
-  // (their widths come from another program)
-  bool _fitTables = false;
+  // the images of the pictures (`w:drawing`, see [_setPicture]) by key
+  final Map<String, WoImageData> _images;
+  // tables and pictures wider than the text where they are inserted are made
+  // smaller (their sizes come from another program)
+  bool _fit = false;
 
   /// The number of paragraphs and tables (at least one paragraph).
   int get length => _blocks.length;
@@ -143,6 +198,9 @@ final class WoFragment {
     for (final MapEntry<int, WoListKind> entry in _lists.entries) {
       buffer.write('<wo:list num="${entry.key}" kind="${entry.value.name}"/>');
     }
+    for (final MapEntry<String, WoImageData> entry in _images.entries) {
+      buffer.write('<wo:image key="${_HtmlReader._escape(entry.key)}">${base64.encode(entry.value.bytes)}</wo:image>');
+    }
     final XmlElement holder = XmlDocument.parse('<w:x xmlns:w="$woNsW"/>').rootElement;
     for (final XmlElement p in _blocks) {
       final XmlElement imported = _importW(holder, p);
@@ -177,7 +235,7 @@ final class WoInsertFragment extends WoEdit {
 // Children of runs and paragraphs a fragment keeps; wrappers give their
 // content.
 const Set<String> _fragmentRunContent = <String>{
-  'rPr', 't', 'tab', 'ptab', 'br', 'cr', 'noBreakHyphen', 'softHyphen', 'sym', //
+  'rPr', 't', 'tab', 'ptab', 'br', 'cr', 'noBreakHyphen', 'softHyphen', 'sym', 'drawing', //
 };
 const Set<String> _fragmentUnwrapped = <String>{
   'hyperlink', 'smartTag', 'ins', 'customXml', 'moveTo', 'dir', 'bdo', 'fldSimple', 'sdt', 'sdtContent', //
@@ -208,9 +266,11 @@ extension WoDocumentFragments on WoDocument {
     final Map<int, WoListKind> lists = <int, WoListKind>{};
     final Map<XmlElement, int> numbers = Map<XmlElement, int>.identity();
     final Map<XmlElement, WoListLabel> labels = _listLabels();
+    final Map<String, WoImageData> images = <String, WoImageData>{};
     final List<XmlElement> blocks = <XmlElement>[];
     for (final XmlElement original in originals) {
-      final XmlElement p = _detached(original);
+      final XmlElement p =
+          _detached(original, (XmlElement context, XmlElement object) => _pictureForFragment(context, object, images));
       blocks.add(p);
       final int? number = labels[original]?.number;
       if (number != null) numbers[p] = number;
@@ -231,7 +291,7 @@ extension WoDocumentFragments on WoDocument {
       _nameStyles(p, names);
       _nameLists(p, lists);
     }
-    return WoFragment._(blocks, names, this, lists: lists, numbers: numbers);
+    return WoFragment._(blocks, names, this, lists: lists, numbers: numbers, images: images);
   }
 
   // Notes the kinds of the lists that [block] refers to.
@@ -260,17 +320,19 @@ extension WoDocumentFragments on WoDocument {
 
 // A copy of [element] as the root of a document of its own, so that its
 // prefixes stay resolvable.
-XmlElement _detached(XmlElement element) {
+XmlElement _detached(XmlElement element, [XmlElement Function(XmlElement context, XmlElement object)? picture]) {
   final XmlDocument document = XmlDocument.parse('<w:x xmlns:w="$woNsW"/>');
-  final XmlElement imported = _importW(document.rootElement, element);
+  final XmlElement imported = _importW(document.rootElement, element, picture);
   document.rootElement.children.add(imported);
   return imported;
 }
 
 // Rebuilds [element] for a place under [context]: WordprocessingML
 // elements and attributes with the prefix used there, `xml:space` kept,
-// everything of other namespaces left out.
-XmlElement _importW(XmlElement context, XmlElement element) {
+// everything of other namespaces left out. [picture] gives what takes the
+// place of drawings and other objects.
+XmlElement _importW(XmlElement context, XmlElement element,
+    [XmlElement Function(XmlElement context, XmlElement object)? picture]) {
   final XmlElement copy = _newW(context, element.name.local);
   for (final XmlAttribute attribute in element.attributes) {
     if (attribute.name.namespaceUri == woNsW) {
@@ -281,7 +343,12 @@ XmlElement _importW(XmlElement context, XmlElement element) {
   }
   for (final XmlNode child in element.children) {
     if (child is XmlElement) {
-      if (child.name.namespaceUri == woNsW) copy.children.add(_importW(context, child));
+      if (picture != null &&
+          (_isW(child, 'drawing') || _isW(child, 'pict') || _isW(child, 'object') || child.name.local == 'AlternateContent')) {
+        copy.children.add(picture(context, child));
+      } else if (child.name.namespaceUri == woNsW) {
+        copy.children.add(_importW(context, child, picture));
+      }
     } else if (child is XmlText || child is XmlCDATA) {
       copy.children.add(XmlText(child.value ?? ''));
     }
@@ -311,7 +378,7 @@ void _cleanFragmentParagraph(XmlElement p) {
       if (_isW(node, 'r')) {
         node.attributes.clear();
         node.children.removeWhere((XmlNode c) => c is! XmlElement || !_isW(c, c.name.local) ||
-            !_fragmentRunContent.contains(c.name.local) &&
+            (!_fragmentRunContent.contains(c.name.local) || _isW(c, 'drawing') && _attrW(c, 'image') == null) &&
                 !(fieldRuns.contains(node) && (_isW(c, 'fldChar') || _isW(c, 'instrText'))));
         final XmlElement? rPr = _childW(node, 'rPr');
         if (rPr != null) _removeChildrenW(rPr, 'rPrChange');
@@ -351,6 +418,7 @@ extension on WoDocument {
     final int n = fragment._blocks.length;
     final String? w14 = n > 1 ? _ensureW14(_rootOf(target) ?? _root) : null;
     final bool foreign = !identical(fragment._source, this);
+    final String part = _partOf(target);
     return _record(edit, target, target, (List<XmlElement> working) {
       final XmlElement q = working.first;
       final List<XmlElement> pasted = <XmlElement>[
@@ -362,7 +430,13 @@ extension on WoDocument {
           _adoptReferences(p, fragment, lists);
         }
       }
-      if (fragment._fitTables && pasted.any((XmlElement p) => _isW(p, 'tbl'))) {
+      if (fragment._images.isNotEmpty) {
+        final ({int width, int height}) space = (width: _widthFor(edit.paragraph), height: _sectionHeight(edit.paragraph));
+        for (final XmlElement p in pasted) {
+          _placePictures(p, fragment, part, space);
+        }
+      }
+      if (fragment._fit && pasted.any((XmlElement p) => _isW(p, 'tbl'))) {
         final int width = _widthFor(edit.paragraph);
         for (final XmlElement p in pasted) {
           if (_isW(p, 'tbl')) _fitTable(p, width);

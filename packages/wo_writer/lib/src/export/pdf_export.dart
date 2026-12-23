@@ -1,5 +1,7 @@
 // Writes laid out pages as PDF.
 
+import 'dart:typed_data';
+
 import 'package:archive/archive.dart';
 import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_fonts/wo_fonts.dart';
@@ -8,6 +10,7 @@ import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import '../view/page_painter.dart';
+import '../view/pictures.dart';
 
 /// Writes [pages] (of a finished `WoLayoutJob`) as PDF into [output], with
 /// the line and page breaks of the layout. The bundled fonts the layout
@@ -26,7 +29,8 @@ import '../view/page_painter.dart';
 /// written so far). Completes with an error if a font cannot be loaded;
 /// nothing has been written then.
 ///
-/// The pages must not change while the export runs. Drawings are shown as
+/// The pages must not change while the export runs. Pictures are embedded,
+/// JPEG images as they are; other drawings are shown as
 /// placeholders, as in the view; characters the fonts lack (e.g. Chinese)
 /// as boxes.
 Future<bool> woExportPdf(
@@ -38,6 +42,7 @@ Future<bool> woExportPdf(
   bool Function()? isCancelled,
 }) async {
   final Map<String, WxPDFTrueTypeFont> fonts = await _loadFonts(pages);
+  final Map<String, WxPDFGraphicsBitmap> images = await _loadImages(pages);
   final WxPDFGraphicsContext pdf = WxPDFGraphicsContext(output,
       title: title, author: author, creator: 'wxoffice', deflate: (List<int> data) => const ZLibEncoder().encode(data));
   return pdf.generate(
@@ -45,7 +50,7 @@ Future<bool> woExportPdf(
     paperSizeForPage: (int i) => WxPDFPaperSize('', pages[i].width / 20, pages[i].height / 20),
     renderPage: (WxPDFGraphicsContext gc, int i) {
       gc.scale(1 / 20, 1 / 20); // draw in twips
-      WoPdfPagePainter(gc, fonts).drawPage(pages[i], 0, 0);
+      WoPdfPagePainter(gc, fonts, images).drawPage(pages[i], 0, 0);
     },
     onProgress: onProgress,
     isCancelled: isCancelled,
@@ -71,14 +76,43 @@ Future<Map<String, WxPDFTrueTypeFont>> _loadFonts(List<WoPage> pages) async {
   return <String, WxPDFTrueTypeFont>{for (int i = 0; i < list.length; i++) list[i]: fonts[i]};
 }
 
+// The images of the pictures, by part.
+Future<Map<String, WxPDFGraphicsBitmap>> _loadImages(List<WoPage> pages) async {
+  final Map<String, WxPDFGraphicsBitmap> images = <String, WxPDFGraphicsBitmap>{};
+  final Set<String> seen = <String>{};
+  for (final WoPage page in pages) {
+    for (final WoPlacedLine placed in page.contents.expand((WoPlacedContent c) => c.lines)) {
+      for (final WoLayoutBox box in placed.line.boxes) {
+        final String? part = box.object?.picture?.part;
+        if (part == null || !seen.add(part)) continue;
+        final Uint8List? bytes = placed.paragraph.document.package.bytesOf(part);
+        final WoImageData? image = bytes == null ? null : WoImageData.read(bytes);
+        if (image == null) continue;
+        if (image.format == WoImageFormat.jpeg && image.components != 4) {
+          images[part] = WxPDFGraphicsBitmap.fromJPEG(image.bytes, image.width, image.height, components: image.components);
+          continue;
+        }
+        final WxBitmap? bitmap = await woDecodeImage(bytes);
+        if (bitmap != null) images[part] = WxPDFGraphicsBitmap.fromBitmap(bitmap);
+      }
+    }
+  }
+  return images;
+}
+
 /// Draws pages into a PDF whose unit is a twip, see [woExportPdf].
 class WoPdfPagePainter extends WxPagePainter {
-  /// [_fonts] are the fonts to embed by their file ([WxBundledResources.fontFile]).
-  WoPdfPagePainter(this._pdf, this._fonts)
+  /// [_fonts] are the fonts to embed by their file ([WxBundledResources.fontFile]),
+  /// [_images] the images by their part ([WoPicture.part]).
+  WoPdfPagePainter(this._pdf, this._fonts, [this._images = const <String, WxPDFGraphicsBitmap>{}])
       : super(_pdf, unitsPerTwip: 1, minThickness: 5, wholePixels: false);
 
   final WxPDFGraphicsContext _pdf;
   final Map<String, WxPDFTrueTypeFont> _fonts;
+  final Map<String, WxPDFGraphicsBitmap> _images;
+
+  @override
+  WxGraphicsBitmap? imageOf(WoPicture picture) => _images[picture.part];
 
   @override
   void drawText(WoLayoutBox box, double x, double baseline) {

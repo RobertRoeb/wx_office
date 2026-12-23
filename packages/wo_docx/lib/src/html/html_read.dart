@@ -15,18 +15,45 @@ part of '../../wo_docx.dart';
 /// | `b`, `i`, `u`, `s`, `sub`, `sup`, `font`, CSS | character formatting |
 ///
 /// Formatting comes from tags, `style` attributes and simple rules of style
-/// sheets. Links give their text; pictures, scripts, form fields and
-/// everything hidden are left out. Nothing the HTML refers to is loaded. (In
+/// sheets. Links give their text; scripts, form fields and
+/// everything hidden are left out. (In
 /// browsers, the parser is loaded at the first call; the future completes
 /// with an error if that fails.)
+///
+/// Pictures are taken if the HTML holds them (`data:` URLs). For others,
+/// [loadImage] is asked with their URL; without it, or where it gives null,
+/// they are left out. Nothing the HTML refers to is loaded here.
 ///
 /// A text that is one plain paragraph is inserted into the line. If the last
 /// paragraph is a list item, a heading or has other formatting of its own,
 /// its paragraph mark is part of the fragment (unless the HTML says that
 /// only a part of the paragraph was copied).
-Future<WoFragment?> woFragmentFromHtml(String html) async {
-  final String? xml = _HtmlReader().read(await parseHtml(html));
-  return xml == null ? null : (WoFragment.fromXml(xml).._fitTables = true);
+Future<WoFragment?> woFragmentFromHtml(String html, {Future<Uint8List?> Function(String url)? loadImage}) async {
+  final html_dom.Document page = await parseHtml(html);
+  final _HtmlReader reader = _HtmlReader();
+  for (final html_dom.Element img in page.getElementsByTagName('img')) {
+    final String? url = img.attributes['src'];
+    if (url == null || reader._images.containsKey(url)) continue;
+    final Uint8List? bytes = url.startsWith('data:') ? _dataOf(url) : await loadImage?.call(url);
+    final WoImageData? image = bytes == null ? null : WoImageData.read(bytes);
+    if (image != null) reader._images[url] = (key: 'image${reader._images.length + 1}', image: image);
+  }
+  final String? xml = reader.read(page);
+  return xml == null
+      ? null
+      : (WoFragment._read(xml, <String, WoImageData>{
+          for (final ({String key, WoImageData image}) i in reader._images.values) i.key: i.image,
+        })
+          .._fit = true);
+}
+
+// The bytes of a `data:` URL.
+Uint8List? _dataOf(String url) {
+  try {
+    return UriData.parse(url.replaceAll(RegExp(r'\s'), '')).contentAsBytes();
+  } on FormatException {
+    return null;
+  }
 }
 
 // The character formatting at a place in the HTML; what is null or false is
@@ -108,6 +135,7 @@ class _HtmlParagraph {
   final String? align;
   final int? line;
   final List<(String, StringBuffer)> runs = <(String, StringBuffer)>[];
+  final List<String> pictures = <String>[]; // for each [woObjectCharacter]
   int breaks = 0; // `<br>`, dropped at the end of the paragraph
   bool afterSpace = true; // a space here is dropped
 
@@ -151,6 +179,8 @@ class _HtmlCell {
 }
 
 class _HtmlReader {
+  // the images there are, by URL
+  final Map<String, ({String key, WoImageData image})> _images = <String, ({String key, WoImageData image})>{};
   final _StyleSheet _sheet = _StyleSheet();
   final StringBuffer _head = StringBuffer();
   final Set<String> _styles = <String>{};
@@ -165,7 +195,7 @@ class _HtmlReader {
   static const int _maxDepth = 300;
 
   static const Set<String> _skipped = <String>{
-    'head', 'script', 'style', 'template', 'noscript', 'title', 'meta', 'link', 'xml', 'svg', 'math', 'canvas', 'img', //
+    'head', 'script', 'style', 'template', 'noscript', 'title', 'meta', 'link', 'xml', 'svg', 'math', 'canvas', //
     'picture', 'video', 'audio', 'object', 'iframe', 'embed', 'select', 'textarea', 'input', 'button', 'datalist', 'rp', 'rt',
     'colgroup', 'col',
   };
@@ -228,6 +258,10 @@ class _HtmlReader {
     if (wordList == 'ignore') return; // the number of a list of Word, as text
     if (tag == 'br') {
       _break(e, css, outer, flow);
+      return;
+    }
+    if (tag == 'img') {
+      _image(e, css, outer, flow);
       return;
     }
     if (tag == 'table') {
@@ -555,8 +589,31 @@ class _HtmlReader {
 
   static final RegExp _white = RegExp(r'[ \t\r\n\f]+');
 
+  void _image(html_dom.Element e, Map<String, String> css, _HtmlStyle style, _HtmlFlow flow) {
+    final ({String key, WoImageData image})? there = _images[e.attributes['src']];
+    if (there == null) return;
+    int? size(String name) {
+      final int? twips = _twips(css[name], style);
+      if (twips != null) return twips > 0 ? twips * _emuPerTwip : null;
+      final int? pixels = _int(e.attributes[name]);
+      return pixels != null && pixels > 0 ? (pixels * _px * _emuPerInch / 72).round() : null;
+    }
+
+    int? width = size('width');
+    int? height = size('height');
+    // tracking pixels
+    if ((width ?? there.image.width * 9525) < 3 * 9525 && (height ?? there.image.height * 9525) < 3 * 9525) return;
+    final bool sideways = there.image.orientation >= 5;
+    final double ratio = sideways ? there.image.height / there.image.width : there.image.width / there.image.height;
+    width ??= height == null ? null : (height * ratio).round();
+    height ??= width == null ? null : (width / ratio).round();
+    final _HtmlParagraph p = _paragraph(style, flow);
+    p.pictures.add(WoFragment._pictureXml(there.key, there.image, width: width, height: height, description: e.attributes['alt']));
+    _put(woObjectCharacter, style, flow);
+  }
+
   void _text(String data, _HtmlStyle style, _HtmlFlow flow) {
-    String text = data;
+    String text = data.replaceAll(woObjectCharacter, '');
     if (style.pre) {
       text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replaceAll('\f', '');
       if (text.isEmpty || flow.open == null && text.trim().isEmpty && !text.contains('\u00A0')) return;
@@ -668,7 +725,7 @@ class _HtmlReader {
     if (pPr.isNotEmpty) out.write('<w:pPr>$pPr</w:pPr>');
     if (!empty) {
       for (final (String rPr, StringBuffer content) in p.runs) {
-        _run(out, rPr, content.toString());
+        _run(out, rPr, content.toString(), p.pictures);
       }
       flow.hasText = true;
     }
@@ -678,10 +735,10 @@ class _HtmlReader {
       ..longest = max(flow.longest, text.length);
   }
 
-  static void _run(StringBuffer out, String rPr, String content) {
+  static void _run(StringBuffer out, String rPr, String content, List<String> pictures) {
     if (content.isEmpty) return;
     out.write('<w:r>$rPr');
-    for (final Match m in RegExp('[\t\n\f\u00AD\u2011]|[^\t\n\f\u00AD\u2011]+').allMatches(content)) {
+    for (final Match m in RegExp('[\t\n\f\u00AD\u2011\uFFFC]|[^\t\n\f\u00AD\u2011\uFFFC]+').allMatches(content)) {
       final String part = m.group(0)!;
       switch (part) {
         case '\t':
@@ -690,6 +747,8 @@ class _HtmlReader {
           out.write('<w:br/>');
         case '\f':
           out.write('<w:br w:type="page"/>');
+        case woObjectCharacter:
+          out.write(pictures.removeAt(0));
         case '\u00AD':
           out.write('<w:softHyphen/>');
         case '\u2011':

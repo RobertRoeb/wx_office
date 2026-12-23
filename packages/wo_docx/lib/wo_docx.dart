@@ -54,6 +54,7 @@ part 'src/model/toc_edit.dart';
 part 'src/model/fragment.dart';
 part 'src/model/para_ids.dart';
 part 'src/model/paragraph.dart';
+part 'src/model/picture.dart';
 part 'src/model/properties.dart';
 part 'src/model/wml.dart';
 part 'src/package.dart';

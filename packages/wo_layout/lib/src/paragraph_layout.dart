@@ -293,8 +293,8 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
       if (object != null) {
         objects[shown] = switch (object.kind) {
           // the line above notes: two inches, or as wide as the text
-          'separator' => (kind: object.kind, width: width < 2880 ? width : 2880, height: null, floating: false),
-          'continuationSeparator' => (kind: object.kind, width: width, height: null, floating: false),
+          'separator' => (kind: object.kind, width: width < 2880 ? width : 2880, height: null, floating: false, picture: null),
+          'continuationSeparator' => (kind: object.kind, width: width, height: null, floating: false, picture: null),
           _ => object,
         };
       }

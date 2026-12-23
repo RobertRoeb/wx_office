@@ -55,6 +55,10 @@ abstract class WxPagePainter {
   /// Draws the text of [box] with its left end at [x].
   void drawText(WoLayoutBox box, double x, double baseline);
 
+  /// The image of [picture], null if there is none (yet): a placeholder is
+  /// drawn instead.
+  WxGraphicsBitmap? imageOf(WoPicture picture) => null;
+
   /// Called for the spaces between words; draws nothing.
   void drawSpace(WoLayoutBox box, double x, double baseline) {}
 
@@ -327,7 +331,37 @@ abstract class WxPagePainter {
     }
   }
 
-  // A placeholder for a drawing: a grey box with a cross, as large as the
+  // Draws [image] into the box, cropped, mirrored and turned as [picture]
+  // says.
+  void _drawPicture(WoPicture picture, WxGraphicsBitmap image, double x, double y, double width, double height) {
+    final ({double left, double top, double right, double bottom}) crop = picture.crop;
+    final bool cropped = crop.left != 0 || crop.top != 0 || crop.right != 0 || crop.bottom != 0;
+    final bool turned = picture.rotation != 0 || picture.flipHorizontal || picture.flipVertical;
+    // the picture before it is turned
+    final double w = picture.isSideways ? height : width;
+    final double h = picture.isSideways ? width : height;
+    if (turned || cropped) gc.pushState();
+    double left = x;
+    double top = y;
+    if (turned) {
+      gc.translate(x + width / 2, y + height / 2);
+      gc.rotate(picture.rotation * pi / 180);
+      gc.scale(picture.flipHorizontal ? -1 : 1, picture.flipVertical ? -1 : 1);
+      left = -w / 2;
+      top = -h / 2;
+    }
+    if (cropped) gc.clip(left, top, w, h);
+    final double wholeWidth = w / (1 - crop.left - crop.right);
+    final double wholeHeight = h / (1 - crop.top - crop.bottom);
+    gc.drawBitmap(image, left - crop.left * wholeWidth, top - crop.top * wholeHeight, wholeWidth, wholeHeight);
+    if (turned || cropped) gc.popState();
+    if (_pale) {
+      gc.setBrush(WxBrush(WxColour(255, 255, 255, alpha: 140)));
+      gc.drawRectangle(x, y, width, height);
+    }
+  }
+
+  // A picture, or a placeholder for a drawing: a grey box with a cross, as large as the
   // drawing; a small frame for objects without a size (symbols, footnote
   // references). Floating drawings are not placed yet.
   void _drawObject(WoLayoutBox box, double x, double baseline) {
@@ -346,6 +380,12 @@ abstract class WxPagePainter {
     final double height = _pixels(heightTwips);
     if (width < 1 || height < 1) return;
     final double y = baseline - height;
+    final WoPicture? picture = object?.picture;
+    final WxGraphicsBitmap? image = picture == null ? null : imageOf(picture);
+    if (image != null) {
+      _drawPicture(picture!, image, x, y, width, height);
+      return;
+    }
     gc.setPen(WxPen(WxColour(0xa0, 0xa0, 0xa0), width: minThickness.round()));
     gc.setBrush(WxBrush(WxColour(0xf0, 0xf0, 0xf0)));
     gc.drawRectangle(x, y, width, height);

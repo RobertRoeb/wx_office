@@ -20,8 +20,9 @@ final WxDataFormat woFragmentFormat = WxDataFormat.fromId('org.wxoffice.fragment
 
 /// The data for selected text: [fragment], if there is one, for wxoffice (in
 /// this and in other windows and programs) and as HTML for word processors
-/// and browsers, and [text] for all others.
-WxDataObject woTextData(String text, WoFragment? fragment) {
+/// and browsers, and [text] for all others. [bitmap]: the image, if a picture
+/// alone is selected, for graphics programs.
+WxDataObject woTextData(String text, WoFragment? fragment, {WxBitmap? bitmap}) {
   final WxDataObjectComposite data = WxDataObjectComposite();
   _given = null;
   if (fragment != null) {
@@ -30,7 +31,8 @@ WxDataObject woTextData(String text, WoFragment? fragment) {
     data.add(WxCustomDataObject(woFragmentFormat)..setCustomData(bytes), preferred: true);
     data.add(WxHTMLDataObject(fragment.toHtml()));
   }
-  data.add(WxTextDataObject(text));
+  if (bitmap != null) data.add(WxBitmapDataObject(bitmap));
+  if (text.isNotEmpty || fragment == null) data.add(WxTextDataObject(text));
   return data;
 }
 
@@ -42,26 +44,84 @@ enum WoTextFormats {
   /// HTML, plain text.
   standard,
 
+  /// An image.
+  picture,
+
   /// Plain text only.
   plain,
 }
 
-/// Receives text given with [woTextData] or by another program.
+// The names of image files on the clipboard, the best one first: their data
+// is taken as it is (wxWidgets gives bitmaps only as pixels). In
+// browsers, images are always PNG files.
+final List<WxDataFormat> _imageFormats = <WxDataFormat>[
+  if (wxUsesNative())
+    for (final String name in wxIsMac()
+        ? const <String>['public.jpeg', 'public.png']
+        : wxIsMSW()
+            ? const <String>['JFIF', 'PNG']
+            : const <String>['image/jpeg'])
+      WxDataFormat.fromId(name),
+];
+
+// Images Word puts beside the HTML in a temporary folder, the only files that
+// are read for HTML: it may come from any web page.
+Future<Uint8List?> _wordImage(String url) async {
+  if (!wxUsesNative() || !url.startsWith('file:') || !url.toLowerCase().contains('/msohtmlclip')) return null;
+  try {
+    // Word writes file:////Users/… on the Mac
+    final Uri uri = Uri.parse(url.replaceFirst(RegExp('^file:/*'), 'file:///'));
+    if (uri.pathSegments.contains('..')) return null;
+    return await WxLocalFileStore.fileOf(uri.toFilePath()).read();
+  } on Object {
+    return null; // not there (any more), or not allowed
+  }
+}
+
+/// Receives text and pictures given with [woTextData] or by another program.
 ///
 /// ```dart
-/// final WoTextReceiver received = WoTextReceiver();
-/// if (await clipboard.getDataAsync(received.data)) {
-///   await received.read();
-///   final WoFragment? fragment = received.fragment;   // null: take received.text
-/// }
+/// final WoTextReceiver? received = await WoTextReceiver.from(clipboard, WoTextFormats.all);
+/// final WoFragment? fragment = received?.fragment;   // null: take received.text
 /// ```
 class WoTextReceiver {
+  /// Takes the best data on the open [clipboard], beginning with [formats];
+  /// null if there is nothing that can be used. The clipboard is read
+  /// at once, before the first await (see [WxClipboard]).
+  static Future<WoTextReceiver?> from(WxClipboard clipboard, WoTextFormats formats) async {
+    WoTextFormats? next = formats;
+    while (next != null) {
+      final WoTextReceiver received = WoTextReceiver(formats: next);
+      if (await clipboard.getDataAsync(received.data)) {
+        await received.read();
+        next = received.otherFormats;
+        if (next == null) return received;
+      } else {
+        next = switch (next) {
+          WoTextFormats.all || WoTextFormats.standard => WoTextFormats.picture,
+          WoTextFormats.picture => formats == WoTextFormats.picture ? null : WoTextFormats.plain,
+          WoTextFormats.plain => null,
+        };
+      }
+    }
+    return null;
+  }
+
   /// Creates a receiver for one paste.
-  WoTextReceiver({WoTextFormats formats = WoTextFormats.all}) {
+  WoTextReceiver({WoTextFormats formats = WoTextFormats.all}) : _formats = formats {
+    if (formats == WoTextFormats.picture) {
+      for (final WxCustomDataObject file in _imageFiles) {
+        data.add(file);
+      }
+      data.add(_bitmap);
+      return;
+    }
     if (formats == WoTextFormats.all) data.add(_custom, preferred: true);
     if (formats != WoTextFormats.plain) data.add(_html);
     data.add(_text);
   }
+
+  final WoTextFormats _formats;
 
   /// The object to be filled.
   final WxDataObjectComposite data = WxDataObjectComposite();
@@ -70,12 +130,17 @@ class WoTextReceiver {
   final WxHTMLDataObject _html = WxHTMLDataObject('');
   final WxTextDataObject _text = WxTextDataObject('');
 
+  final List<WxCustomDataObject> _imageFiles = <WxCustomDataObject>[
+    for (final WxDataFormat format in _imageFormats) WxCustomDataObject(format),
+  ];
+  late final WxBitmapDataObject _bitmap = WxBitmapDataObject(WxBitmap(1, 1));
+
   bool get _isHtml => data.getReceivedFormat().getType() == wxDF_HTML;
 
   bool get _isFormatted => data.getReceivedFormat().getId() == woFragmentFormat.getId();
 
   /// The formatted text, null if plain [text] was received, or if it cannot
-  /// be read (see [otherFormats]) or has no text (HTML of a picture).
+  /// be read (see [otherFormats]). A picture for [WoTextFormats.picture].
   WoFragment? get fragment => _fragment;
   WoFragment? _fragment;
 
@@ -91,7 +156,8 @@ class WoTextReceiver {
   bool _failed = false;
 
   Future<WoFragment?> _readFragment() async {
-    if (_isHtml) return woFragmentFromHtml(_html.getHTML());
+    if (_formats == WoTextFormats.picture) return _readPicture();
+    if (_isHtml) return woFragmentFromHtml(_html.getHTML(), loadImage: _wordImage);
     if (!_isFormatted) return null;
     final Uint8List bytes = _custom.getCustomData();
     final ({Uint8List bytes, WoFragment fragment})? given = _given;
@@ -105,13 +171,38 @@ class WoTextReceiver {
     }
   }
 
+  Future<WoFragment?> _readPicture() async {
+    final String id = data.getReceivedFormat().getId();
+    for (int i = 0; i < _imageFiles.length; i++) {
+      if (_imageFormats[i].getId() != id) continue;
+      final WoImageData? image = WoImageData.read(_imageFiles[i].getCustomData());
+      if (image != null) return WoFragment.picture(image);
+    }
+    if (!wxUsesNative()) {
+      final Uint8List? bytes = _bitmap.getData(WxDataFormat(wxDF_BITMAP));
+      final WoImageData? image = bytes == null ? null : WoImageData.read(bytes);
+      if (image != null) return WoFragment.picture(image);
+    }
+    final WxBitmap? bitmap = _bitmap.getBitmap();
+    if (bitmap == null || !await bitmap.waitUntilOk()) return null;
+    final WxImage? pixels = await bitmap.convertToImage();
+    return pixels == null
+        ? null
+        : WoFragment.picture(WoImageData.fromPixels(pixels.getWidth(), pixels.getHeight(), pixels.getRGBA()));
+  }
+
   /// The formats to try if the text received could not be read (it is in the
-  /// format of another version of wxoffice); null if it could.
+  /// format of another version of wxoffice, or the HTML of a picture that is
+  /// not in it); null if it could.
   WoTextFormats? get otherFormats => _failed
       ? WoTextFormats.plain
       : _isFormatted && fragment == null
           ? WoTextFormats.standard
-          : null;
+          : _isHtml && fragment == null
+              ? WoTextFormats.picture
+              : _formats == WoTextFormats.picture && fragment == null
+                  ? WoTextFormats.plain
+                  : null;
 
   /// The plain text, if that was received.
   String get text => _text.getText();

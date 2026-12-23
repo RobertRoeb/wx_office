@@ -110,6 +110,8 @@ class WoDocument {
   // Changes so far (for the labels of lists, which are kept until the
   // next change), the definitions of the numbering part and the labels.
   int _changes = 0;
+  // image parts added by edits
+  final Set<String> _addedImages = <String>{};
   // the root of the part that is being edited
   XmlElement? _editRoot;
   _WoNumbering? _numberingDefinitions;
@@ -307,7 +309,7 @@ class WoDocument {
     if (_modified) {
       ensureParaIds();
     }
-    return package.save();
+    return package.save(omit: _unusedImages());
   }
 
   // Notes a change of the XML around [node] (in the main part, a header or

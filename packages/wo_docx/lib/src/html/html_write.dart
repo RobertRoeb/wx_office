@@ -31,6 +31,9 @@ class _HtmlWriter {
   // The open lists, outermost first: `ul` or `ol`, each with an open item.
   final List<String> _lists = <String>[];
 
+  // The pictures for the object characters of the paragraph being written.
+  final List<String> _pictures = <String>[];
+
   void write() {
     final List<XmlElement> blocks = fragment._blocks;
     if (blocks.length == 1) {
@@ -136,8 +139,9 @@ class _HtmlWriter {
     final List<(WoRunFormat, StringBuffer)> pieces = <(WoRunFormat, StringBuffer)>[];
     for (final WoRun run in paragraph.runs) {
       final WoRunFormat format = document.formats.runFormat(paragraph, run);
+      if (format.hidden) continue;
       final String content = _textOf(run);
-      if (format.hidden || content.isEmpty) continue;
+      if (content.isEmpty) continue;
       if (pieces.isEmpty || pieces.last.$1 != format) pieces.add((format, StringBuffer()));
       pieces.last.$2.write(content);
     }
@@ -149,14 +153,21 @@ class _HtmlWriter {
   }
 
   // The text of [run], symbols of the symbol fonts as Unicode.
-  static String _textOf(WoRun run) {
+  String _textOf(WoRun run) {
     final String text = run.text;
     if (!text.contains(woObjectCharacter)) return text;
     final StringBuffer out = StringBuffer();
     for (final XmlElement e in run._element.childElements) {
       if (!_isW(e, 'sym')) {
         final String part = WoRun._textOfElement(e);
-        if (part != woObjectCharacter) out.write(part);
+        if (part != woObjectCharacter) {
+          out.write(part);
+        } else if (_isW(e, 'drawing')) {
+          final String? picture = _picture(e);
+          if (picture == null) continue;
+          _pictures.add(picture);
+          out.write(woObjectCharacter);
+        }
         continue;
       }
       final int? code = int.tryParse(_attrW(e, 'char') ?? '', radix: 16);
@@ -166,6 +177,21 @@ class _HtmlWriter {
       out.writeCharCode((font.contains('wingdings') ? _wingdings : _symbol)[c] ?? (code == c ? c : 0x25A1));
     }
     return out.toString();
+  }
+
+  // A picture of the fragment (see [_setPicture]) as `<img>`, which holds the
+  // image. Cropped pictures are shown whole; browsers turn photos upright
+  // themselves.
+  String? _picture(XmlElement e) {
+    final WoImageData? image = fragment._images[_attrW(e, 'image')];
+    if (image == null) return null;
+    final List<double> crop = (_attrW(e, 'crop') ?? '0,0,0,0').split(',').map((String c) => int.parse(c) / 100000).toList();
+    double width = int.parse(_attrW(e, 'cx')!) / 9525 / max(0.01, 1 - crop[0] - crop[2]);
+    double height = int.parse(_attrW(e, 'cy')!) / 9525 / max(0.01, 1 - crop[1] - crop[3]);
+    if (image.orientation >= 5) (width, height) = (height, width);
+    final String description = _attrW(e, 'descr') ?? '';
+    return '<img width="${width.round()}" height="${height.round()}" alt="${_escape(description)}" '
+        'src="data:${image.format.contentType};base64,${base64.encode(image.bytes)}">';
   }
 
   void _span(WoRunFormat f, String text, {required bool first, required bool last, required bool heading}) {
@@ -206,7 +232,7 @@ class _HtmlWriter {
   // Tabs, breaks, and spaces that HTML would drop: several, and one at the
   // start ([first]) or the end ([last]) of the paragraph.
   void _text(String text, {required bool first, required bool last}) {
-    for (final Match m in RegExp('\t+| {2,}|^ | \$|[\n\f\x0E]|[^\t\n\f\x0E ]+(?: [^\t\n\f\x0E ]+)*| ').allMatches(text)) {
+    for (final Match m in RegExp('\t+| {2,}|^ | \$|[\n\f\x0E\uFFFC]|[^\t\n\f\x0E\uFFFC ]+(?: [^\t\n\f\x0E\uFFFC ]+)*| ').allMatches(text)) {
       final String part = m.group(0)!;
       switch (part[0]) {
         case '\t':
@@ -215,6 +241,8 @@ class _HtmlWriter {
           out.write('<br>');
         case '\f':
           out.write('<br clear="all" style="mso-special-character:line-break;page-break-before:always">');
+        case woObjectCharacter:
+          out.write(_pictures.removeAt(0));
         case '\x0E':
           break;
         case ' ' when part.length > 1 || first && m.start == 0 || last && m.end == text.length:

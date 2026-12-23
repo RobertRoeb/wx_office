@@ -267,14 +267,41 @@ class WoDocxPackage {
 
   /// The package as the bytes of a .docx file: all entries in their order,
   /// unchanged entries with the same bytes as when read, XML parts marked
-  /// with [markXmlChanged] written from their trees.
-  Uint8List save() {
+  /// with [markXmlChanged] written from their trees. The parts [omit] are
+  /// left out, with their content types and the relationships to them; they
+  /// stay in this package.
+  Uint8List save({Set<String> omit = const <String>{}}) {
     final Archive archive = Archive();
     for (final _WoZipEntry entry in _entries) {
+      if (omit.contains(entry.name)) continue;
+      if (omit.isNotEmpty && (entry.name == contentTypesPart || entry.name.endsWith('.rels'))) {
+        final Uint8List? without = _without(entry.name, omit);
+        if (without != null) {
+          archive.addFile(entry._toArchive(without));
+          continue;
+        }
+      }
       final _WoXmlPart? xml = _xmlParts[entry.name];
       archive.addFile(entry._toArchive(xml != null && xml.changed ? xml.encode() : entry.bytes));
     }
     return ZipEncoder().encodeBytes(archive);
+  }
+
+  // The content types or relationships [name] without the parts [omit]; null
+  // if they do not mention them.
+  Uint8List? _without(String name, Set<String> omit) {
+    final XmlDocument document = _parseXml(bytesOf(name)!, name);
+    // word/_rels/document.xml.rels -> word/document.xml
+    final String source = name.replaceFirst('_rels/', '').replaceFirst(RegExp(r'\.rels$'), '');
+    final int before = document.rootElement.children.length;
+    document.rootElement.children.removeWhere((XmlNode node) {
+      if (node is! XmlElement || node.getAttribute('TargetMode') == 'External') return false;
+      final String? target = node.getAttribute('Target');
+      final String? part = node.getAttribute('PartName');
+      return part != null && omit.contains(woResolvePartName('', part)) ||
+          target != null && omit.contains(woResolvePartName(source, target));
+    });
+    return document.rootElement.children.length == before ? null : utf8.encode(document.toXmlString());
   }
 }
 

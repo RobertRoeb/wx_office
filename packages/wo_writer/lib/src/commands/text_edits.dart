@@ -222,12 +222,13 @@ WoFragment? woSelectedFragment(WoDocument document, WoViewSelection selection) {
 /// Paste of formatted text: replaces the selection by [fragment]. Returns
 /// the selection after it (the caret behind the text). See
 /// [woDeleteBackward] for the exception.
-WoTextSelection woPasteFragment(WoHistory history, WoViewSelection selection, WoFragment fragment) {
+/// [label] is the name of the undo step.
+WoTextSelection woPasteFragment(WoHistory history, WoViewSelection selection, WoFragment fragment, {String? label}) {
   final WoTextMap map = selection.map;
   final bool forward = map.compare(selection.anchor, selection.caret) <= 0;
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
-  final WoTextPoint after = history.transact(woTrMark('Paste'), () {
+  final WoTextPoint after = history.transact(label ?? woTrMark('Paste'), () {
     final WoTextPoint at = _deleteSelected(history, selection, start, end);
     return history.apply(WoInsertFragment(at.paragraph, at.offset, fragment)).caret;
   }, selection: woSelectionOf(selection));

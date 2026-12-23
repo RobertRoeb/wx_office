@@ -2522,7 +2522,7 @@ Split into steps on 2026-12-23; the order may change.
     - Limits: pictures are left out. Web: the Paste button in another tab
       gets no own format from the Clipboard API (HTML since M9.3). Flutter: the own
       format only within the program.
-- ☐ M9.2 Drag and drop with these formats: from other windows and programs
+- ☐ M9.2 Drag and drop with these formats (also images): from other windows and programs
   into the text, and out of the view (`WxDropTarget`, `WxDropSource`). Until
   now the drag is made by the view itself and stays in it.
 - ☑ M9.3 HTML (2026-12-23): copy to and paste from other programs.
@@ -2554,13 +2554,47 @@ Split into steps on 2026-12-23; the order may change.
       (`mso-border-alt`) and `line-height: normal` of Word, spaces at the
       edge of a part of a paragraph, headings bold in Word (it takes
       `font-weight` of headings only from a style sheet).
-    - Limits: links give only their text; no pictures (M9.5); number formats
+    - Limits: links give only their text; number formats
       and first numbers of lists are not read; Flutter: HTML only within
       the program.
 - ☐ M9.4 RTF (`WxCustomDataObject`: `public.rtf`, `Rich Text Format`,
   `text/rtf`).
-- ☐ M9.5 Images: paste and drop into the document.
-- ☐ M9.6 Files dropped on the window: open in a new window, or here if the
+- ☑ M9.5 Images (2026-12-23): pictures are shown, copied and pasted, and
+  inserted from files. Until now they were grey placeholders. Dropping them
+  into the document needs the drop target of M9.2 (files: M9.6).
+    - `wo_docx/lib/src/model/picture.dart`: `WoImageData` (reads the headers
+      of PNG, JPEG with Exif, GIF, BMP; makes PNG files of pixels),
+      `WoPicture` (`WoObject.picture`: part, rotation, mirrored, cropped).
+      `WoFragment` holds pictures with their images; `WoFragment.picture()`.
+      Natural size by the resolution, not larger than the text area. Photos
+      lying on their side in the file are turned in the document (`a:xfrm`),
+      the file stays as it is. An image that is there already is used again;
+      image parts of undone or deleted pictures are not saved.
+    - View: `view/pictures.dart` decodes on demand (60 million pixels are
+      kept). A click selects a picture, a second one drags it. PDF: JPEG
+      images as they are, others as pixels.
+    - Clipboard: a picture is taken as its file where there is one
+      (`public.jpeg`, `PNG`, …), else as bitmap. HTML with `data:` images
+      both ways; in Native also the temporary image files of Word. An image
+      copied in a browser (HTML with an address only) comes from the bitmap.
+      Nothing is loaded from the web.
+    - Insert > Picture > From file. Word count: pictures and note marks are
+      no words.
+    - Fix: text after `mc:AlternateContent` in a copied paragraph was cut at
+      the wrong place.
+    - wxDart (all ports): `wxLoadBitmapFromData()`,
+      `WxPDFGraphicsBitmap.fromJPEG()`; `WxClipboard.getDataAsync()` can be
+      called for other formats without another question of the browser.
+    - Tests: `picture_test.dart` in wo_docx (also in Chrome) and apps/office.
+      Checked in Chrome (open, select, copy, paste), in Native on macOS
+      (paste TIFF and JPEG, copy), the saved file in Word and LibreOffice.
+      Not tested: Windows, Linux, pasting pictures from and into Word.
+    - Limits: floating pictures stay placeholders (M9b), as do EMF, WMF, TIFF
+      and SVG; no resizing with the mouse; not from a URL; effects are lost
+      when copying; the line height ignores `wp:effectExtent`, which Word
+      adds; a copied picture goes to graphics programs as a bitmap only if it
+      is neither turned nor cropped, and not from Web.
+- ☐ M9.6 Files dropped on the window: images into the text; documents open in a new window, or here if the
   document is new and empty.
 
 ## M9b

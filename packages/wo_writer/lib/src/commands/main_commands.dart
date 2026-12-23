@@ -126,6 +126,9 @@ abstract interface class WoMainCommandHost {
   /// Inserts the text on the clipboard without its formatting.
   void pasteText();
 
+  /// Asks for an image file and inserts it at the caret.
+  void insertPictureFromFile();
+
   /// Character formatting: gives the selected text [format]; with nothing
   /// selected, the text typed next.
   void formatCharacters(WoCharacterFormat format);
@@ -758,7 +761,13 @@ class _MainCommandFactory {
             label: woTrMark('Insert table …'),
             icon: 'insert.table',
             execute: host.insertTableOfSize),
-        todoString('insert.picture', woTrMark('Picture'), 'source', icon: 'insert.picture'),
+        WoCommand<String>(
+            id: 'insert.picture',
+            label: woTrMark('Picture'),
+            icon: 'insert.picture',
+            codec: const WoStringParamCodec('source', description: 'file; url is not implemented yet'),
+            execute: (String source) =>
+                source == 'file' ? host.insertPictureFromFile() : _notImplemented(woTrMark('Picture'))),
         todoString('insert.shape', woTrMark('Shape'), 'kind', icon: 'insert.shape'),
         todoString('insert.chart', woTrMark('Chart'), 'kind', icon: 'insert.chart'),
         todo('insert.comment', woTrMark('Comment'), icon: 'insert.comment'),

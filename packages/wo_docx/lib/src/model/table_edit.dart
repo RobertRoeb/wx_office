@@ -312,16 +312,30 @@ extension on WoDocument {
   // The width of the text area of the section of [paragraph]; for a header
   // or footer of the first section that has it.
   int _sectionWidth(WoParagraph paragraph) {
+    final WoSectionProperties section = _sectionFor(paragraph);
+    return (section.pageWidth ?? _defaultSectionWidth) -
+        max<int>(0, section.marginLeft ?? _defaultSectionMargin) -
+        max<int>(0, section.marginRight ?? _defaultSectionMargin);
+  }
+
+  // The height of the text area, in the same way.
+  int _sectionHeight(WoParagraph paragraph) {
+    final WoSectionProperties section = _sectionFor(paragraph);
+    return max(
+        1440,
+        (section.pageHeight ?? 16838) -
+            (section.marginTop ?? _defaultSectionMargin).abs() -
+            (section.marginBottom ?? _defaultSectionMargin).abs());
+  }
+
+  WoSectionProperties _sectionFor(WoParagraph paragraph) {
     final List<WoSection> all = sections;
     final String part = partOf(paragraph);
     final int index = part == mainPart
         ? sectionIndexOf(paragraph)
         : all.indexWhere((WoSection s) =>
             s.properties.headerParts.containsValue(part) || s.properties.footerParts.containsValue(part));
-    final WoSectionProperties section = all[index < 0 ? all.length - 1 : index].properties;
-    return (section.pageWidth ?? _defaultSectionWidth) -
-        max<int>(0, section.marginLeft ?? _defaultSectionMargin) -
-        max<int>(0, section.marginRight ?? _defaultSectionMargin);
+    return all[index < 0 ? all.length - 1 : index].properties;
   }
 
   // The id of the style "Table Grid", added if the document has none.

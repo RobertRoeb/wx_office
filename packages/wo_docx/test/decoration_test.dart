@@ -87,10 +87,10 @@ void main() {
     final WoRun run = d.paragraphs.first.runs.first;
     expect(run.text, '\uFFFCx\uFFFC\uFFFC\uFFFC');
     expect(run.objects, <WoObject>[
-      (kind: 'drawing', width: 2000, height: 1000, floating: false),
-      (kind: 'drawing', width: 1, height: 2, floating: true),
-      (kind: 'pict', width: 1440, height: 720, floating: false),
-      (kind: 'sym', width: null, height: null, floating: false),
+      (kind: 'drawing', width: 2000, height: 1000, floating: false, picture: null),
+      (kind: 'drawing', width: 1, height: 2, floating: true, picture: null),
+      (kind: 'pict', width: 1440, height: 720, floating: false, picture: null),
+      (kind: 'sym', width: null, height: null, floating: false, picture: null),
     ]);
   });
 

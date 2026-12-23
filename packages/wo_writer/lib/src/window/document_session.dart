@@ -76,7 +76,8 @@ class WoDocumentSession {
         paragraphs++;
       }
       characters += text.runes.length;
-      words += text.split(_space).where((String word) => word.isNotEmpty).length;
+      // pictures and note marks are no words
+      words += text.replaceAll(woObjectCharacter, ' ').split(_space).where((String word) => word.isNotEmpty).length;
     }
     return (paragraphs: paragraphs, words: words, characters: characters);
   }

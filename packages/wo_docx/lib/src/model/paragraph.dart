@@ -134,8 +134,10 @@ final class WoHyperlink extends WoInline {
 /// `endnoteReference`; in notes `footnoteRef`, `endnoteRef` for their number
 /// and `separator`, `continuationSeparator`), its size in twips if known, and whether it floats
 /// (an anchored drawing or an absolutely positioned VML shape: not part of
-/// the line).
-typedef WoObject = ({String kind, int? width, int? height, bool floating});
+/// the line). [picture] is the image if it is a picture. The size is that
+/// of the box in the text: of a picture on its side
+/// ([WoPicture.isSideways]), the height of the image is the width.
+typedef WoObject = ({String kind, int? width, int? height, bool floating, WoPicture? picture});
 
 /// A run (`w:r`): text with the same character formatting.
 final class WoRun extends WoInline {
@@ -188,15 +190,15 @@ final class WoRun extends WoInline {
     for (final XmlElement element in _element.childElements) {
       final String local = element.name.local;
       if (element.name.namespaceUri != woNsW) {
-        if (local == 'AlternateContent') result.add(_objectOf('drawing', element));
+        if (local == 'AlternateContent') result.add(_objectOf(document, 'drawing', element));
         continue;
       }
       switch (local) {
         case 'drawing' || 'pict' || 'object':
-          result.add(_objectOf(local, element));
+          result.add(_objectOf(document, local, element));
         case 'sym' || 'footnoteReference' || 'endnoteReference' || 'footnoteRef' || 'endnoteRef' || //
               'separator' || 'continuationSeparator':
-          result.add((kind: local, width: null, height: null, floating: false));
+          result.add((kind: local, width: null, height: null, floating: false, picture: null));
       }
     }
     return result;
@@ -206,7 +208,7 @@ final class WoRun extends WoInline {
 
   // The size of a drawing or VML shape in [element]; the first one found
   // (in mc:AlternateContent the choice comes before the fallback).
-  static WoObject _objectOf(String kind, XmlElement element) {
+  static WoObject _objectOf(WoDocument document, String kind, XmlElement element) {
     for (final XmlElement e in element.descendantElements) {
       final String local = e.name.local;
       if (e.name.namespaceUri == _nsWp && (local == 'inline' || local == 'anchor')) {
@@ -217,11 +219,16 @@ final class WoRun extends WoInline {
         // 635 EMU are one twip
         final int? cx = _int(extent?.getAttribute('cx'));
         final int? cy = _int(extent?.getAttribute('cy'));
+        final int? width = cx == null ? null : (cx + 317) ~/ 635;
+        final int? height = cy == null ? null : (cy + 317) ~/ 635;
+        final WoPicture? picture = document._pictureIn(e);
+        final bool sideways = picture != null && picture.isSideways;
         return (
           kind: kind,
-          width: cx == null ? null : (cx + 317) ~/ 635,
-          height: cy == null ? null : (cy + 317) ~/ 635,
+          width: sideways ? height : width,
+          height: sideways ? width : height,
           floating: local == 'anchor',
+          picture: picture,
         );
       }
       final String? style = e.getAttribute('style');
@@ -230,11 +237,19 @@ final class WoRun extends WoInline {
         final int? height = _cssLength(style, 'height');
         if (width != null && height != null) {
           final bool floating = style.contains('position:absolute') && !style.contains('mso-position-horizontal-relative:char');
-          return (kind: kind, width: width, height: height, floating: floating);
+          final String? id = _attribute(_childNs(e, _nsVml, 'imagedata') ?? e, 'id', woNsR)?.value;
+          final String? part = document._imagePart(e, id);
+          return (
+            kind: kind,
+            width: width,
+            height: height,
+            floating: floating,
+            picture: part == null ? null : WoPicture._(part),
+          );
         }
       }
     }
-    return (kind: kind, width: null, height: null, floating: false);
+    return (kind: kind, width: null, height: null, floating: false, picture: null);
   }
 
   // A length of a CSS style of VML (`width:72pt`) in twips.

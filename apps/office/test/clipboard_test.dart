@@ -77,7 +77,7 @@ void main() {
     // a picture in a page
     give(WxHTMLDataObject('<img src="a.png">'));
     final WoTextReceiver picture = (await receive())!;
-    expect((picture.otherFormats, picture.fragment, picture.text), (null, null, ''));
+    expect((picture.otherFormats, picture.fragment, picture.text), (WoTextFormats.picture, null, ''));
   });
 
   test('a selection without a fragment', () async {
