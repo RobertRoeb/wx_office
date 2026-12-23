@@ -2,6 +2,7 @@
 
 import 'package:wx_dart/wx_dart.dart';
 
+import 'app_icon.g.dart';
 import 'icons.g.dart';
 
 /// The colour that marks the colour bar of colour buttons in the SVG files.
@@ -22,6 +23,16 @@ String wxArtForeground() => _hex(wxGetSystemSettings()
 // the background.
 String _disabledForeground() => _hex(wxGetSystemSettings()
     .selectLightDark(WxColour(0xb4, 0xb4, 0xb4), WxColour(0x6c, 0x6c, 0x6c)));
+
+WxBitmapBundle? _appIcon;
+
+/// Gives [window] the icon of the program for its title bar and the task bar
+/// (wxDart Native on Windows and Linux; macOS takes that of the application,
+/// a browser that of the page).
+void woSetAppIcon(WxTopLevelWindow window) {
+  if (!wxUsesNative()) return;
+  window.setIcons(_appIcon ??= WxBitmapBundle.fromSVG(woAppIconSvg, const WxSize(64, 64)));
+}
 
 /// Whether [name] is an icon of `art/`.
 bool wxHasArt(String name) => woIcons.containsKey(name);

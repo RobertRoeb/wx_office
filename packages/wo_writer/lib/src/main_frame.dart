@@ -48,6 +48,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   WxMainFrame.withDocument(WoDocumentSession document)
       : _session = document,
         super(null, -1, '', size: const WxSize(1200, 800)) {
+    woSetAppIcon(this);
     setTitle(_frameTitle());
     // On a touch device (a phone, a tablet) pages are shown at the width of
     // the view; the zoom can be changed afterwards.
@@ -196,6 +197,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     }
     _statusBar.setWordCount(statistics.words);
     setTitle(_frameTitle());
+    // on macOS a dot in the close button
+    indicateModified(_session.isModified);
   }
 
   // ---- Editing ----

@@ -64,6 +64,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   WxPaintFrame.withSession(WoImageSession session)
       : _session = session,
         super(null, -1, '', size: const WxSize(1200, 800)) {
+    woSetAppIcon(this);
     commands.addAll(woCreatePaintCommands(this));
     _view = WxPaintView(this, state, onPosition: _showPosition);
     // the ribbon after the view, so that the backstage is above it
@@ -139,7 +140,12 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     getSizer()?.layout();
   }
 
-  void _showTitle() => setTitle('${_session.isModified ? '• ' : ''}${_session.name} – wxoffice');
+  // a dot shows changes that are not saved: on macOS in the close button
+  void _showTitle() {
+    final bool dot = _session.isModified && !(wxUsesNative() && wxIsMac());
+    setTitle('${dot ? '• ' : ''}${_session.name} – wxoffice');
+    indicateModified(_session.isModified);
+  }
 
   void _onImageChanged(WoImageRect changed) {
     _showTitle();
