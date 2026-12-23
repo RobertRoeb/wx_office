@@ -28,6 +28,7 @@ mkdir -p build/html
 # older copy from its cache after a new build
 VERSION=$(date +%s)
 sed -E "s/(wxc\.css|wxc\.js|main\.dart\.js)\"/\1?v=$VERSION\"/g" web_html/index.html > build/html/index.html
+cp web_html/*.png build/html/
 cp "$WXDART/lib/web/wx_bridge/wxc.css" build/html/
 cp "$WXDART/lib/web/wx_bridge/wxc.js" build/html/
 # fonts and hyphenation patterns (WxStandardPaths.getResourcesDir() is

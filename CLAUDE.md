@@ -42,6 +42,7 @@ wxDart itself, in all three ports.
   sources in `../wx_dart/ports` if they are there, otherwise pub.dev
 - `wx_dart_port/native`, `wx_dart_port/web` — packages named `wx_dart` that export `wx_dart_native` / `wx_dart_web` from pub.dev, for a clone without a wx_dart checkout (see its README.md)
 - `art/` — SVG icons, one file per group
+- `art/app_icon/` — the icon of the app (two proposals, see its README.md); `apps/office/tool/app_icons.dart` writes it for all platforms
 - `test/corpus/` — .docx test documents
 
 Each package keeps its sources in `lib/src/`, included by `lib/<package>.dart` (as `part` where

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f4e79"/><stop offset=".6" stop-color="#4a3a80"/><stop offset="1" stop-color="#8a4f86"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#ffb27a" stop-opacity=".55"/><stop offset="1" stop-color="#ffb27a" stop-opacity="0"/></radialGradient>
+<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6dc"/><stop offset="1" stop-color="#ecd29a"/></linearGradient>
+<linearGradient id="q" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ecd29a"/><stop offset=".5" stop-color="#fff3d0"/><stop offset="1" stop-color="#fff8e6"/></linearGradient>
+<linearGradient id="f" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffd35a"/><stop offset=".45" stop-color="#f2653c"/><stop offset="1" stop-color="#d23264"/></linearGradient>
+</defs>
+<g id="back">
+<rect width="100" height="100" fill="url(#bg)"/>
+<circle cx="74" cy="38" r="42" fill="url(#glow)"/>
+</g>
+<g id="art" transform="translate(-1 1)">
+<path d="M17 33Q23 30 25 37L35 74L48 41L60 74" stroke="url(#p)" stroke-width="8.500" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(60 74) rotate(20) scale(.43)">
+<path d="M0-26C-26-42-34-92-10-128C-6-137 4-145 14-152C31-118 31-58 0-26Z" fill="url(#f)"/>
+<path d="M0-26Q4-90 14-152C31-118 31-58 0-26Z" fill="#000000" opacity=".12"/>
+<path class="large" d="M3-54Q-10-58-20-68M3-54Q12-58 18-68M5-74Q-9-78-21-89M5-74Q15-78 23-89M7-94Q-6-98-18-109M7-94Q17-98 24-109M9-114Q-2-118-9-128M9-114Q17-118 21-128" stroke="#ffffff" stroke-width="2.200" opacity=".5" fill="none"/>
+<path d="M-9.900 0C-9-50 2-100 11.500-148Q13-151 14.500-148C12-100 12-50 9.900 0A9.900 9.900 0 0 1-9.900 0Z" fill="url(#q)"/>
+</g>
+</g>
+</svg>

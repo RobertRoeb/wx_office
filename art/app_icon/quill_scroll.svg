@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f4e79"/><stop offset=".55" stop-color="#6b4a8c"/><stop offset="1" stop-color="#e07a4b"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".6"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
+<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdf3d6"/><stop offset="1" stop-color="#ecd29a"/></linearGradient>
+<linearGradient id="roll" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c99f5c"/><stop offset=".4" stop-color="#fff0c8"/><stop offset="1" stop-color="#b98a45"/></linearGradient>
+<linearGradient id="f" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffd35a"/><stop offset=".45" stop-color="#f2653c"/><stop offset="1" stop-color="#c42a5a"/></linearGradient>
+</defs>
+<g id="back">
+<rect width="100" height="100" fill="url(#bg)"/>
+<circle cx="56" cy="44" r="50" fill="url(#glow)"/>
+</g>
+<g id="art" transform="translate(2.500 7) scale(.9)">
+<path d="M22 24H68Q65 37 67 50T66 77H24Q26 63 24 50T22 24Z" fill="url(#p)"/>
+<g fill="url(#roll)"><rect x="17" y="18" width="56" height="9" rx="4.500"/><rect x="17" y="73" width="56" height="9" rx="4.500"/></g>
+<g class="small" stroke="#3b2a6b" fill="none" stroke-linecap="round"><path d="M31 43H48M31 58H40" stroke-width="5"/></g>
+<g class="large" stroke="#3b2a6b" fill="none" stroke-linecap="round" stroke-width="2.600"><path d="M31 38q3.500-4 7 0t7 0 7 0M31 50q3.500-4 7 0t7 0M31 62q3.500-4 7 0t4 1"/></g>
+<g transform="translate(42 66) rotate(42) scale(.5)">
+<path d="M0-30C-24-44-32-92-9-128C-5-137 4-145 14-152C29-118 29-60 0-30Z" fill="url(#f)"/>
+<path d="M0-30Q4-90 14-152C29-118 29-60 0-30Z" fill="#000000" opacity=".12"/>
+<path class="large" d="M3-54Q-10-58-18-68M3-54Q12-58 17-68M5-74Q-9-78-19-89M5-74Q15-78 21-89M7-94Q-6-98-16-109M7-94Q17-98 22-109M9-114Q-2-118-8-128M9-114Q17-118 20-128" stroke="#ffffff" stroke-width="2" opacity=".5" fill="none"/>
+<path d="M0-8Q3-80 12-146" stroke="#fff3d0" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M0 2L-5-16Q0-22 5-16Z" fill="#3a2a20"/>
+</g>
+</g>
+</svg>

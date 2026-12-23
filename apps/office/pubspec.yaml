@@ -31,6 +31,8 @@ dev_dependencies:
     path: ../../packages/wo_docx
   wo_layout:
     path: ../../packages/wo_layout
+  # for tool/app_icons.dart
+  image: ^4.5.4
   lints: ^6.0.0
 
 flutter:
