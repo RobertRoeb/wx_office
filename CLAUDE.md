@@ -44,6 +44,7 @@ wxDart itself, in all three ports.
 - `art/` — SVG icons, one file per group
 - `art/app_icon/` — the icon of the app (two proposals, see its README.md); `apps/office/tool/app_icons.dart` writes it for all platforms
 - `test/corpus/` — .docx test documents
+- `samples/` — documents for screenshots (`lake_study.docx`, `skyfest.docx`), written by `python3 samples/make_samples.py` (macOS)
 
 Each package keeps its sources in `lib/src/`, included by `lib/<package>.dart` (as `part` where
 they share private members, otherwise exported).

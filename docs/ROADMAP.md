@@ -25,6 +25,16 @@ documents without losing anything, with identical layout in all three ports.
     open with the same text. Same lines in all but Doc_03 (one line break
     in Aptos text, 2 of 12 lines). Damaged files, protected files and dialogs of Word
     are not tried.
+  - `samples/` (2026-12-24): a scientific paper and a brochure for
+    screenshots. As many pages as in Word; looked at in Web. Gaps found with them:
+    - Borders of paragraphs (`w:pBdr`) are kept but not shown; the header
+      of the paper has a table with a line instead.
+    - Greek letters in Calibri and Cambria overlap the next letter; the
+      paper has them in Times New Roman.
+    - Words are hyphenated at other places than in Word (known, see M2.4).
+    - Text in two columns counts as different in the batch test when the
+      columns are a little higher or lower than in Word (lake_study: 53 %
+      of the lines, 98.6 % of the words): compare the columns on their own.
   - Open: real documents from everyday use (30 to 50, from the user); they
     may stay outside the repository.
 - ☑ (2026-12-23) Correctly move/insert/remove trailing or leading space
