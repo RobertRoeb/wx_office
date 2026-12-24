@@ -293,6 +293,27 @@ void main() {
     expect(of('✓', 'Calibri', rule: 'exact', spacing: 300).height, 300);
   });
 
+  test('Aptos has its own height, not that of the font that stands in for it', () {
+    WoLayoutLine of(String text, String font, {int size = 200}) {
+      final WoRunFormat format = WoRunFormat(font: font, fontOther: font, fontSize: size);
+      return woLayoutParagraph(
+        format: const WoParagraphFormat(),
+        runs: <WoLayoutRun>[if (text.isNotEmpty) (text: text, format: format)],
+        markFormat: format,
+        width: 9000,
+      ).lines.single;
+    }
+
+    for (final String text in <String>['Ag', 'ä', '']) {
+      expect((of(text, 'Aptos').ascent, of(text, 'Aptos').descent), (1880, 562), reason: text);
+    }
+    expect(of('Ag', 'Aptos', size: 22).height, 269);
+    expect(of('Ag', 'Aptos Display').height, of('Ag', 'Calibri').height + 1); // the same, rounded
+    // drawn and measured with the free font
+    expect(of('Ag', 'Aptos').boxes.single.metrics.family, 'Liberation Sans');
+    expect(of('Ag', 'Aptos').boxes.single.width, of('Ag', 'Arial').boxes.single.width);
+  });
+
   test('characters from another font do not change the height of the line', () {
     WoParagraphLayout of(String text, WoRunFormat format) => woLayoutParagraph(
           format: const WoParagraphFormat(),

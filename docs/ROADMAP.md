@@ -69,8 +69,14 @@ documents without losing anything, with identical layout in all three ports.
       (`woLayoutSymbolHeight`, measured in PDFs of Word for Mac with 11 pt:
       within 6 twips for nearly all symbols in Calibri, Cambria, Arial, Times
       New Roman and Courier New). Still open: Chinese, Japanese and Korean
-      lines (Word: 1.3 times the height of the font), and the height of fonts
-      without metrics (Aptos: 269 twips in Word, 253 here; MS Gothic: 283).
+      lines (Word: 1.3 times the height of the font), and the height of MS
+      Gothic (283 twips in Word, 253 here).
+    - ☑ Lines in Aptos (not Aptos Mono and Serif) are as high as in Word
+      (`woLayoutFontHeight`): the font is not free, so only its height is
+      used, measured in PDFs of Word. In the corpus lines of text are within a
+      few twips of Word's now. The widths are still those of Liberation Sans,
+      so lines may break elsewhere. Still open: bullets in the font Symbol
+      make a line higher in Word (Doc_04: by 14 twips with 12 pt).
     - ☑ Combining accents (e + U+0301) stood beside their letter in the
       PDF, or were a box (Carlito and Caladea have none). `woCompose` in
       `wo_fonts` makes é of them where the font has it; a letter and its

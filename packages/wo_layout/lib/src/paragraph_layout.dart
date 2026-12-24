@@ -1148,7 +1148,18 @@ class _LineBreaker {
       // As in Word (measured): the Windows ascent and descent, and above
       // them the external leading of GDI, the part of the hhea height
       // (with its line gap) beyond them (Times New Roman, Arial).
-      void measure(WoFontMetrics m, int size) {
+      void measureHeight(WoFontHeight h, int size) {
+        // twips = units * half points * 10 / 2048
+        final int a = (h.ascent * size * 10 + 1024) ~/ 2048;
+        final int d = (h.descent * size * 10 + 1024) ~/ 2048;
+        if (a > ascent) ascent = a;
+        if (d > descent) descent = d;
+      }
+
+      // [font] is what the document names, [m] what stands in for it.
+      void measure(String font, WoFontMetrics m, int size) {
+        final WoFontHeight? known = woLayoutFontHeight(font);
+        if (known != null) return measureHeight(known, size);
         final int leading = m.hheaAscender - m.hheaDescender + m.hheaLineGap - m.winAscent - m.winDescent;
         final int a = m.unitsToTwips(m.winAscent + (leading > 0 ? leading : 0), size);
         final int d = m.unitsToTwips(m.winDescent, size);
@@ -1157,19 +1168,15 @@ class _LineBreaker {
       }
 
       for (final WoLayoutBox b in line.boxes) {
-        measure(woLayoutLineMetrics(b.format, b.metrics, b.text), b.format.fontSize);
-        final WoSymbolHeight? symbols = woLayoutSymbolHeight(b.format, b.text);
-        if (symbols != null) {
-          // twips = units * half points * 10 / 2048
-          final int a = (symbols.ascent * b.format.fontSize * 10 + 1024) ~/ 2048;
-          final int d = (symbols.descent * b.format.fontSize * 10 + 1024) ~/ 2048;
-          if (a > ascent) ascent = a;
-          if (d > descent) descent = d;
-        }
+        final bool ascii = b.text.isEmpty || b.text.codeUnitAt(0) < 0x80;
+        measure(ascii ? b.format.font : b.format.fontOther, woLayoutLineMetrics(b.format, b.metrics, b.text),
+            b.format.fontSize);
+        final WoFontHeight? symbols = woLayoutSymbolHeight(b.format, b.text);
+        if (symbols != null) measureHeight(symbols, b.format.fontSize);
         // an inline drawing stands on the baseline
         if (b.objectHeight > ascent) ascent = b.objectHeight;
       }
-      if (line.boxes.isEmpty) measure(markMetrics, markFormat.fontSize);
+      if (line.boxes.isEmpty) measure(markFormat.font, markMetrics, markFormat.fontSize);
       final int natural = ascent + descent;
       final int height = switch (format.lineRule) {
         'exact' => format.lineSpacing,

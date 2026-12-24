@@ -313,8 +313,10 @@ abstract class WxPagePainter {
       if (format.shading == null && highlight == null) continue;
       final WoFontMetrics m = box.metrics;
       final int baseline = placed.y + placed.line.baseline - box.baselineShift;
-      final double y = top + _pixels(baseline - m.unitsToTwips(m.winAscent, box.fontSize));
-      final double height = _pixels(m.unitsToTwips(m.winAscent + m.winDescent, box.fontSize));
+      final WoFontHeight h = woLayoutFontHeight(format.font) ??
+          (ascent: m.winAscent * 2048 ~/ m.unitsPerEm, descent: m.winDescent * 2048 ~/ m.unitsPerEm);
+      final double y = top + _pixels(baseline - (h.ascent * box.fontSize * 10 + 1024) ~/ 2048);
+      final double height = _pixels(((h.ascent + h.descent) * box.fontSize * 10 + 1024) ~/ 2048);
       final double x = left + _pixels(placed.x + box.x);
       // round to whole pixels so that neighbouring boxes leave no gap
       final double w = _round(left + _pixels(placed.x + box.x + box.width)) - _round(x);

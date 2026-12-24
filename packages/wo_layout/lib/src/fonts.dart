@@ -8,7 +8,7 @@ import 'package:wo_fonts/wo_fonts.dart';
 /// in the style of the run.
 ///
 /// Fonts without bundled metrics (e.g. Aptos, the default of recent Word
-/// versions) are measured with a free font of the same kind, chosen by the
+/// versions, but see [woLayoutFontHeight]) are measured with a free font of the same kind, chosen by the
 /// font table's `w:family`: `roman` → Liberation Serif, `modern` →
 /// Liberation Mono, anything else → Liberation Sans. Calibri Light (the
 /// headings of Word 2013 to 2021) is measured with Carlito: the same heights,
@@ -68,6 +68,30 @@ WoFontMetrics woLayoutLineMetrics(WoRunFormat format, WoFontMetrics metrics, [St
   if (identical(metrics, ascii)) return metrics;
   return text.isNotEmpty && text.codeUnitAt(0) < 0x80 ? ascii : _metricsOf(format.fontOther, format);
 }
+
+/// The ascent and descent of a font in units of 1/2048 of its size.
+typedef WoFontHeight = ({int ascent, int descent});
+
+/// The height on the line of a font that is measured and drawn with another
+/// one ([woLayoutMetrics]), or null if that one gives the height.
+///
+/// Known for Aptos, the default font of Word since 2023, with its sans serif
+/// variants, which are all of the same height. It is not a free font; the
+/// height was measured in PDFs that Word wrote (100 pt: a line of 122.1 pt,
+/// the baseline 94 pt below its top). The widths are those of Liberation
+/// Sans.
+WoFontHeight? woLayoutFontHeight(String font) => _heights[font.toLowerCase()];
+
+const WoFontHeight _aptos = (ascent: 1925, descent: 575);
+const Map<String, WoFontHeight> _heights = <String, WoFontHeight>{
+  'aptos': _aptos,
+  'aptos display': _aptos,
+  'aptos narrow': _aptos,
+  'aptos light': _aptos,
+  'aptos semibold': _aptos,
+  'aptos extrabold': _aptos,
+  'aptos black': _aptos,
+};
 
 WoFontMetrics _metricsOf(String font, WoRunFormat format) =>
     woFontMetrics(_near[font.toLowerCase()] ?? font, bold: format.bold, italic: format.italic) ??

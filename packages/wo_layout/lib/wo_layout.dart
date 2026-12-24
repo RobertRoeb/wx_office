@@ -34,7 +34,8 @@
 ///   another bundled font for characters a font lacks
 ///   ([woLayoutClusterMetrics]: for a letter with combining accents,
 ///   [woLayoutLineMetrics]: the font that gives the height then,
-///   [woLayoutSymbolHeight]: the height of symbols).
+///   [woLayoutSymbolHeight]: the height of symbols,
+///   [woLayoutFontHeight]: that of fonts without metrics).
 library;
 
 export 'src/caret.dart';

@@ -1,17 +1,19 @@
 // The heights of the fonts Word takes symbols from.
+//
+// The heights and the characters of the Microsoft fonts below were read from
+// the font files that come with Word, and checked with PDFs of Word.
 
 import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_fonts/wo_fonts.dart';
 
-/// The ascent and descent of a font in units of 1/2048 of its size.
-typedef WoSymbolHeight = ({int ascent, int descent});
+import 'fonts.dart';
 
 /// The height that the symbols of [text] need on the line in [format], or
 /// null if the font of the run gives all of it.
 ///
 /// Word takes symbols that the font of a run lacks from fixed fonts, and
 /// the line gets as high as the highest font on it: `✓` in Calibri makes it
-/// a tenth higher. Measured in PDFs of Word for Mac:
+/// a tenth higher. Which font it takes was measured in PDFs of Word for Mac:
 ///
 /// | Characters | Font |
 /// | ---------- | ---- |
@@ -23,8 +25,8 @@ typedef WoSymbolHeight = ({int ascent, int descent});
 /// see [woLayoutLineMetrics]. Which symbols a font has itself is known for
 /// the Microsoft fonts with bundled metrics, and partly for Aptos and Georgia. In other
 /// scripts (Georgian, Chinese, …) the font of the run gives the height.
-WoSymbolHeight? woLayoutSymbolHeight(WoRunFormat format, String text) {
-  WoSymbolHeight? result;
+WoFontHeight? woLayoutSymbolHeight(WoRunFormat format, String text) {
+  WoFontHeight? result;
   String? font;
   for (int i = 0; i < text.length; i++) {
     int c = text.codeUnitAt(i);
@@ -37,7 +39,7 @@ WoSymbolHeight? woLayoutSymbolHeight(WoRunFormat format, String text) {
       font = format.fontOther.toLowerCase();
       if (_symbolFonts.hasMatch(font)) return null;
     }
-    final WoSymbolHeight? h = _heightOf(font, c);
+    final WoFontHeight? h = _heightOf(font, c);
     if (h == null) continue;
     result = result == null
         ? h
@@ -49,9 +51,9 @@ WoSymbolHeight? woLayoutSymbolHeight(WoRunFormat format, String text) {
   return result;
 }
 
-const WoSymbolHeight _emoji = (ascent: 2048, descent: 640);
-const WoSymbolHeight _math = (ascent: 1946, descent: 455);
-const WoSymbolHeight _segoe = (ascent: 2210, descent: 514);
+const WoFontHeight _emoji = (ascent: 2048, descent: 640);
+const WoFontHeight _math = (ascent: 1946, descent: 455);
+const WoFontHeight _segoe = (ascent: 2210, descent: 514);
 
 // Fonts with symbols of their own, among them those of East Asia.
 final RegExp _symbolFonts = RegExp('symbol|dings|emoji|math|gothic|mincho|meiryo|sim(sun|hei)|yahei|jhenghei|'
@@ -63,7 +65,7 @@ bool _isSymbol(int c) =>
     (c >= 0x1D400 && c < 0x1D800) ||
     (c >= 0x1F000 && c < 0x1FB00);
 
-WoSymbolHeight? _heightOf(String font, int c) {
+WoFontHeight? _heightOf(String font, int c) {
   if (c >= 0x1F000) return c >= 0x1F300 || c == 0x1F004 || c == 0x1F0CF || c >= 0x1F100 ? _emoji : _segoe;
   if (c >= 0x1D400) return _math;
   if (_isIn(_common, c)) return null;
