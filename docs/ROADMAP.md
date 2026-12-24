@@ -7,6 +7,19 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ◐ (2026-12-24) Batch test with real documents, `packages/wo_layout/tool/batch.dart`:
+  - For every .docx of a folder: the round trip modes, now also `type` (typing
+    into every third paragraph changes nothing else, undo), the layout, the
+    saved file opened in Word or LibreOffice with the same text, and pages,
+    lines and words per page compared with its PDF. Works on copies; the
+    report has no text of the documents unless `--text` is given.
+  - Lines are compared by their letters and digits per page, not by their
+    position: vertical offsets and pictures are not checked.
+  - Tested with LibreOffice 24.8 on the 10 corpus files and the document of
+    `word_compare.dart`. **`--with word` (`word_export.applescript`) has
+    never been run**: to be tried first with `test/corpus`.
+  - Open: real documents from everyday use (30 to 50, from the user); they
+    may stay outside the repository.
 - ☑ (2026-12-23) Correctly move/insert/remove trailing or leading space
   on drag and drop if whole words are dragged: `woSmartCut` and
   `woSmartInsertSpaces` (wo_layout, `smart_spaces.dart`), used by

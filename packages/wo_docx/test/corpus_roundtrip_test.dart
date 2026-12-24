@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 
 import '../bin/roundtrip.dart';
 
-// Every .docx file of test/corpus and its subdirectories through the three
+// Every .docx file of test/corpus and its subdirectories through the
 // modes of the round trip tool (only in the VM: the browser cannot read
 // files).
 void main() {

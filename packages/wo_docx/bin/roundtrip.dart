@@ -1,7 +1,7 @@
 // Round trip tool: reads .docx files, writes them again and checks that
 // nothing was lost.
 //
-//   dart run wo_docx:roundtrip [--mode copy|xml|edit|all] [--out DIR] FILE|DIR ...
+//   dart run wo_docx:roundtrip [--mode copy|xml|edit|type|all] [--out DIR] FILE|DIR ...
 //
 // Modes:
 //   copy  read and save without changes: every part must keep its bytes.
@@ -12,19 +12,28 @@
 //         the body must stay, every run must be bold, all paragraph ids valid
 //         and unique, and every part the model did not change must keep its
 //         bytes.
-//   all   the three modes one after the other (default).
+//   type  as a user: roundTripMarker typed into every third paragraph of the
+//         body. All other blocks of the body must stay equal as XML (apart
+//         from added paragraph ids), every part without text byte for byte,
+//         and undoing everything must bring the text back.
+//   all   the four modes one after the other (default).
 //
 // With --out the written files are kept in DIR as NAME.MODE.docx (to open
 // them in Word or LibreOffice). A directory argument stands for the .docx
 // files in it and its subdirectories. Exit code 1 if a check failed.
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:wo_docx/wo_docx.dart';
+import 'package:xml/xml.dart';
 
 /// The modes of [roundTrip].
-const List<String> roundTripModes = <String>['copy', 'xml', 'edit'];
+const List<String> roundTripModes = <String>['copy', 'xml', 'edit', 'type'];
+
+/// What the mode `type` types; not in any usual document.
+const String roundTripMarker = '\u24e6';
 
 void main(List<String> args) {
   List<String> modes = roundTripModes;
@@ -103,17 +112,18 @@ Never _usage(String? error) {
   if (error != null) {
     stderr.writeln(error);
   }
-  stderr.writeln('usage: dart run wo_docx:roundtrip [--mode copy|xml|edit|all] [--out DIR] FILE|DIR ...');
+  stderr.writeln('usage: dart run wo_docx:roundtrip [--mode copy|xml|edit|type|all] [--out DIR] FILE|DIR ...');
   exit(error == null ? 0 : 64);
 }
 
-/// Writes [bytes] again in [mode] (copy, xml or edit) and checks the result;
+/// Writes [bytes] again in [mode] (one of [roundTripModes]) and checks the result;
 /// also used by test/corpus_roundtrip_test.dart.
 ({Uint8List? saved, List<String> problems}) roundTrip(Uint8List bytes, String mode) {
   try {
     return switch (mode) {
       'copy' => _copy(bytes),
       'xml' => _xml(bytes),
+      'type' => _type(bytes),
       _ => _edit(bytes),
     };
   } on Object catch (e) {
@@ -184,4 +194,86 @@ Never _usage(String? error) {
   problems.addAll(woComparePackages(WoDocxPackage.read(bytes), WoDocxPackage.read(saved), changedXml: changed)
       .where((String line) => !changed.any((String part) => line.startsWith('$part: XML differs'))));
   return (saved: saved, problems: problems);
+}
+
+const String _w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const String _w14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
+
+({Uint8List? saved, List<String> problems}) _type(Uint8List bytes) {
+  final WoDocument document = WoDocument.read(bytes);
+  final String text = document.text;
+  if (text.contains(roundTripMarker)) {
+    return (saved: null, problems: <String>['the document already has the marker $roundTripMarker']);
+  }
+  final WoHistory history = WoHistory(document);
+  final List<WoBlock> blocks = document.body.blocks;
+  final Set<int> edited = <int>{};
+  final List<String> problems = <String>[];
+  int count = 0;
+  for (int i = 0; i < blocks.length; i++) {
+    final WoBlock block = blocks[i];
+    if (block is! WoParagraph || count++ % 3 != 0) {
+      continue;
+    }
+    final String old = block.text;
+    int at = old.length ~/ 3;
+    if (at > 0 && old.codeUnitAt(at) >= 0xDC00 && old.codeUnitAt(at) <= 0xDFFF) {
+      at--; // not into a surrogate pair
+    }
+    try {
+      history.apply(WoInsertText(block, at, roundTripMarker), label: 'Typing');
+      edited.add(i);
+    } on Object catch (e) {
+      problems.add('typing into block $i: $e');
+    }
+  }
+  final Uint8List saved = document.save();
+
+  final WoDocxPackage before = WoDocxPackage.read(bytes);
+  final WoDocxPackage after = WoDocxPackage.read(saved);
+  if (WoDocument.read(saved).text.replaceAll(roundTripMarker, '') != text) {
+    problems.add('text of the body changed');
+  }
+  final Set<String> stories = document.storyParts.toSet();
+  // saving adds paragraph ids to the parts with text; the body is compared below
+  problems.addAll(woComparePackages(before, after, changedXml: stories)
+      .where((String line) => !stories.any((String part) => line.startsWith('$part: XML differs'))));
+  final List<String> a = _bodyBlocks(before.bytesOf(document.mainPart)!);
+  final List<String> b = _bodyBlocks(after.bytesOf(document.mainPart)!);
+  // the unedited blocks, by content: the model and the XML need not count alike
+  final List<String> kept = <String>[for (final String block in b) if (!block.contains(roundTripMarker)) block];
+  if (a.length != b.length) {
+    problems.add('blocks of the body: ${a.length} before, ${b.length} after');
+  } else if (b.length - kept.length > edited.length) {
+    problems.add('more blocks changed than edited');
+  } else {
+    for (int i = 0; i < a.length; i++) {
+      if (!b[i].contains(roundTripMarker) && a[i] != b[i]) {
+        problems.add('block $i of the body changed without being edited');
+      }
+    }
+  }
+  while (history.canUndo) {
+    history.undo();
+  }
+  if (document.text != text) {
+    problems.add('undo does not bring the text back');
+  }
+  return (saved: saved, problems: problems);
+}
+
+// The blocks of the body as XML, without paragraph ids.
+List<String> _bodyBlocks(Uint8List part) {
+  final XmlElement body = XmlDocument.parse(utf8.decode(part)).rootElement.getElement('body', namespaceUri: _w)!;
+  return <String>[
+    for (final XmlElement block in body.childElements) _withoutIds(block),
+  ];
+}
+
+String _withoutIds(XmlElement element) {
+  for (final XmlElement e in <XmlElement>[element, ...element.descendantElements]) {
+    e.attributes.removeWhere(
+        (XmlAttribute a) => a.name.namespaceUri == _w14 && (a.name.local == 'paraId' || a.name.local == 'textId'));
+  }
+  return element.toXmlString();
 }

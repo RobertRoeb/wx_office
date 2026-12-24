@@ -1,5 +1,6 @@
 // Prints the text lines of a PDF: "page<TAB>top<TAB>text" per line, top
-// of the line's glyph bounds in twips from the top of the page.
+// of the line's glyph bounds in twips from the top of the page. The last
+// line is "pages N".
 //
 //   swift tool/pdf_lines.swift FILE.pdf > LINES.txt
 //
@@ -29,8 +30,10 @@ for index in 0..<document.pageCount {
               let string = selection.string, let c = string.first else { continue }
         let bounds = selection.bounds(for: page)
         if c.isWhitespace || c.isNewline || bounds.isEmpty || bounds.width <= 0 { continue }
-        // A line end can select the last character again.
-        if let last = chars.last, last.bounds == bounds { continue }
+        // A line end can select the last character again. The letters of a
+        // ligature (fi, ti) have the same bounds, too, but differ (of ff
+        // only one is left).
+        if let last = chars.last, last.bounds == bounds, last.c == c { continue }
         chars.append((c, bounds))
     }
     // Group by line: a character belongs to a line whose vertical range overlaps its middle.
@@ -59,3 +62,4 @@ for index in 0..<document.pageCount {
         print("\(index + 1)\t\(Int(((box.maxY - line.top) * 20).rounded()))\t\(out)")
     }
 }
+print("pages \(document.pageCount)")
