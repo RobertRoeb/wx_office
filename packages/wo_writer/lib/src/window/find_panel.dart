@@ -255,11 +255,13 @@ class WxFindPanel extends WxPanel {
     final String text = _find.getValue();
     if (document == null) return null;
     final String? part = view.story?.part;
-    final Object now = (document, _version, part, text, _matchCase, _wholeWords);
+    final Object now = (document, _version, part, view.isInNote, text, _matchCase, _wholeWords);
     WoSearchResult? result = _result;
     if (result == null || now != _resultFor) {
       result = _result = WoSearchResult(document, WoSearch(text, matchCase: _matchCase, wholeWords: _wholeWords),
-          part == null ? document.paragraphs : document.headerFooter(part)?.paragraphs ?? const <WoParagraph>[]);
+          view.isInNote
+              ? view.noteParagraphs
+              : part == null ? document.paragraphs : document.headerFooter(part)?.paragraphs ?? const <WoParagraph>[]);
       _resultFor = now;
     }
     // with the panel closed (F3) nothing is marked

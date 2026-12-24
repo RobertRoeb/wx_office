@@ -2,6 +2,7 @@
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 /// Counts of a document, shown in the status bar and the document
@@ -20,7 +21,22 @@ class WoDocumentSession {
   /// A document read from [file].
   WoDocumentSession.opened(WoDocument document, WxFileStoreFile file) : this._(null, document, file);
 
-  WoDocumentSession._(this.number, this.document, this.file) : history = WoHistory(document);
+  /// A document recovered from a backup: not saved, under the new name
+  /// [recoveredName].
+  WoDocumentSession.recovered(WoDocument document, String recoveredName)
+      : this._(null, document, null, recoveredName: recoveredName);
+
+  WoDocumentSession._(this.number, this.document, this.file, {this.recoveredName}) : history = WoHistory(document) {
+    // (no state of the history is saved)
+    if (recoveredName != null) history.markSaved(-1);
+  }
+
+  /// The name of a recovered document until it is saved, else null.
+  final String? recoveredName;
+
+  /// The backup of the changes that are not saved.
+  late final WoBackup backup =
+      WoBackup(kind: 'writer', name: () => name, save: document.save, isModified: () => isModified);
 
   /// The number of a new document, in its name; null for an opened one.
   final int? number;
@@ -39,12 +55,13 @@ class WoDocumentSession {
   /// The name shown in the title and the document information: the file
   /// name, or "Document 1" for a new document.
   String get name =>
-      file?.name ?? woTr('Document {number}', args: <String, String>{'number': '$number'});
+      file?.name ?? recoveredName ?? woTr('Document {number}', args: <String, String>{'number': '$number'});
 
   /// The name proposed when the document is saved under a new name.
   String get fileName {
     final WxFileStoreFile? current = file;
-    return current != null ? current.name : '$name.docx';
+    if (current != null) return current.name;
+    return name.toLowerCase().endsWith('.docx') ? name : '$name.docx';
   }
 
   /// Where the file is, for the document information; null if not saved.

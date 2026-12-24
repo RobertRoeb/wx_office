@@ -21,6 +21,9 @@ class WoNote extends WoBlockContainer {
 
   /// Footnote or endnote.
   final WoNoteKind kind;
+
+  /// Its id, see [WoNoteReference.id].
+  String get id => _attrW(_container, 'id') ?? '';
 }
 
 /// How the notes of a section are placed and numbered

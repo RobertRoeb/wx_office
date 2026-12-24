@@ -130,6 +130,12 @@ class WoEditorState {
   /// Last colour chosen for the background of cells.
   String cellColour = '#deeaf6';
 
+  /// The caret is in a footnote or endnote.
+  bool inNote = false;
+
+  /// The caret is in the body text.
+  bool get inBody => !inHeaderFooter && !inNote;
+
   // ---- Header and footer ----
 
   /// The caret is in a header or footer.
@@ -191,6 +197,7 @@ class WoEditorState {
     tableLook = d.tableLook;
     repeatHeader = d.repeatHeader;
     tableStyleSamples = d.tableStyleSamples;
+    inNote = d.inNote;
     inHeaderFooter = d.inHeaderFooter;
     formatPainter = d.formatPainter;
   }

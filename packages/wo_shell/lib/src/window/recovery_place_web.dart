@@ -1,0 +1,69 @@
+// See recovery_place.dart: the storage of the browser, and Web Locks, which
+// the browser releases when a tab goes, however it does.
+
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
+import 'package:wx_dart/wx_dart.dart';
+
+@JS('navigator')
+external JSObject get _navigator;
+
+@JS('performance')
+external JSObject get _performance;
+
+extension type _Locks._(JSObject _) implements JSObject {
+  external JSPromise<JSAny?> request(String name, JSFunction callback);
+  external JSPromise<_LockState> query();
+}
+
+extension type _LockState._(JSObject _) implements JSObject {
+  external JSArray<_Lock> get held;
+}
+
+extension type _Lock._(JSObject _) implements JSObject {
+  external String get name;
+}
+
+_Locks? get _locks => _navigator['locks'] as _Locks?;
+
+/// The store for backups, null if there is no place for them.
+WxFileStore? woRecoveryStore() {
+  final WxFileStore store = WxBrowserFileStore(persist: false);
+  // without locks nobody knows whether a backup is in use
+  return store.isAvailable() && _locks != null ? store : null;
+}
+
+/// The folder in [woRecoveryStore] (hidden in file dialogs).
+const String woRecoveryFolder = '/.wxoffice-recovery';
+
+String _lockName(String instance) => 'wxoffice-instance-$instance';
+
+/// Marks [instance] as running until this tab goes.
+Future<void> woHoldInstance(String instance) {
+  final Completer<void> held = Completer<void>();
+  JSPromise<JSAny?> keep(JSAny? lock) {
+    held.complete();
+    // never completes: the lock stays
+    return Completer<JSAny?>().future.toJS;
+  }
+
+  _locks!.request(_lockName(instance), keep.toJS);
+  return held.future;
+}
+
+/// Whether [instance] still runs in a tab.
+Future<bool> woInstanceRuns(String instance) async {
+  final _LockState state = await _locks!.query().toDart;
+  return state.held.toDart.any((_Lock lock) => lock.name == _lockName(instance));
+}
+
+/// Whether this browser tab shows its page again (after a reload or a crash).
+bool get woTabCameBack {
+  final JSArray<JSObject> entries =
+      _performance.callMethod<JSArray<JSObject>>('getEntriesByType'.toJS, 'navigation'.toJS);
+  if (entries.toDart.isEmpty) return false;
+  final String type = (entries.toDart.first['type'] as JSString?)?.toDart ?? '';
+  return type == 'reload' || type == 'back_forward';
+}

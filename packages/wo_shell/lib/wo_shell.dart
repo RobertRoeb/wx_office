@@ -14,6 +14,7 @@
 /// | ribbon | [WoRibbonTab] and the other parts of a ribbon as data, [WxMainRibbon] |
 /// | icons | [wxArtBitmap]: the SVG icons of `art/` (`icons.g.dart`, made by `tool/gen_icons.dart`) |
 /// | windows | [WoWindowModel] (one or several document windows), [WoAppKind], [WxStartFrame], [WxWelcomePanel] |
+/// | recovery | [WoBackup] of documents with unsaved changes, [woOfferRecovered] after a crash |
 /// | resources | [WxBundledResources]: fonts and hyphenation patterns loaded on demand |
 library;
 
@@ -23,6 +24,8 @@ export 'src/ribbon/ribbon_spec.dart';
 export 'src/view/resources.dart';
 export 'src/window/app_kinds.dart';
 export 'src/window/new_tab.dart';
+export 'src/window/recovery.dart';
+export 'src/window/recovery_place.dart' show woTabCameBack;
 export 'src/window/start_frame.dart';
 export 'src/window/welcome_panel.dart';
 export 'src/window/window_model.dart';

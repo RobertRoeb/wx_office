@@ -75,7 +75,8 @@ typedef WoSelectionRect = ({int x, int y, int width, int height});
 /// right. Copies of repeated header rows of a table are left out: the caret
 /// is in the row itself only.
 ///
-/// [WoTextMap.story] is the map of a header or footer, as one page shows it.
+/// [WoTextMap.story] is the map of a header or footer, as one page shows it,
+/// [WoTextMap.notes] that of the footnotes or endnotes of all pages.
 ///
 /// Page number fields count as one character for the caret: it goes over
 /// them and is never inside.
@@ -83,28 +84,55 @@ class WoTextMap {
   /// Creates the map of the body text of [pages].
   WoTextMap(this.pages)
       : story = null,
+        notes = null,
+        storyPage = -1 {
+    update();
+  }
+
+  /// Creates the map of the text of all footnotes or endnotes on [pages], in
+  /// the order in which they stand there.
+  WoTextMap.notes(this.pages, WoNoteKind this.notes)
+      : story = null,
         storyPage = -1 {
     update();
   }
 
   /// Creates the map of [story], the header or footer of the page with the
   /// index [storyPage]. There is no text on other pages then.
-  WoTextMap.story(this.pages, this.storyPage, WoPlacedContent this.story) {
+  WoTextMap.story(this.pages, this.storyPage, WoPlacedContent this.story) : notes = null {
     _addLines(story!.lines, storyPage, 0);
   }
 
-  /// The header or footer whose text it knows, null for the body text.
+  /// The notes whose text it knows, null for other text.
+  final WoNoteKind? notes;
+
+  /// The header or footer whose text it knows, null for other text.
   final WoPlacedContent? story;
 
   /// The index of the page with [story].
   final int storyPage;
 
   // The text of a page the map knows.
-  WoPlacedContent _content(int page) => story ?? pages[page];
+  WoPlacedContent _content(int page) => contentOn(page) ?? WoPlacedContent.empty;
+
+  /// What page [page] (index) shows of the text the map knows, null for
+  /// nothing.
+  WoPlacedContent? contentOn(int page) => switch (notes) {
+        _ when story != null => page == storyPage ? story : null,
+        WoNoteKind.footnote => pages[page].footnotes,
+        WoNoteKind.endnote => pages[page].endnotes,
+        null => pages[page],
+      };
+
+  bool get _isBody => story == null && notes == null;
+
+  // Whether [placed] is text for the caret: not the copy of a header row,
+  // nor the line above the notes.
+  bool _isText(WoPlacedLine placed) => !placed.repeated && _paragraphs.containsKey(placed.paragraph);
 
   // Its columns of text.
   List<({int x, int width, int line})> _columns(int page) =>
-      story == null ? pages[page].columns : <({int x, int width, int line})>[(x: 0, width: pages[page].width, line: 0)];
+      _isBody ? pages[page].columns : <({int x, int width, int line})>[(x: 0, width: pages[page].width, line: 0)];
 
   /// The pages, as given (the list may grow; see [update]).
   final List<WoPage> pages;
@@ -119,6 +147,18 @@ class WoTextMap {
   /// (A header or footer does not grow.)
   void update() {
     if (story != null) return;
+    if (notes != null) {
+      // (the notes of a page are arranged anew with each one added)
+      _order.clear();
+      _paragraphs.clear();
+      for (int i = 0; i < pages.length && !pages[i].isChanging; i++) {
+        _addLines(<WoPlacedLine>[
+          for (final WoPlacedLine l in _content(i).lines)
+            if (l.paragraph.document.noteOf(l.paragraph) != null) l,
+        ], i, 0);
+      }
+      return;
+    }
     // the last page indexed may have grown
     int index = _pagesDone > 0 ? _pagesDone - 1 : 0;
     int linesFrom = _pagesDone > 0 ? _linesDone : 0;
@@ -142,7 +182,7 @@ class WoTextMap {
         // nearly always at the end; before it where a cell of a table row
         // goes on on the next page and the next cell does not
         int at = _order.length;
-        while (story == null && at > 0 && _info(_order[at - 1]).order > placed.order) {
+        while (_isBody && at > 0 && _info(_order[at - 1]).order > placed.order) {
           at--;
           _info(_order[at]).index++;
         }
@@ -225,12 +265,12 @@ class WoTextMap {
     final List<WoPlacedLine> lines = _content(page).lines;
     if (lines.isEmpty) return null;
     // in a table the innermost cell at the point, if it has lines there
-    Iterable<WoPlacedLine> candidates = story == null ? _columnAt(pages[page], x, y) : lines;
+    Iterable<WoPlacedLine> candidates = _isBody ? _columnAt(pages[page], x, y) : lines;
     for (final WoPlacedCell cell in _content(page).cells.reversed) {
       if (x < cell.x || x >= cell.x + cell.width || y < cell.y || y >= cell.y + cell.height) continue;
       final List<WoPlacedLine> inside = <WoPlacedLine>[
         for (final WoPlacedLine l in lines)
-          if (!l.repeated && l.x >= cell.x && l.x < cell.x + cell.width && l.y >= cell.y && l.y < cell.y + cell.height) l,
+          if (_isText(l) && l.x >= cell.x && l.x < cell.x + cell.width && l.y >= cell.y && l.y < cell.y + cell.height) l,
       ];
       if (inside.isNotEmpty) candidates = inside;
       break;
@@ -239,7 +279,7 @@ class WoTextMap {
     WoPlacedLine? best;
     (int, int, int)? bestKey;
     for (final WoPlacedLine placed in candidates) {
-      if (placed.repeated) continue;
+      if (!_isText(placed)) continue;
       final int top = placed.y;
       final int bottom = placed.y + placed.line.height;
       final int dy = y < top ? top - y : (y >= bottom ? y - bottom + 1 : 0);
@@ -333,7 +373,7 @@ class WoTextMap {
     final int last = indexOf(to.paragraph);
     if (first < 0 || last < 0) return result;
     for (final WoPlacedLine placed in _content(page).lines) {
-      if (placed.repeated) continue;
+      if (!_isText(placed)) continue;
       final _ParagraphLines p = _info(placed.paragraph);
       if (p.index < first || p.index > last) continue;
       final int i = p.indexOf(placed);
@@ -552,7 +592,7 @@ class WoTextMap {
       (int, int, int)? bestKey;
       for (int i = c.line; i < end; i++) {
         final WoPlacedLine placed = at.lines[i];
-        if (placed.repeated) continue;
+        if (!_isText(placed)) continue;
         if (sameColumn && (down ? placed.y <= top : placed.y >= top)) continue;
         final int dy = sameColumn ? (placed.y - top).abs() : (down ? placed.y : pages[page].height - placed.y);
         final int dx = _distance(goal, placed);
@@ -566,17 +606,17 @@ class WoTextMap {
       if (story != null) return null;
       sameColumn = false;
       column += down ? 1 : -1;
-      while (column < 0 || column >= pages[page].columns.length) {
+      while (column < 0 || column >= _columns(page).length) {
         page += down ? 1 : -1;
         if (page < 0 || page >= pages.length || pages[page].isChanging) return null;
-        column = down ? 0 : pages[page].columns.length - 1;
+        column = down ? 0 : _columns(page).length - 1;
       }
     }
   }
 
   // The column of the page [page] with the line [placed].
   int _columnOf(int page, WoPlacedLine placed) {
-    if (story != null) return 0;
+    if (!_isBody) return 0;
     final int line = pages[page].lines.indexOf(placed);
     final List<({int x, int width, int line})> columns = pages[page].columns;
     int i = columns.length - 1;

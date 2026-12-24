@@ -1,6 +1,7 @@
 // The paint program as part of the program (Flutter, Native).
 
 import 'package:wo_paint/wo_paint.dart';
+import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 /// Calls [then] once the paint program can be used: at once here.
@@ -16,6 +17,9 @@ WxFrame woNewPaintFrame([(int, int)? size]) =>
 
 /// See `WxPaintFrame.openFile`; the paint program must have been loaded.
 Future<void> woOpenPaintFile(WxFileStoreFile file) => WxPaintFrame.openFile(file);
+
+/// See `WxPaintFrame.openRecovered`; the paint program must have been loaded.
+Future<void> woOpenRecoveredPaint(WoRecovered document) => WxPaintFrame.openRecovered(document);
 
 /// See `WxPaintFrame.onQueryEndSession`.
 void woPaintQueryEndSession(WxCloseEvent event) => WxPaintFrame.onQueryEndSession(event);

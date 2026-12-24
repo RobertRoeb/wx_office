@@ -8,7 +8,7 @@ part of '../../wo_docx.dart';
 /// 2016 and later, the Office theme).
 const List<String> woBuiltInParagraphStyles = <String>[
   'Normal', 'No Spacing', 'Heading 1', 'Heading 2', 'Heading 3', 'Heading 4', 'Heading 5', 'Heading 6', 'Title', 'Subtitle', 'Quote', //
-  'Header', 'Footer', 'TOC Heading', //
+  'Header', 'Footer', 'Footnote Text', 'Endnote Text', 'TOC Heading', //
   'TOC 1', 'TOC 2', 'TOC 3', 'TOC 4', 'TOC 5', 'TOC 6', 'TOC 7', 'TOC 8', 'TOC 9',
 ];
 
@@ -147,7 +147,7 @@ extension on WoDocument {
     } else if (key != 'Normal') {
       id = newId(key.replaceAll(' ', ''));
       add('<w:style w:type="paragraph" w:styleId="$id"><w:name w:val="${_wordName(key)}"/>'
-          '<w:basedOn w:val="$normal"/>${_builtInStyles[key] == _headerStyle ? '' : '<w:next w:val="$normal"/>'}${_builtInStyles[key]}</w:style>');
+          '<w:basedOn w:val="$normal"/>${const <String>{_headerStyle, _noteStyle}.contains(_builtInStyles[key]) ? '' : '<w:next w:val="$normal"/>'}${_builtInStyles[key]}</w:style>');
     }
     package.markXmlChanged(part);
     _formats = null;
@@ -156,7 +156,7 @@ extension on WoDocument {
 }
 
 // The name Word writes for a built-in style ("heading 1" in lower case).
-String _wordName(String name) => name.startsWith('Head') || name == 'Footer' ? name.toLowerCase() : name;
+String _wordName(String name) => name.startsWith('Head') || name.startsWith('Foot') || name.startsWith('Endnote') ? name.toLowerCase() : name;
 
 // Fonts of the theme, with the font names of the Office theme for a
 // document without a theme.
@@ -169,10 +169,16 @@ const String _headerStyle = '<w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:pPr
     '<w:tab w:val="center" w:pos="4536"/><w:tab w:val="right" w:pos="9072"/></w:tabs>'
     '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>';
 
+// The style of the text of footnotes and endnotes.
+const String _noteStyle = '<w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:pPr><w:spacing w:after="0" w:line="240" '
+    'w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>';
+
 // Word's definitions of the built-in styles (after w:next).
 const Map<String, String> _builtInStyles = <String, String>{
   'Header': _headerStyle,
   'Footer': _headerStyle,
+  'Footnote Text': _noteStyle,
+  'Endnote Text': _noteStyle,
   'No Spacing': '<w:uiPriority w:val="1"/><w:qFormat/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>',
   'Heading 1': '<w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>'
       '<w:spacing w:before="240" w:after="0"/><w:outlineLvl w:val="0"/></w:pPr>'

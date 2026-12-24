@@ -3,6 +3,7 @@
 
 import 'package:wx_dart/wx_dart.dart';
 
+import 'recovery.dart';
 import 'start_frame.dart';
 
 /// A program of wxoffice (the word processor, the paint program) as the
@@ -32,6 +33,7 @@ class WoAppKind {
     required this.extensions,
     required this.newDocument,
     required this.openFile,
+    this.openRecovered,
     this.newPage,
   });
 
@@ -58,6 +60,10 @@ class WoAppKind {
   /// Reads [file] and shows it in a window; completes when it is shown,
   /// with an error if the file could not be read.
   final Future<void> Function(WxFileStoreFile file) openFile;
+
+  /// As [openFile] for a document recovered after a crash; null if the program
+  /// makes no backups.
+  final Future<void> Function(WoRecovered document)? openRecovered;
 
   /// wxDart Web: the page that starts with a new document in a browser tab
   /// of its own, see [newTabPage]. Null for the query `app=<id>` alone.

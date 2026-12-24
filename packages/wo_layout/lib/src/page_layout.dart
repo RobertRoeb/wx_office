@@ -75,6 +75,9 @@ typedef WoPlacedCell = ({
 class WoPlacedContent {
   WoPlacedContent._();
 
+  /// No content.
+  static final WoPlacedContent empty = WoPlacedContent._();
+
   /// The lines, top to bottom (table cells left to right).
   final List<WoPlacedLine> lines = <WoPlacedLine>[];
 

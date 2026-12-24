@@ -331,7 +331,7 @@ extension on WoDocument {
   WoSectionProperties _sectionFor(WoParagraph paragraph) {
     final List<WoSection> all = sections;
     final String part = partOf(paragraph);
-    final int index = part == mainPart
+    final int index = part == mainPart || noteOf(paragraph) != null
         ? sectionIndexOf(paragraph)
         : all.indexWhere((WoSection s) =>
             s.properties.headerParts.containsValue(part) || s.properties.footerParts.containsValue(part));

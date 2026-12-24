@@ -67,6 +67,11 @@ import 'pictures.dart';
 /// the header or footer of one page ([story]); a click into that of another
 /// page goes there.
 ///
+/// Footnotes and endnotes: a click into their text edits it, one into the body
+/// text goes back there; the caret goes from note to note over all pages. A
+/// double click on a reference goes to its note, one on the number of the note
+/// to the reference; Esc goes there, too.
+///
 /// Tables: Tab and Shift+Tab go to the next and the previous cell (after the
 /// last one a row is added), Ctrl+Tab types a tab. A selection from one cell
 /// to another one selects the block of cells between them. Dragging the
@@ -250,6 +255,8 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // out yet, [_map] is null.
   String? _storyPart;
   int _storyPage = 0;
+  // the kind of notes whose text is edited, null in other text
+  WoNoteKind? _noteKind;
   // the selection in the body text meanwhile
   (WoTextPosition, WoTextPosition)? _bodySelection;
   // where the user has asked for a header or footer with the mouse
@@ -286,6 +293,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoPlacedContent? content = footer ? pages[page].footer : pages[page].header;
     if (content == null) return;
     _keepBodySelection();
+    _noteKind = null;
     _storyPart = content.part;
     _storyPage = page;
     final WoTextMap map = WoTextMap.story(pages, page, content);
@@ -297,9 +305,19 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   }
 
   /// Back from a header or footer to the body text, where the selection was,
-  /// or to [at].
+  /// from a note behind its reference, or to [at].
   void editBody({WoTextPosition? at}) {
-    if (_storyPart == null) return;
+    if (_storyPart == null && _noteKind == null) return;
+    if (_noteKind != null && at == null) {
+      final WoTextPosition? caret = _caret;
+      final WoNote? note = caret == null ? null : _document?.noteOf(caret.paragraph);
+      final WoNoteReference? reference = note == null ? null : _document?.referenceTo(note);
+      if (reference != null) {
+        final WoTextPosition behind = WoTextPosition(reference.paragraph, reference.offset + 1);
+        _bodySelection = (behind, behind);
+      }
+    }
+    _noteKind = null;
     _storyPart = null;
     _map = null;
     _caret = at ?? _bodySelection?.$1;
@@ -311,19 +329,125 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _caretMoved(scroll: at == null);
   }
 
+  /// Edits the text of the note that [reference] refers to: the caret goes to
+  /// its start.
+  void editNote(WoNoteReference reference) {
+    final WoParagraph? first = _document?.note(reference.kind, reference.id)?.paragraphs.firstOrNull;
+    if (first == null || !_enter(reference.kind)) return;
+    final int start = RegExp('^$woObjectCharacter ?').matchAsPrefix(first.text)?.end ?? 0;
+    _caret = WoTextPosition(first, start);
+    _anchor = _caret;
+    _goalX = null;
+    _scrollWhenLaidOut = !(_map?.contains(first) ?? false);
+    _caretMoved();
+  }
+
+  // Edits the notes of [kind], or with null the body text; the caret goes to
+  // the start. False if there is no text of that kind.
+  bool _enter(WoNoteKind? kind) {
+    final WoLayoutJob? job = _job;
+    if (job == null) return false;
+    if (kind == _noteKind && _storyPart == null) return true;
+    final WoTextMap map = kind == null ? WoTextMap(job.pages) : WoTextMap.notes(job.pages, kind);
+    if (map.start == null) return false;
+    _keepBodySelection();
+    if (kind == null) _bodySelection = null;
+    _storyPart = null;
+    _noteKind = kind;
+    _map = map;
+    _caret = map.start;
+    _anchor = _caret;
+    _goalX = null;
+    return true;
+  }
+
+  // The kind of notes at [point], null in the body text.
+  WoNoteKind? _notesAt(WxPoint point) {
+    final (int index, int x, int y)? at = _pagePoint(point);
+    if (at == null) return null;
+    final WoPage page = pages[at.$1];
+    int? topOf(WoPlacedContent? content) =>
+        content == null || content.lines.isEmpty ? null : content.lines.map((WoPlacedLine l) => l.y).reduce(min);
+    final int? footnotes = topOf(page.footnotes);
+    if (footnotes != null && at.$3 >= footnotes) return WoNoteKind.footnote;
+    final int? endnotes = topOf(page.endnotes);
+    if (endnotes != null && at.$3 >= endnotes) return WoNoteKind.endnote;
+    return null;
+  }
+
+  // A click at [point] edits the text there: notes or the body text (not while
+  // a header or footer is edited).
+  void _enterAt(WxPoint point) {
+    if (_storyPart == null) _enter(_notesAt(point));
+  }
+
+  // Whether the character at [offset] of [paragraph] is drawn at [point].
+  bool _isCharacterAt(WoParagraph paragraph, int offset, WxPoint point) {
+    final (int index, int x, int y)? at = _pagePoint(point);
+    final WoCaretRect? a = _map?.caretRect(WoTextPosition(paragraph, offset));
+    final WoCaretRect? b = _map?.caretRect(WoTextPosition(paragraph, offset + 1, upstream: true));
+    if (at == null || a == null || b == null || a.page != at.$1 || a.page != b.page) return false;
+    // (a mark is small: a little beside it counts, too)
+    return at.$2 >= a.x - 30 && at.$2 <= b.x + 30 && at.$3 >= min(a.y, b.y) - 60 && at.$3 <= a.y + a.height + 60;
+  }
+
+  // A double click on the reference to a note goes to the note, one on its
+  // number there to the reference. False if there is none at [point].
+  bool _followNote(WoTextPosition hit, WxPoint point) {
+    final WoDocument? document = _document;
+    if (document == null || _storyPart != null) return false;
+    if (_noteKind == null) {
+      for (final WoNoteReference r in document.noteReferencesOf(hit.paragraph)) {
+        if (!_isCharacterAt(hit.paragraph, r.offset, point)) continue;
+        editNote(r);
+        return true;
+      }
+      return false;
+    }
+    if (document.noteOf(hit.paragraph)?.paragraphs.firstOrNull != hit.paragraph) return false;
+    if (!hit.paragraph.text.startsWith(woObjectCharacter) || !_isCharacterAt(hit.paragraph, 0, point)) return false;
+    editBody();
+    return true;
+  }
+
+  /// Goes from the text to the next note behind the caret (or the first one),
+  /// and from a note back to its reference. False without notes.
+  bool goToNotes() {
+    if (_noteKind != null) {
+      editBody();
+      return true;
+    }
+    final List<WoNoteReference> all = _document?.noteReferences ?? const <WoNoteReference>[];
+    if (all.isEmpty) return false;
+    editBody();
+    final WoTextMap? map = _map;
+    final WoTextPosition? caret = _caret;
+    // (one directly before the caret is meant, too)
+    editNote(all.firstWhere(
+        (WoNoteReference r) => map != null && caret != null && map.compare(WoTextPosition(r.paragraph, r.offset + 1), caret) >= 0,
+        orElse: () => all.first));
+    return true;
+  }
+
+  /// Whether the caret is in a footnote or endnote.
+  bool get isInNote => _noteKind != null;
+
+  /// The paragraphs of all notes of the kind that is edited, empty in other
+  /// text.
+  List<WoParagraph> get noteParagraphs => _noteKind == null ? const <WoParagraph>[] : _map?.paragraphs ?? const <WoParagraph>[];
+
   void _keepBodySelection() {
-    if (_storyPart != null) return;
+    if (_storyPart != null || _noteKind != null) return;
     final WoTextPosition? caret = _caret;
     final WoTextPosition? anchor = _anchor;
     _bodySelection = caret == null || anchor == null ? null : (caret, anchor);
   }
 
-  // What is edited on page [index]: the body text, or the header or footer;
-  // null on the other pages then.
+  // What is edited on page [index]: the body text, the notes, or the header or
+  // footer; null on pages without that.
   WoPlacedContent? _editedOn(int index) {
-    if (_storyPart == null) return pages[index];
-    final WoTextMap? map = _map;
-    return map != null && map.storyPage == index ? map.story : null;
+    if (_storyPart == null && _noteKind == null) return pages[index];
+    return _map?.contentOn(index);
   }
 
   // Whether [point] is in the space of the header (false) or footer (true) of
@@ -375,6 +499,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   /// Selects [selection] and scrolls the caret into view.
   void select(WoTextSelection selection) {
+    if (_noteKind != null && _document?.noteOf(selection.caret.paragraph) == null) editBody();
     _anchor = WoTextPosition(selection.anchor.paragraph, selection.anchor.offset);
     _caret = WoTextPosition(selection.caret.paragraph, selection.caret.offset);
     _goalX = null;
@@ -386,12 +511,22 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   bool _scrollWhenLaidOut = false;
 
   /// Selects the whole document (the text laid out so far while the
-  /// layout runs).
+  /// layout runs), or the header, footer or note of the caret.
   void selectAll() {
     final WoTextMap? map = _map;
     if (map == null || map.start == null) return;
-    _anchor = map.start;
-    _caret = map.end;
+    final WoTextPosition? caret = _caret;
+    final List<WoParagraph>? note =
+        _noteKind == null || caret == null ? null : _document?.noteOf(caret.paragraph)?.paragraphs.toList();
+    if (note != null && note.isNotEmpty) {
+      // (without its number)
+      final int start = RegExp('^$woObjectCharacter ?').matchAsPrefix(note.first.text)?.end ?? 0;
+      _anchor = WoTextPosition(note.first, start);
+      _caret = WoTextPosition(note.last, note.last.text.length);
+    } else {
+      _anchor = map.start;
+      _caret = map.end;
+    }
     _goalX = null;
     _caretMoved(scroll: false);
   }
@@ -451,12 +586,19 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   void showChange(WoTextSelection selection, {int? page}) {
     final WoDocument? document = _document;
     final String? part = document?.partOf(selection.caret.paragraph);
-    if (document != null && part != document.mainPart) {
+    final WoNoteKind? kind = document?.noteOf(selection.caret.paragraph)?.kind;
+    if (kind != null) {
+      _keepBodySelection();
+      _storyPart = null;
+      _noteKind = kind;
+    } else if (document != null && part != document.mainPart) {
       _keepBodySelection();
       _storyPage = page ?? (_storyPart == null ? headerPage : _storyPage);
       _storyPart = part;
+      _noteKind = null;
     } else {
       _storyPart = null;
+      _noteKind = null;
       _bodySelection = null;
     }
     _caret = WoTextPosition(selection.caret.paragraph, selection.caret.offset);
@@ -477,6 +619,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     });
     _pictures = pictures;
     _storyPart = null;
+    _noteKind = null;
     _bodySelection = null;
     _caret = null;
     _anchor = null;
@@ -712,10 +855,11 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // the document when its first text is there, and stays where it was
   // when the document is laid out again.
   void _updateMap(WoLayoutJob job) {
-    if (_storyPart != null) {
-      if (_updateStoryMap(job)) return;
+    if (_storyPart != null || _noteKind != null) {
+      if (_noteKind != null ? _updateNotesMap(job) : _updateStoryMap(job)) return;
       // no page shows it any more
       _storyPart = null;
+      _noteKind = null;
       _map = null;
       _caret = _bodySelection?.$1;
       _anchor = _bodySelection?.$2;
@@ -744,6 +888,25 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       _caret = start;
       _anchor = start;
     }
+  }
+
+  // The map of the notes that are edited. False if the one with the caret is
+  // not in the document any more.
+  bool _updateNotesMap(WoLayoutJob job) {
+    WoTextMap? map = _map;
+    if (map == null || map.notes != _noteKind || !identical(map.pages, job.pages)) {
+      map = _map = WoTextMap.notes(job.pages, _noteKind!);
+    } else {
+      map.update();
+    }
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    if (caret == null || anchor == null) return false;
+    // (it may come)
+    if (!map.contains(caret.paragraph) || !map.contains(anchor.paragraph)) return !job.isDone;
+    _caret = map.clamp(caret);
+    _anchor = map.clamp(anchor);
+    return true;
   }
 
   // The map of the header or footer that is edited, on its page or the
@@ -1021,6 +1184,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       event.skip();
       return;
     }
+    if (!event.shiftDown()) _enterAt(event.getPosition());
     final WoTextPosition? hit = _positionAt(event.getPosition());
     if (hit != null && event.cmdDown() && !event.shiftDown() && _openLink(hit)) {
       event.skip();
@@ -1312,6 +1476,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     }
     // the drag of the first click ends here
     _endDrag();
+    if (_followNote(hit, event.getPosition())) return;
     _selectWord(map, hit);
   }
 
@@ -1327,6 +1492,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // click places the caret, as in Word; a long press selects the word, so
   // that there is something to copy.
   void _onRightUp(WxMouseEvent event) {
+    _enterAt(event.getPosition());
     final bool inText = _storyPart == null || _goToHeaderAt(event.getPosition());
     final WoTextMap? map = _map;
     final WoTextPosition? hit = inText ? _positionAt(event.getPosition()) : null;
@@ -1408,10 +1574,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         target = event.cmdDown() ? map.start : map.lineStart(caret);
       case WXK_END:
         target = event.cmdDown() ? map.end : map.lineEnd(caret);
-      case WXK_ESCAPE when _storyPart != null:
+      case WXK_ESCAPE when _storyPart != null || _noteKind != null:
         editBody();
         return;
-      case WXK_PAGEUP || WXK_PAGEDOWN when _storyPart != null:
+      case WXK_PAGEUP || WXK_PAGEDOWN when _storyPart != null || _noteKind != null:
         _scrollKeys(event);
         return;
       case WXK_PAGEUP || WXK_PAGEDOWN:
@@ -1577,7 +1743,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     gc.setPen(wxTRANSPARENT_PEN);
     if (_marginMarks) _drawMarginMarks(gc, page, left, top);
     _ScreenPainter(this, dc, gc).drawPage(page, left, top,
-        edited: _storyPart == null ? null : _map?.story, drawBehindText: () => _drawSelection(gc, index, left, top));
+        edited: _editedOn(index) ?? WoPlacedContent.empty, drawBehindText: () => _drawSelection(gc, index, left, top));
     _drawSelectedPictures(gc, index, left, top);
     if (_storyPart != null) _drawHeaderMarks(dc, gc, page, left, top);
     _drawCaret(gc, index, left, top);

@@ -12,6 +12,7 @@ import 'commands/editor_state.dart';
 import 'commands/header_edits.dart';
 import 'commands/link_edits.dart';
 import 'commands/main_commands.dart';
+import 'commands/note_edits.dart';
 import 'commands/table_edits.dart';
 import 'commands/text_edits.dart';
 import 'commands/toc_edits.dart';
@@ -131,6 +132,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   /// must have been closed with [_closeCurrentDocument] before.
   void setDocument(WoDocumentSession document) {
     _session.history.removeListener(_onHistoryChanged);
+    _session.backup.end();
     _session = document;
     _session.history.addListener(_onHistoryChanged);
     _document.setDocument(document.document);
@@ -249,7 +251,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       menu.appendSeparator();
     }
     final WoViewSelection? selection = _document.selection;
-    if (selection != null && !state.inHeaderFooter && _session.document.tableOfContentsAt(selection.caret.paragraph) != null) {
+    if (selection != null && state.inBody && _session.document.tableOfContentsAt(selection.caret.paragraph) != null) {
       for (final (String label, bool numbersOnly) in <(String, bool)>[
         (woTr('Update table of contents'), false),
         (woTr('Update page numbers'), true),
@@ -266,6 +268,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
 
   // Undo, Redo and the modified state follow the history.
   void _onHistoryChanged() {
+    _session.backup.changed();
     commands.notifyStateChanged();
   }
 
@@ -513,6 +516,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   void _updateHeaderState(WoViewSelection selection) {
     final ({int page, bool footer, String part})? story = _document.story;
     state.inHeaderFooter = story != null;
+    state.inNote = _document.isInNote;
     if (story == null) return;
     final WoHeaderPlace place = _headerPlace(footer: story.footer);
     final WoSectionProperties section = woPageSetupOf(_session.document, selection);
@@ -559,6 +563,18 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         links: links,
         layout: _document.layoutJob,
         hyphenation: _document.hyphenation));
+    _document.setFocus();
+  }
+
+  @override
+  void insertNote(WoNoteKind kind) {
+    _edit((WoHistory history, WoViewSelection selection) => woInsertNote(history, selection, kind));
+    _document.setFocus();
+  }
+
+  @override
+  void goToNotes() {
+    if (!_document.goToNotes()) showMessage(woTr('The document has no footnotes or endnotes.'));
     _document.setFocus();
   }
 
@@ -887,6 +903,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         state.cellAlignment,
         (state.tableStyle, state.tableLook, state.repeatHeader),
         state.inHeaderFooter,
+        state.inNote,
         state.titlePage,
         state.evenPages,
         state.hasPreviousSection,
@@ -1209,6 +1226,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
 
   void _onClose(WxCloseEvent event) {
     if (!event.canVeto()) {
+      // the user was not asked
+      _session.backup.end(keep: true);
       _destroyFrame();
       return;
     }
@@ -1221,6 +1240,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // (the start page comes back after the last document window, before
   // this one goes: wxDart Native would end the application otherwise)
   void _destroyFrame() {
+    _session.backup.end();
     _openFrames.remove(this);
     // an export that runs ends without a file
     _destroyed = true;
@@ -1291,6 +1311,15 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   static Future<void> openFile(WxFileStoreFile file) async {
     final WoDocument document = WoDocument.read(await file.read());
     WxMainFrame.withDocument(WoDocumentSession.opened(document, file)).show();
+  }
+
+  /// Shows a document recovered after a crash in a new window; completes with
+  /// an error if it cannot be read.
+  static Future<void> openRecovered(WoRecovered recovered) async {
+    final WoDocumentSession session =
+        WoDocumentSession.recovered(WoDocument.read(await recovered.read()), recovered.newName);
+    WxMainFrame.withDocument(session).show();
+    await session.backup.takeOver(recovered);
   }
 
   /// Closes the document; the close handler decides with the

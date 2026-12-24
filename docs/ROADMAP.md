@@ -2413,7 +2413,7 @@ Split into steps on 2026-12-23; the order may change.
     every page within 4 twips, except the gaps below. 1000 pages with 1000 notes: 0.3 s in the VM. Looked at in the browser
     (display, click, deleting a reference, undo); the views of Native and
     Flutter not looked at.
-  - Gaps: inserting and editing notes; keep with next in notes is ignored
+  - Gaps: inserting and editing notes (since M13.1); keep with next in notes is ignored
     (Word 2013 and later puts text and note on pages of their own); numbers
     by page are not counted by page for references in tables; list labels
     and page number fields in notes; the continuation notice.
@@ -2801,9 +2801,48 @@ Noted 2026-12-24, by the user; the number is not an order.
 
 ## M13 — Before the MCP server ☐
 Order decided on 2026-12-24, by the user.
-- ☐ M13.1 Links and notes: insert, change, remove and open links; insert and
-  edit footnotes and endnotes (until now only shown, M8.4)
-- ☐ M13.2 Automatic backup of changed documents, and recovery after a crash
+- ☑ M13.1 Links and notes (2026-12-24): insert, change, remove and open links;
+  insert and edit footnotes and endnotes
+  - Links: Cmd/Ctrl+K, Insert, References and the context menu; to an address
+    or to a heading; Cmd/Ctrl+click opens. Only http, https, mailto and the
+    like (`woIsSafeUrl`). Text typed at the edge of a link stays outside.
+    Copied with the text, also as HTML. Gap: of HYPERLINK fields and of links
+    to bookmarks of another document only the text is copied.
+  - Notes: `WoInsertNote`; parts, separators and styles are added where
+    missing. A note goes with its reference, whatever deletes it, and comes
+    back with undo; it is copied with the text (a new note where it is
+    pasted; in headers and notes only the text).
+  - Editing notes: `WoTextMap.notes` is the text of all footnotes (or
+    endnotes) over all pages; a click into a note edits it, a double click
+    goes from the reference to the note and back, Esc goes back.
+  - Shortcuts as in Word for Windows: Ctrl+Alt+F and Ctrl+Alt+D.
+  - Tested in the browser (footnote: insert, type, back, double click). Not
+    tried: endnotes and heading links in the browser, copying links there; the
+    views of Native and Flutter.
+  - Gaps: no dialog for number format, start and place of notes; find and
+    replace searches the text that is edited, notes only in a note
+- ☑ M13.2 Automatic backup of changed documents, and recovery after a crash
+  (2026-12-24), for the writer and the paint program
+  - `WoBackup` (wo_shell, `recovery.dart`): written 2 s after the last
+    change, at the latest 15 s after the first one; for documents that take
+    long to save more rarely (at most a twentieth of the time). Deleted when
+    the document is saved, unchanged again, or closed by the user.
+  - Every run (in a browser every tab) has a folder of its own and holds a
+    lock (Web Locks; a locked file elsewhere), which goes with it however it
+    ends. Folders without a lock are what is offered (`woOfferRecovered`):
+    on the start page, and in a browser tab that was reloaded.
+  - Place: in a browser its own storage (hidden folder
+    `.wxoffice-recovery`), on macOS `~/Library/Application Support/wxoffice`,
+    on Windows `%LOCALAPPDATA%\wxoffice`, on Linux `~/.local/share/wxoffice`.
+  - A recovered document is a new one, "Report (recovered).docx": it does not
+    replace the original until the user saves it there.
+  - wxDart: `WxBrowserFileStore(persist: false)` (no question of Firefox),
+    `WxFileStoreDialog` shows no hidden files, `WxStandardPaths.getTempDir`
+    and `getConfigDir` in Web, too (empty).
+  - Tested: in the browser (tab closed without a question, start page, Open);
+    on macOS the files and the lock (`recovery_test.dart`). Not tried: Native
+    and Flutter with a real crash, Delete and Later, several documents, the
+    paint program, Windows, Linux, mobile.
 - ☐ M13.3 Comments: show, add, answer, resolve, delete
 - Then the MCP server; first the command layer needs: commands that return
   text, outline and formatting; targets by paragraph id and offsets instead

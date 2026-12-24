@@ -126,6 +126,12 @@ abstract interface class WoMainCommandHost {
   /// Inserts the text on the clipboard without its formatting.
   void pasteText();
 
+  /// Inserts a footnote or endnote behind the selection and goes to its text.
+  void insertNote(WoNoteKind kind);
+
+  /// Goes to the next footnote or endnote, or from a note back to the text.
+  void goToNotes();
+
   /// Asks for the text and the target of a link and makes the selected text
   /// one, or changes the link at the caret.
   void editLink();
@@ -781,7 +787,7 @@ class _MainCommandFactory {
             label: woTrMark('Blank page'),
             icon: 'insert.blank_page',
             execute: () => host.insertBreak(WoBreakKind.page, blankPage: true),
-            isEnabled: () => !state.inTable && !state.inHeaderFooter),
+            isEnabled: () => !state.inTable && state.inBody),
         WoCommand<String>(
             id: 'insert.break',
             label: woTrMark('Breaks'),
@@ -792,7 +798,7 @@ class _MainCommandFactory {
                 if (kind.name == name) host.insertBreak(kind);
               }
             },
-            isEnabled: () => !state.inTable && !state.inHeaderFooter),
+            isEnabled: () => !state.inTable && state.inBody),
         WoCommand<WoTableSize>(
             id: 'insert.table',
             label: woTrMark('Table'),
@@ -893,20 +899,41 @@ class _MainCommandFactory {
                   host.removeTableOfContents();
               }
             },
-            isEnabled: () => !state.inHeaderFooter),
+            isEnabled: () => state.inBody),
         WoCommand<int>(
             id: 'references.toc_level',
             label: woTrMark('Add text'),
             icon: 'references.toc_level',
             codec: const WoIntParamCodec('level', description: '1 to 3, or 0 for no entry'),
             execute: (int level) => host.setTocLevel(level.clamp(0, 3)),
-            isEnabled: () => !state.inHeaderFooter),
+            isEnabled: () => state.inBody),
         WoCommand<String>(
             id: 'references.toc_update',
             label: woTrMark('Update'),
             icon: 'references.toc_update',
             codec: const WoStringParamCodec('what', description: 'all or numbers'),
             execute: (String what) => host.updateTableOfContents(numbersOnly: what == 'numbers')),
+        WoSimpleCommand(
+            id: 'references.footnote',
+            label: woTrMark('Footnote'),
+            icon: 'references.footnote',
+            shortcut: const WoShortcut('F', primary: true, alt: true),
+            execute: () => host.insertNote(WoNoteKind.footnote),
+            isEnabled: () => state.inBody),
+        WoSimpleCommand(
+            id: 'references.endnote',
+            label: woTrMark('Endnote'),
+            icon: 'references.endnote',
+            shortcut: const WoShortcut('D', primary: true, alt: true),
+            execute: () => host.insertNote(WoNoteKind.endnote),
+            isEnabled: () => state.inBody),
+        WoSimpleCommand(
+            id: 'references.show_notes',
+            label: woTrMark('Go to note'),
+            icon: 'references.show_notes',
+            execute: host.goToNotes,
+            isChecked: () => state.inNote,
+            isEnabled: () => !state.inHeaderFooter),
 
         // ---- Header and footer ----
         WoSimpleCommand(
@@ -1071,7 +1098,7 @@ class _MainCommandFactory {
             execute: (int count) {
               if (count >= 1 && count <= 45) host.setColumns(count);
             },
-            isEnabled: () => !state.inHeaderFooter),
+            isEnabled: () => state.inBody),
         todoString('layout.line_numbers', woTrMark('Line numbers'), 'mode', icon: 'layout.line_numbers'),
         todoString('layout.hyphenation', woTrMark('Hyphenation'), 'mode', icon: 'layout.hyphenation'),
         // Arrange: only enabled when an object is selected (M7 and later).

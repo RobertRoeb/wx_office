@@ -463,6 +463,13 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
                     ('numbers', woTrMark('Page numbers only')),
                   ])),
             ])),
+        WoRibbonGroup(
+            woTrMark('Footnotes'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('references.footnote'),
+              WoRibbonButton('references.endnote'),
+              WoRibbonButton('references.show_notes'),
+            ])),
         WoRibbonGroup(woTrMark('Links'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('insert.link'), WoRibbonButton('link.remove')])),
       ]),
 

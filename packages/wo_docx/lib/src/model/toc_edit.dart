@@ -421,12 +421,6 @@ extension on WoDocument {
     return (result, bookmarks);
   }
 
-  static XmlElement _textW(XmlElement context, String text) {
-    final XmlElement t = _newW(context, 't')..innerText = text;
-    if (text.trim() != text || text.contains('  ')) t.setAttribute('xml:space', 'preserve');
-    return t;
-  }
-
   // The runs with the number and the text of [heading].
   List<XmlNode> _entryRuns(XmlElement context, _TocHeading heading, String? linkStyle) {
     final List<XmlNode> result = <XmlNode>[];
@@ -638,20 +632,36 @@ extension on WoDocument {
       if (name == 'TOC Heading' && formats.paragraphStyleId('Heading 1') == null) _addBuiltInStyle('Heading 1');
       return _addBuiltInStyle(name);
     }
+    return _characterStyle(name,
+        id: name, rPr: '<w:color w:val="0563C1" w:themeColor="hyperlink"/><w:u w:val="single"/>');
+  }
+
+  // The id of the character style [name], added with the formatting [rPr] and
+  // the [id] (or a similar one) if missing.
+  String _characterStyle(String name, {required String id, required String rPr}) {
+    final String? found = formats._styleIdByName('character', name);
+    if (found != null) return found;
     final (String part, XmlElement root) = _stylesRoot();
     final Set<String> ids = <String>{for (final XmlElement s in _childrenW(root, 'style')) ?_attrW(s, 'styleId')};
-    String id = name;
-    for (int n = 1; ids.contains(id); n++) {
-      id = '$name$n';
+    String free = id;
+    for (int n = 1; ids.contains(free); n++) {
+      free = '$id$n';
     }
-    final String? base = formats._defaultStyles[type];
+    final String? base = formats._defaultStyles['character'];
     _addStyles(
         root,
-        '<w:style w:type="$type" w:styleId="$id"><w:name w:val="$name"/>'
+        '<w:style w:type="character" w:styleId="$free"><w:name w:val="$name"/>'
         '${base == null ? '' : '<w:basedOn w:val="$base"/>'}<w:uiPriority w:val="99"/><w:unhideWhenUsed/>'
-        '<w:rPr><w:color w:val="0563C1" w:themeColor="hyperlink"/><w:u w:val="single"/></w:rPr></w:style>');
+        '<w:rPr>$rPr</w:rPr></w:style>');
     package.markXmlChanged(part);
     _formats = null;
-    return id;
+    return free;
   }
+}
+
+// A `w:t` with [text].
+XmlElement _textW(XmlElement context, String text) {
+  final XmlElement t = _newW(context, 't')..innerText = text;
+  if (text.trim() != text || text.contains('  ')) t.setAttribute('xml:space', 'preserve');
+  return t;
 }

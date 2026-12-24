@@ -17,9 +17,10 @@ part of '../../wo_docx.dart';
 /// Text and pictures are kept: runs with text, tabs, breaks,
 /// hyphens, symbols and pictures, with character formatting and the properties of
 /// their paragraphs (styles, lists, alignment, …), in tables too, and links (those
-/// to a place in the document only within it). Fields,
+/// to a place in the document only within it). Footnotes and endnotes come with
+/// their references, where they are inserted into the body text. Fields,
 /// content controls and revisions give their text; shapes, objects,
-/// notes, bookmarks and comments are left out. Pictures keep their size,
+/// bookmarks and comments are left out. Pictures keep their size,
 /// rotation, cropping and description, not their effects; floating ones go
 /// into the line. Styles and lists refer to the document copied from: inserted into
 /// another one, styles are found by name (built-in ones are added, others
@@ -37,8 +38,10 @@ final class WoFragment {
   WoFragment._(this._blocks, this._styleNames, this._source,
       {Map<int, WoListKind> lists = const <int, WoListKind>{},
       Map<XmlElement, int> numbers = const <XmlElement, int>{},
-      Map<String, WoImageData> images = const <String, WoImageData>{}})
+      Map<String, WoImageData> images = const <String, WoImageData>{},
+      Map<(WoNoteKind, String), XmlElement> notes = const <(WoNoteKind, String), XmlElement>{}})
       : _lists = lists,
+        _notes = notes,
         _numbers = numbers,
         _images = images;
 
@@ -92,6 +95,7 @@ final class WoFragment {
     final Map<String, String> names = <String, String>{};
     final Map<int, WoListKind> lists = <int, WoListKind>{};
     final List<XmlElement> blocks = <XmlElement>[];
+    final Map<(WoNoteKind, String), XmlElement> notes = <(WoNoteKind, String), XmlElement>{};
     for (final XmlElement child in root.childElements) {
       if (child.name.local == 'style' && child.name.namespaceUri == _nsFragment) {
         final String? key = child.getAttribute('key');
@@ -109,16 +113,26 @@ final class WoFragment {
           // the picture is left out
         }
         if (key != null && image != null) images[key] = image;
+      } else if (_isW(child, 'footnote') || _isW(child, 'endnote')) {
+        final XmlElement note = _detached(child);
+        note.children.removeWhere((XmlNode n) => !_isW(n, 'p') && !(_isW(n, 'tbl') && _isWholeBlock(n as XmlElement)));
+        if (note.childElements.lastOrNull case final XmlElement last? when _isW(last, 'p')) {
+          final WoNoteKind kind = _isW(note, 'footnote') ? WoNoteKind.footnote : WoNoteKind.endnote;
+          notes[(kind, _attrW(note, 'id') ?? '')] = note;
+        }
       } else if (_isW(child, 'p') || _isW(child, 'tbl')) {
         final XmlElement block = _detached(child);
         if (!_isWholeBlock(block)) throw const WoDocxException('a fragment with an incomplete table');
-        for (final XmlElement e in <XmlElement>[block, ...block.descendantElements]) {
-          if (_isW(e, 'p')) _cleanFragmentParagraph(e);
-        }
         blocks.add(block);
       }
     }
-    for (final XmlElement block in blocks) {
+    for (final XmlElement block in <XmlElement>[...blocks, ...notes.values]) {
+      final bool inNote = !_isW(block, 'p') && !_isW(block, 'tbl');
+      for (final XmlElement e in <XmlElement>[block, ...block.descendantElements]) {
+        if (_isW(e, 'p')) _cleanFragmentParagraph(e, notes: notes, inNote: inNote);
+      }
+    }
+    for (final XmlElement block in <XmlElement>[...blocks, ...notes.values]) {
       for (final XmlElement e in block.descendantElements.toList()) {
         if (_isW(e, 'drawing') && !_isPicture(e, images)) e.parent!.children.remove(e);
       }
@@ -126,7 +140,7 @@ final class WoFragment {
     if (blocks.isEmpty || !_isW(blocks.first, 'p') || !_isW(blocks.last, 'p')) {
       throw const WoDocxException('a fragment that does not start and end with a paragraph');
     }
-    return WoFragment._(blocks, names, null, lists: lists, images: images);
+    return WoFragment._(blocks, names, null, lists: lists, images: images, notes: notes);
   }
 
   // the paragraphs and tables, detached (each the root of its own copy);
@@ -142,6 +156,8 @@ final class WoFragment {
   final Map<XmlElement, int> _numbers;
   // the images of the pictures (`w:drawing`, see [_setPicture]) by key
   final Map<String, WoImageData> _images;
+  // the notes (`w:footnote`, `w:endnote`) that the paragraphs refer to
+  final Map<(WoNoteKind, String), XmlElement> _notes;
   // tables and pictures wider than the text where they are inserted are made
   // smaller (their sizes come from another program)
   bool _fit = false;
@@ -203,7 +219,7 @@ final class WoFragment {
       buffer.write('<wo:image key="${_HtmlReader._escape(entry.key)}">${base64.encode(entry.value.bytes)}</wo:image>');
     }
     final XmlElement holder = XmlDocument.parse('<w:x xmlns:w="$woNsW"/>').rootElement;
-    for (final XmlElement p in _blocks) {
+    for (final XmlElement p in <XmlElement>[..._notes.values, ..._blocks]) {
       final XmlElement imported = _importW(holder, p);
       holder.children.add(imported);
       buffer.write(imported.toXmlString());
@@ -269,16 +285,33 @@ extension WoDocumentFragments on WoDocument {
     final Map<XmlElement, WoListLabel> labels = _listLabels();
     final Map<String, WoImageData> images = <String, WoImageData>{};
     final List<XmlElement> blocks = <XmlElement>[];
+    final Map<(WoNoteKind, String), XmlElement> notes = <(WoNoteKind, String), XmlElement>{};
+    XmlElement picture(XmlElement context, XmlElement object) => _pictureForFragment(context, object, images);
+    // the notes that [block] refers to
+    void takeNotes(XmlElement block) {
+      for (final (WoNoteKind, String) key in _referencesIn(<XmlNode>[block])) {
+        final XmlElement? original = notes.containsKey(key) ? null : _readNotes().byId[key];
+        if (original == null) continue;
+        final XmlElement note = notes[key] = _detached(original, picture);
+        _resolveLinks(note, _partOf(original));
+        for (final XmlElement e in note.descendantElements.toList()) {
+          if (_isW(e, 'p')) _cleanFragmentParagraph(e, inNote: true);
+        }
+        _nameStyles(note, names);
+        _nameLists(note, lists);
+      }
+    }
+
     for (final XmlElement original in originals) {
-      final XmlElement p =
-          _detached(original, (XmlElement context, XmlElement object) => _pictureForFragment(context, object, images));
+      final XmlElement p = _detached(original, picture);
       _resolveLinks(p, _partOf(original));
       blocks.add(p);
       final int? number = labels[original]?.number;
       if (number != null) numbers[p] = number;
       if (_isW(p, 'tbl')) {
+        takeNotes(p);
         for (final XmlElement e in p.descendantElements.toList()) {
-          if (_isW(e, 'p')) _cleanFragmentParagraph(e);
+          if (_isW(e, 'p')) _cleanFragmentParagraph(e, notes: notes);
         }
         _nameStyles(p, names);
         _nameLists(p, lists);
@@ -289,11 +322,12 @@ extension WoDocumentFragments on WoDocument {
       final int from = identical(original, first) ? a.offset : 0;
       _deleteIn(p, to, length);
       _deleteIn(p, 0, from);
-      _cleanFragmentParagraph(p);
+      takeNotes(p);
+      _cleanFragmentParagraph(p, notes: notes);
       _nameStyles(p, names);
       _nameLists(p, lists);
     }
-    return WoFragment._(blocks, names, this, lists: lists, numbers: numbers, images: images);
+    return WoFragment._(blocks, names, this, lists: lists, numbers: numbers, images: images, notes: notes);
   }
 
   // Gives the links in [block], copied from [part], their address (`w:url`)
@@ -371,8 +405,13 @@ XmlElement _importW(XmlElement context, XmlElement element,
   return copy;
 }
 
-// Keeps of a copied paragraph what a fragment holds (see [WoFragment]).
-void _cleanFragmentParagraph(XmlElement p) {
+// Keeps of a copied paragraph what a fragment holds (see [WoFragment]): of
+// references those to [notes], and in a note ([inNote]) its number.
+void _cleanFragmentParagraph(XmlElement p,
+    {Map<(WoNoteKind, String), XmlElement> notes = const <(WoNoteKind, String), XmlElement>{}, bool inNote = false}) {
+  bool isNote(XmlElement c) => inNote
+      ? _isW(c, 'footnoteRef') || _isW(c, 'endnoteRef')
+      : _referenceKind(c) != null && notes.containsKey((_referenceKind(c), _attrW(c, 'id') ?? ''));
   p.attributes.clear();
   final List<XmlNode> kept = <XmlNode>[];
   // page number fields stay fields
@@ -394,6 +433,7 @@ void _cleanFragmentParagraph(XmlElement p) {
         node.attributes.clear();
         node.children.removeWhere((XmlNode c) => c is! XmlElement || !_isW(c, c.name.local) ||
             (!_fragmentRunContent.contains(c.name.local) || _isW(c, 'drawing') && _attrW(c, 'image') == null) &&
+                !isNote(c) &&
                 !(fieldRuns.contains(node) && (_isW(c, 'fldChar') || _isW(c, 'instrText'))));
         final XmlElement? rPr = _childW(node, 'rPr');
         if (rPr != null) _removeChildrenW(rPr, 'rPrChange');
@@ -453,13 +493,50 @@ extension on WoDocument {
       _declare(_rootOf(target) ?? _root, woNsR, 'r');
     }
     final String part = _partOf(target);
-    return _record(edit, target, target, (List<XmlElement> working) {
+    final Map<int, int> lists = <int, int>{};
+    // the notes that come with the text
+    final Map<(WoNoteKind, String), String> noteIds = <(WoNoteKind, String), String>{};
+    final List<WoChange> also = <WoChange>[];
+    if (part == mainPart && !target.ancestors.any((XmlNode a) => _isW(a, 'txbxContent'))) {
+      for (final MapEntry<(WoNoteKind, String), XmlElement> e in fragment._notes.entries) {
+        final WoNoteKind kind = e.key.$1;
+        final XmlElement root = _notesRoot(kind);
+        final String notePart = _partOf(root);
+        final XmlElement note = _importW(root, e.value);
+        if (foreign) _adoptReferences(note, fragment, lists);
+        if (note.descendantElements.any((XmlElement e) => _isW(e, 'hyperlink'))) _declare(root, woNsR, 'r');
+        _placeLinks(note, notePart, foreign: foreign);
+        _placePictures(note, fragment, notePart, (width: _widthFor(edit.paragraph), height: _sectionHeight(edit.paragraph)));
+        final String noteW14 = _ensureW14(root);
+        for (final XmlElement p in note.descendantElements) {
+          if (!_isW(p, 'p')) continue;
+          p.attributes.add(XmlAttribute(XmlName.parse('$noteW14:paraId', namespaceUri: woNsW14), newParaId()));
+        }
+        final (String id, WoChange added) = _addNote(edit, kind, note);
+        noteIds[e.key] = id;
+        also.add(added);
+      }
+    }
+    return _record(edit, target, target, also: also, (List<XmlElement> working) {
       final XmlElement q = working.first;
       final List<XmlElement> pasted = <XmlElement>[
         for (final XmlElement p in fragment._blocks) _importW(q, p),
       ];
+      if (fragment._notes.isNotEmpty) {
+        for (final XmlElement p in pasted) {
+          for (final XmlElement e in p.descendantElements.toList()) {
+            final WoNoteKind? kind = _referenceKind(e);
+            if (kind == null) continue;
+            final String? id = noteIds[(kind, _attrW(e, 'id') ?? '')];
+            if (id == null) {
+              e.remove();
+            } else {
+              _setAttrW(e, 'id', id);
+            }
+          }
+        }
+      }
       if (foreign) {
-        final Map<int, int> lists = <int, int>{};
         for (final XmlElement p in pasted) {
           _adoptReferences(p, fragment, lists);
         }
@@ -617,8 +694,13 @@ extension on WoDocument {
               : formats._styleIdByName(type, name) ??
                   (type == 'paragraph' && woBuiltInParagraphStyles.any((String s) => s.toLowerCase() == name.toLowerCase())
                       ? _addBuiltInStyle(name)
-                      : type == 'character' && name.toLowerCase() == 'hyperlink'
-                          ? _tocStyle('Hyperlink', type: 'character')
+                      : type == 'character'
+                          ? switch (name.toLowerCase()) {
+                              'hyperlink' => _tocStyle('Hyperlink', type: 'character'),
+                              'footnote reference' => _noteReferenceStyle(WoNoteKind.footnote),
+                              'endnote reference' => _noteReferenceStyle(WoNoteKind.endnote),
+                              _ => null,
+                            }
                           : null);
       if (id == null) {
         e.parent!.children.remove(e);

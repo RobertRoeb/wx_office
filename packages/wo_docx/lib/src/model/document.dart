@@ -163,8 +163,13 @@ class WoDocument {
   Iterable<WoParagraph> get paragraphs => body.paragraphs;
 
   /// The index in [sections] of the section [paragraph] is in (also a
-  /// paragraph in a table), or -1 if it is not in the body.
+  /// paragraph in a table; for one in a note that of its reference), or -1 if
+  /// it is not in the body.
   int sectionIndexOf(WoParagraph paragraph) {
+    if (!identical(_rootOf(paragraph._element), _root)) {
+      final WoNote? note = noteOf(paragraph);
+      return note == null ? -1 : referenceTo(note)?.section ?? -1;
+    }
     int index = 0;
     for (final WoParagraph p in paragraphs) {
       if (p == paragraph) return index;
@@ -295,7 +300,11 @@ class WoDocument {
   /// undone and done again. Throws a [WoDocxException] for an offset
   /// outside its paragraph, text that cannot be run text, or a deletion
   /// across containers; nothing is changed then.
-  WoChange apply(WoEdit edit) => _apply(edit);
+  WoChange apply(WoEdit edit) {
+    final WoChange change = _apply(edit);
+    _dropNotes(change);
+    return change;
+  }
 
   // ---- Saving ----
 

@@ -20,7 +20,21 @@ class WoImageSession {
   /// An image read from [file].
   WoImageSession.opened(WoImage image, WxFileStoreFile file) : this._(null, image, file);
 
-  WoImageSession._(this.number, WoImage image, this.file) : history = WoImageHistory(image);
+  /// An image recovered from a backup: not saved, under the new name
+  /// [recoveredName].
+  WoImageSession.recovered(WoImage image, String recoveredName) : this._(null, image, null, recoveredName: recoveredName);
+
+  WoImageSession._(this.number, WoImage image, this.file, {this.recoveredName}) : history = WoImageHistory(image) {
+    // (no state of the history is saved)
+    if (recoveredName != null) history.markSaved(-1);
+  }
+
+  /// The name of a recovered image until it is saved, else null.
+  final String? recoveredName;
+
+  /// The backup of the changes that are not saved.
+  late final WoBackup backup =
+      WoBackup(kind: 'paint', name: () => name, save: () => history.image.writePng(), isModified: () => isModified);
 
   static int _nextNumber = 1;
 
@@ -34,10 +48,10 @@ class WoImageSession {
   WxFileStoreFile? file;
 
   /// The file name, or "Image 1" for a new image.
-  String get name => file?.name ?? woTr('Image {number}', args: <String, String>{'number': '$number'});
+  String get name => file?.name ?? recoveredName ?? woTr('Image {number}', args: <String, String>{'number': '$number'});
 
   /// The name proposed when the image is saved under a new name.
-  String get fileName => file?.name ?? '$name.png';
+  String get fileName => file?.name ?? (name.toLowerCase().endsWith('.png') ? name : '$name.png');
 
   /// Whether it has changes that are not saved.
   bool get isModified => history.isModified;
@@ -125,6 +139,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
 
   void _setSession(WoImageSession session) {
     _session.history.removeListener(_onImageChanged);
+    _session.backup.end();
     _session = session;
     _showSession();
   }
@@ -148,6 +163,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   }
 
   void _onImageChanged(WoImageRect changed) {
+    _session.backup.changed();
     _showTitle();
     _ribbon.update();
   }
@@ -343,6 +359,15 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     WxPaintFrame.withSession(WoImageSession.opened(image, file)).show();
   }
 
+  /// Shows an image recovered after a crash in a new window; completes with an
+  /// error if it cannot be read.
+  static Future<void> openRecovered(WoRecovered recovered) async {
+    final WoImageSession session =
+        WoImageSession.recovered(WoImage.readPng(await recovered.read()), recovered.newName);
+    WxPaintFrame.withSession(session).show();
+    await session.backup.takeOver(recovered);
+  }
+
   @override
   void closeImage() => close();
 
@@ -465,6 +490,8 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
 
   void _onClose(WxCloseEvent event) {
     if (!event.canVeto()) {
+      // the user was not asked
+      _session.backup.end(keep: true);
       _destroyFrame();
       return;
     }
@@ -475,6 +502,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   // (the start page comes back after the last document window, before
   // this one goes)
   void _destroyFrame() {
+    _session.backup.end();
     _session.history.removeListener(_onImageChanged);
     _openFrames.remove(this);
     woDocumentWindowClosed(this);

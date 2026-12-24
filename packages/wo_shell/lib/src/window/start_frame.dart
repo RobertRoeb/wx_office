@@ -10,6 +10,7 @@ import '../art/art.dart';
 import 'app_kinds.dart';
 import 'drop_field.dart';
 import 'new_tab.dart';
+import 'recovery.dart';
 import 'welcome_panel.dart';
 import 'window_model.dart';
 
@@ -82,6 +83,11 @@ class WxStartFrame extends WxAdaptiveFrame {
     frame._backstage.selectItem(openPage ? _openItem : _startItem);
     frame.show();
     frame.raise();
+    // documents of a run that ended without saving them
+    unawaited(woOfferRecovered(frame, open: (WoRecovered document) async {
+      await woAppKind(document.kind)!.openRecovered!(document);
+      frame.hide();
+    }));
   }
 
   /// Opens [file] at the start of wxoffice; the start page is shown only if

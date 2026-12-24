@@ -490,14 +490,12 @@ WoCharacterFormat woFormatOf(WoDocument document, WoViewSelection selection) {
 }
 
 // The paragraphs of [cells], or all of the text [map] is of: the body, a
-// header or a footer.
-List<WoParagraph> _allParagraphs(WoDocument document, WoTextMap map, WoCellRange? cells) => cells == null
-    ? _containerOf(document, map).paragraphs.toList()
-    : <WoParagraph>[for (final WoTableCell cell in cells.cells) ...cell.paragraphs];
-
-WoBlockContainer _containerOf(WoDocument document, WoTextMap map) {
+// header or a footer, the notes.
+List<WoParagraph> _allParagraphs(WoDocument document, WoTextMap map, WoCellRange? cells) {
+  if (cells != null) return <WoParagraph>[for (final WoTableCell cell in cells.cells) ...cell.paragraphs];
+  if (map.notes != null) return map.paragraphs;
   final String? part = map.story?.part;
-  return part == null ? document.body : document.headerFooter(part) ?? document.body;
+  return (part == null ? document.body : document.headerFooter(part) ?? document.body).paragraphs.toList();
 }
 
 // The section [position] of [selection] is in, that of the page for text in
@@ -587,7 +585,7 @@ List<WoParagraph> _selectedParagraphs(WoDocument document, WoViewSelection selec
   final bool forward = selection.map.compare(selection.anchor, selection.caret) <= 0;
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;
-  final List<WoParagraph> all = _containerOf(document, selection.map).paragraphs.toList();
+  final List<WoParagraph> all = _allParagraphs(document, selection.map, null);
   final int first = all.indexOf(start.paragraph);
   int last = all.indexOf(end.paragraph);
   if (first < 0 || last < first || last - first >= _maxRuns) return const <WoParagraph>[];
@@ -749,7 +747,9 @@ WoTextSelection woInsertBreak(WoHistory history, WoViewSelection selection, WoBr
   if (document.cellOf(selection.anchor.paragraph) != null || document.cellOf(selection.caret.paragraph) != null) {
     throw const WoDocxException('no breaks in a table');
   }
-  if (selection.map.story != null) throw const WoDocxException('no breaks in a header or footer');
+  if (selection.map.story != null || selection.map.notes != null) {
+    throw const WoDocxException('no breaks in a header, footer or note');
+  }
   final bool forward = selection.map.compare(selection.anchor, selection.caret) <= 0;
   final WoTextPosition start = forward ? selection.anchor : selection.caret;
   final WoTextPosition end = forward ? selection.caret : selection.anchor;

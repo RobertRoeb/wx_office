@@ -66,19 +66,20 @@ abstract class WxPagePainter {
   /// the header and the footer (see [paleHeaders]), then the body text
   /// and the notes (see [paleBody]);
   /// [drawBehindText] is called after the backgrounds of the body text, or of
-  /// [edited], a header or footer (for the selection).
+  /// [edited], a header or footer or the notes (for the selection).
   void drawPage(WoPage page, double left, double top, {void Function()? drawBehindText, WoPlacedContent? edited}) {
     _pale = paleHeaders;
     for (final WoPlacedContent content in <WoPlacedContent>[?page.header, ?page.footer]) {
       _drawContent(content, left, top, drawBehindText: identical(content, edited) ? drawBehindText : null);
     }
     _pale = paleBody;
-    _drawContent(page, left, top, drawBehindText: edited == null ? drawBehindText : null);
+    _drawContent(page, left, top, drawBehindText: identical(edited ?? page, page) ? drawBehindText : null);
     for (final WoColumnLine line in page.columnLines) {
       _drawColumnLine(line, left, top);
     }
-    if (page.footnotes != null) _drawContent(page.footnotes!, left, top);
-    if (page.endnotes != null) _drawContent(page.endnotes!, left, top);
+    for (final WoPlacedContent content in <WoPlacedContent>[?page.footnotes, ?page.endnotes]) {
+      _drawContent(content, left, top, drawBehindText: identical(content, edited) ? drawBehindText : null);
+    }
     _pale = false;
   }
 

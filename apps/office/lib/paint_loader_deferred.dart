@@ -1,6 +1,7 @@
 // The paint program as a deferred library (wxDart Web).
 
 import 'package:wo_paint/wo_paint.dart' deferred as paint;
+import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 bool _loaded = false;
@@ -28,6 +29,9 @@ WxFrame woNewPaintFrame([(int, int)? size]) =>
 
 /// See `WxPaintFrame.openFile`; the paint program must have been loaded.
 Future<void> woOpenPaintFile(WxFileStoreFile file) => paint.WxPaintFrame.openFile(file);
+
+/// See `WxPaintFrame.openRecovered`; the paint program must have been loaded.
+Future<void> woOpenRecoveredPaint(WoRecovered document) => paint.WxPaintFrame.openRecovered(document);
 
 /// See `WxPaintFrame.onQueryEndSession`.
 void woPaintQueryEndSession(WxCloseEvent event) => paint.WxPaintFrame.onQueryEndSession(event);

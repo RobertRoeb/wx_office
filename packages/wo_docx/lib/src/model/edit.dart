@@ -27,6 +27,7 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoClearHeaderFooter] | removes the content of a header or footer |
 /// | [WoSetEvenAndOddHeaders] | switches headers and footers of their own for even pages |
 /// | [WoInsertField] | inserts a field (page number) |
+/// | [WoInsertNote] | inserts a footnote or endnote |
 /// | [WoSetLink] | makes text a link, changes or removes one |
 /// | [WoInsertTable] | inserts a table |
 /// | [WoEditTable] | inserts and deletes rows and columns, merges cells, … ([WoTableAction]) |
@@ -150,6 +151,8 @@ class WoChange {
   final Map<XmlElement, XmlElement>? _moved;
   // changes at other places that belong to this one, made before it
   final List<WoChange> _also;
+  // the same, made after it
+  final List<WoChange> _then = <WoChange>[];
 
   /// Whether the change is undone.
   bool get isUndone => _undone;
@@ -190,6 +193,9 @@ class WoChange {
   /// Puts the paragraphs back as they were before the edit.
   void undo() {
     if (_undone) return;
+    for (final WoChange change in _then.reversed) {
+      change.undo();
+    }
     _swap(_after, _before);
     for (final WoChange change in _also.reversed) {
       change.undo();
@@ -204,6 +210,9 @@ class WoChange {
       change.redo();
     }
     _swap(_before, _after);
+    for (final WoChange change in _then) {
+      change.redo();
+    }
     _undone = false;
   }
 
@@ -237,6 +246,7 @@ extension on WoDocument {
         WoSetEvenAndOddHeaders() => _setEvenAndOddHeaders(edit),
         WoInsertField() => _insertField(edit),
         WoSetLink() => _setLink(edit),
+        WoInsertNote() => _insertNote(edit),
         WoInsertTable() => _insertTable(edit),
         WoEditTable() => _editTable(edit),
         WoSplitCell() => _splitCell(edit),
@@ -257,7 +267,7 @@ extension on WoDocument {
   // that belong to it.
   WoChange _record(WoEdit edit, XmlElement first, XmlElement last,
       (List<XmlElement>, (int, int), (int, int)) Function(List<XmlElement> working) change,
-      {List<WoChange>? also}) {
+      {List<WoChange>? also, WoTextPoint? fixedCaret, WoTextPoint? undoneCaret}) {
     final XmlNode? parentNode = first.parent;
     if (parentNode is! XmlElement || !identical(parentNode, last.parent)) {
       throw const WoDocxException('the paragraphs are not in the same container');
@@ -291,7 +301,8 @@ extension on WoDocument {
     final int newEnd = parent.children.indexOf(result.$1.last);
     final List<XmlNode> after = parent.children.sublist(start, newEnd + 1);
     _changed(parent);
-    return WoChange._(this, edit, parent, start, before, after, result.$2, result.$3, also: also);
+    return WoChange._(this, edit, parent, start, before, after, result.$2, result.$3,
+        also: also, fixedCaret: fixedCaret, undoneCaret: undoneCaret);
   }
 
   WoChange _insertText(WoInsertText edit) {
@@ -498,6 +509,7 @@ void _insertInto(XmlElement p, int offset, String text, {WoDocument? document}) 
     target = (run, offset);
   }
   if (_insertBesideField(p, target.$1, offset, text)) return;
+  if (_insertBesideNote(target.$1, offset - target.$2, text)) return;
   if (_insertBesideLink(document, target.$1, target.$2, offset, text)) return;
   _insertIntoRun(target.$1, offset - target.$2, text);
 }

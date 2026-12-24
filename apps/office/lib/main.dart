@@ -37,6 +37,7 @@ class WxOfficeApp extends WxApp {
         extensions: const <String>['docx'],
         newDocument: () async => WxMainFrame().show(),
         openFile: WxMainFrame.openFile,
+        openRecovered: WxMainFrame.openRecovered,
         newPage: WxMainFrame.newPage));
     woAppKinds.add(WoAppKind(
         id: 'paint',
@@ -46,12 +47,13 @@ class WxOfficeApp extends WxApp {
         fileTypes: woTrMark('PNG images'),
         extensions: const <String>['png'],
         newDocument: () => _withPaint(() async => woNewPaintFrame().show()),
-        openFile: (WxFileStoreFile file) => _withPaint(() => woOpenPaintFile(file))));
+        openFile: (WxFileStoreFile file) => _withPaint(() => woOpenPaintFile(file)),
+        openRecovered: (WoRecovered document) => _withPaint(() => woOpenRecoveredPaint(document))));
     switch (_startApp) {
       case 'paint':
-        woNewPaintFrame(woPaintStartSize()).show();
+        _showNew(woNewPaintFrame(woPaintStartSize()));
       case 'writer':
-        WxMainFrame().show();
+        _showNew(WxMainFrame());
       default:
         final WxFileStoreFile? file = _file;
         if (file != null) {
@@ -61,6 +63,17 @@ class WxOfficeApp extends WxApp {
         WxStartFrame.showStart(openPage: Uri.base.queryParameters['page'] == WxStartFrame.openPageQuery);
     }
     return true;
+  }
+
+  // A browser tab that starts with a new document: if it was reloaded or came
+  // back after a crash, the document in it before is offered in its place.
+  void _showNew(WxFrame frame) {
+    frame.show();
+    if (!woTabCameBack) return;
+    unawaited(woOfferRecovered(frame, open: (WoRecovered document) async {
+      await woAppKind(document.kind)!.openRecovered!(document);
+      frame.close();
+    }));
   }
 
   // Runs [action] once the paint program is loaded (wxDart Web loads it

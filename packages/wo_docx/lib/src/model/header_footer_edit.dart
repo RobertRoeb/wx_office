@@ -241,7 +241,8 @@ extension on WoDocument {
         fixedCaret: inside ? (paragraph: WoParagraph._(this, empty), offset: 0) : edit.caret, undoneCaret: edit.caret);
   }
 
-  WoChange _setEvenAndOddHeaders(WoSetEvenAndOddHeaders edit) {
+  // The root of the settings part, made if there is none.
+  XmlElement _settingsRoot() {
     String? part = package.settingsPart;
     if (part == null) {
       part = 'word/settings.xml';
@@ -253,7 +254,11 @@ extension on WoDocument {
           contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml');
       package.addRelationship(mainPart, woRelSettings, part);
     }
-    final XmlElement root = package.xmlOf(part).rootElement;
+    return package.xmlOf(part).rootElement;
+  }
+
+  WoChange _setEvenAndOddHeaders(WoSetEvenAndOddHeaders edit) {
+    final XmlElement root = _settingsRoot();
     final XmlElement? old = _childW(root, 'evenAndOddHeaders');
     final XmlElement? now = edit.value ? _newW(root, 'evenAndOddHeaders') : null;
     final int start;
