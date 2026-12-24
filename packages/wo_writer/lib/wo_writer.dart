@@ -14,6 +14,7 @@ library;
 
 export 'src/commands/editor_state.dart';
 export 'src/commands/main_commands.dart';
+export 'src/commands/program_commands.dart';
 export 'src/commands/text_edits.dart';
 export 'src/export/pdf_export.dart';
 export 'src/main_frame.dart';

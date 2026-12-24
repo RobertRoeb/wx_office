@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_layout/wo_layout.dart' show WoPage, WoTextPosition;
@@ -13,6 +14,7 @@ import 'commands/header_edits.dart';
 import 'commands/link_edits.dart';
 import 'commands/main_commands.dart';
 import 'commands/note_edits.dart';
+import 'commands/program_commands.dart';
 import 'commands/table_edits.dart';
 import 'commands/text_edits.dart';
 import 'commands/toc_edits.dart';
@@ -44,7 +46,7 @@ import 'window/toc_dialog.dart';
 /// one window, and New replaces the document in it; in wxDart Web the user
 /// chooses between this window and a new browser tab). When the last window
 /// showing a document is closed, the start page comes back.
-class WxMainFrame extends WxFrame implements WoMainCommandHost {
+class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost, WoProgramFileHost {
   /// Creates a main window with a new, empty document.
   WxMainFrame() : this.withDocument(WoDocumentSession.newEmpty());
 
@@ -57,7 +59,10 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     // On a touch device (a phone, a tablet) pages are shown at the width of
     // the view; the zoom can be changed afterwards.
     if (wxTheApp.isTouch()) state.zoomFit = WoZoomFit.width;
-    commands.addAll(woCreateMainCommands(this, mac: wxTheApp.usesCommandKey()));
+    commands
+      ..addAll(woCreateMainCommands(this, mac: wxTheApp.usesCommandKey()))
+      ..addAll(woDocumentCommands(this))
+      ..addAll(woFileCommands(this));
 
     _document = WxDocumentView(this,
         onPagesChanged: _onPagesChanged,
@@ -153,7 +158,11 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _showCommentState();
     showMessage('');
     _showDocumentInfo();
+    // the formatting at the caret (the view, which may have the focus
+    // already, does not tell it)
     state.resetFormatting();
+    _lastShown = null;
+    _onSelectionChanged();
     _ribbon.update();
     _statusBar.updateState();
     layout();
@@ -437,7 +446,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       try {
         return woSetPageSetup(history, selection, setup);
       } on WoDocxException {
-        showMessage(woTr('The margins leave too little room for the text.'));
+        _refuse(woTr('The margins leave too little room for the text.'));
         return null;
       }
     });
@@ -454,7 +463,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       try {
         return woInsertBreak(history, selection, kind, blankPage: blankPage);
       } on WoDocxException {
-        showMessage(woTr('Breaks cannot be inserted here.'));
+        _refuse(woTr('Breaks cannot be inserted here.'));
         return null;
       }
     });
@@ -545,6 +554,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
 
   @override
   void customMargins() {
+    _refuseDialog();
     final WoViewSelection? selection = _document.selection;
     if (selection == null) return;
     woShowMarginsDialog(this, woPageSetupOf(_session.document, selection), setPageSetup);
@@ -553,7 +563,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   @override
   void insertTable({required int rows, required int columns}) {
     if (rows < 1 || rows > WoInsertTable.maxRows || columns < 1 || columns > WoInsertTable.maxColumns) {
-      showMessage(woTr('A table has 1 to {rows} rows and 1 to {columns} columns.',
+      _refuse(woTr('A table has 1 to {rows} rows and 1 to {columns} columns.',
           args: <String, String>{'rows': '${WoInsertTable.maxRows}', 'columns': '${WoInsertTable.maxColumns}'}));
       return;
     }
@@ -624,7 +634,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
 
   @override
   void goToNotes() {
-    if (!_document.goToNotes()) showMessage(woTr('The document has no footnotes or endnotes.'));
+    if (!_document.goToNotes()) _refuse(woTr('The document has no footnotes or endnotes.'));
     _document.setFocus();
   }
 
@@ -652,7 +662,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   void setLink(String url) {
     final String? address = woUrlOf(url);
     if (address == null) {
-      showMessage(woTr('This is not an address that a link can go to.'));
+      _refuse(woTr('This is not an address that a link can go to.'));
       return;
     }
     _edit((WoHistory history, WoViewSelection selection) => woSetLink(history, selection, url: address));
@@ -666,12 +676,12 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     final String? url = link.url;
     if (url == null) {
       if (!_document.followLink(WoTextPosition(link.paragraph, link.start))) {
-        showMessage(woTr('The place the link goes to does not exist.'));
+        _refuse(woTr('The place the link goes to does not exist.'));
       }
     } else if (woIsSafeUrl(url)) {
       wxLaunchDefaultBrowser(url);
     } else {
-      showMessage(woTr('This link is not opened: {url}', args: <String, String>{'url': url}));
+      _refuse(woTr('This link is not opened: {url}', args: <String, String>{'url': url}));
     }
   }
 
@@ -682,12 +692,15 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   }
 
   @override
-  void insertCustomTableOfContents() => woShowTocDialog(this, onDone: insertTableOfContents);
+  void insertCustomTableOfContents() {
+    _refuseDialog();
+    woShowTocDialog(this, onDone: insertTableOfContents);
+  }
 
   @override
   void updateTableOfContents({bool numbersOnly = false}) {
     if (_session.document.tablesOfContents.isEmpty) {
-      showMessage(woTr('The document has no table of contents.'));
+      _refuse(woTr('The document has no table of contents.'));
       return;
     }
     _edit((WoHistory history, WoViewSelection selection) => woUpdateToc(history, woSelectionOf(selection),
@@ -698,7 +711,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   @override
   void removeTableOfContents() {
     if (_session.document.tablesOfContents.isEmpty) {
-      showMessage(woTr('The document has no table of contents.'));
+      _refuse(woTr('The document has no table of contents.'));
       return;
     }
     _edit((WoHistory history, WoViewSelection selection) => woRemoveToc(history, woSelectionOf(selection)));
@@ -770,7 +783,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         try {
           return edit(history, selection);
         } on WoDocxException {
-          showMessage(woTr('The table cannot be changed like this.'));
+          _refuse(woTr('The table cannot be changed like this.'));
           return null;
         }
       });
@@ -811,7 +824,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     final WoFragment? fragment = await received.read();
     if (isBeingDeleted()) return;
     if (fragment == null && text.isEmpty) {
-      showMessage(woTr('This cannot be inserted here. Try copy and paste.'));
+      _refuse(woTr('This cannot be inserted here. Try copy and paste.'));
       return;
     }
     _edit((WoHistory history, WoViewSelection selection) =>
@@ -964,17 +977,116 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         state.footerDistance,
       );
 
+  // Tells why a command does nothing: the user in the status bar, a program
+  // with an error.
+  void _refuse(String message) {
+    if (commands.isCalling) throw WoCommandException(message, WoCommandError.failed);
+    showMessage(message);
+  }
+
+  // Before a dialog: a program cannot answer it.
+  void _refuseDialog() {
+    if (commands.isCalling) {
+      throw const WoCommandException('this asks the user in a dialog', WoCommandError.needsUser);
+    }
+  }
+
+  // ---- WoAutomationHost ----
+
+  @override
+  WoHistory get history => _session.history;
+
+  @override
+  WoCommentAuthor get author => _comments!.author;
+
+  @override
+  Map<String, Object?> get documentInfo {
+    final WoDocumentStatistics statistics = _session.statistics;
+    return <String, Object?>{
+      'name': _session.name,
+      'location': ?_session.location,
+      'pages': _document.pageCount,
+      if (!_document.isLayoutDone) 'pagesIncomplete': true,
+      'words': statistics.words,
+      'characters': statistics.characters,
+    };
+  }
+
+  @override
+  WoTextSelection? get selection => _document.place;
+
+  @override
+  void select(WoTextSelection selection) => _document.showChange(selection);
+
+  // (the selection of the user and the part of the document they look at stay)
+  @override
+  void edit(void Function() change) {
+    final int version = history.version;
+    final WoKeptSelection kept = WoKeptSelection(_session.document, _document.place);
+    change();
+    if (history.version != version) _showChange(kept.restore(), scroll: false);
+  }
+
+  // ---- WoProgramFileHost ----
+
+  @override
+  WxFileStoreFile? get currentFile => _session.file;
+
+  @override
+  Future<bool> openForProgram(WxFileStoreFile file) async =>
+      _showForProgram(WoDocumentSession.opened(WoDocument.read(await file.read()), file));
+
+  @override
+  bool createForProgram() => _showForProgram(WoDocumentSession.newEmpty());
+
+  bool _showForProgram(WoDocumentSession session) {
+    if (!_session.isUntouchedNew && woWindowModel == WoWindowModel.windows) {
+      WxMainFrame.withDocument(session).show();
+      return false;
+    }
+    if (_session.isModified) {
+      throw const WoCommandException(
+          'this window shows a document with changes that are not saved: save them before', WoCommandError.failed);
+    }
+    setDocument(session);
+    return true;
+  }
+
+  @override
+  Future<void> saveForProgram(WxFileStoreFile file) => _writeSession(_session, file, newFile: true);
+
+  @override
+  Future<void> exportForProgram(WxFileStoreFile file) async {
+    if (_exporting) throw const WoCommandException('another export is running', WoCommandError.notEnabled);
+    _setExporting(true);
+    try {
+      if (!await _writePdf(file, title: _pdfTitle)) {
+        throw const WoCommandException('the export was cancelled', WoCommandError.failed);
+      }
+    } finally {
+      if (!_destroyed) {
+        _progress.end();
+        _setExporting(false);
+      }
+    }
+  }
+
   // Applies an edit to the selection of the view. If the caret is in a header
   // or footer after it, that of the page with the index [page] is shown.
   void _edit(WoTextSelection? Function(WoHistory history, WoViewSelection selection) edit, {int? page}) {
     final WoViewSelection? selection = _document.selection;
-    if (selection == null) return;
+    if (selection == null) {
+      if (commands.isCalling) {
+        throw const WoCommandException('the text of the selection is not laid out yet', WoCommandError.notEnabled);
+      }
+      return;
+    }
     final WoTextSelection? after;
     try {
       after = edit(_session.history, selection);
     } on WoDocxException {
       // e.g. a selection from the body into a table
-      showMessage(woTr('This cannot be edited yet.'));
+      _refuse(woTr('This cannot be edited yet.'));
       return;
     }
     if (after != null) _showChange(after, page: page);
@@ -983,9 +1095,9 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // The document has changed: the view now, the counts and the title a
   // moment after the last change (counting the words of a long document
   // after every key would slow typing down).
-  void _showChange(WoTextSelection selection, {int? page}) {
+  void _showChange(WoTextSelection selection, {int? page, bool scroll = true}) {
     showMessage('');
-    _document.showChange(selection, page: page);
+    _document.showChange(selection, page: page, scroll: scroll);
     _find?.documentChanged();
     _comments?.documentChanged();
     _infoTimer?.cancel();
@@ -1499,26 +1611,28 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
 
   Future<bool> _writeDocument(WoDocumentSession session, WxFileStoreFile file, {bool newFile = false}) async {
     showMessage(woTr('Saving {name} ...', args: <String, String>{'name': file.name}));
-    // the state the bytes are made of: the document may change while they
-    // are written
-    final int version = session.history.version;
     try {
-      await file.write(session.document.save());
+      await _writeSession(session, file, newFile: newFile);
     } on Object catch (e) {
       showMessage('');
       _showError(woTr('{name} could not be saved.', args: <String, String>{'name': file.name}), e);
       return false;
     }
-    session.history.markSaved(version);
-    if (newFile) {
-      session.file = file;
-      if (identical(session, _session)) {
-        _showDocumentInfo();
-      }
-    }
     showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
     if (!_destroyed) await woNoticeBrowserStorage(this, file.store);
     return true;
+  }
+
+  // Writes [session] into [file], with [newFile] its file from now on.
+  Future<void> _writeSession(WoDocumentSession session, WxFileStoreFile file, {required bool newFile}) async {
+    // the state the bytes are made of: the document may change while they
+    // are written
+    final int version = session.history.version;
+    await file.write(session.document.save());
+    session.history.markSaved(version);
+    if (!newFile) return;
+    session.file = file;
+    if (identical(session, _session) && !_destroyed) _showDocumentInfo();
   }
 
   // ---- Export ----
@@ -1543,40 +1657,17 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     WxFileStoreFile? file;
     try {
       final WoDocumentSession session = _session;
-      final String title = session.fileName.replaceFirst(RegExp(r'\.docx$', caseSensitive: false), '');
+      final String title = _pdfTitle;
       final WxFileStoreFile? chosen = await _chooseFileToSave(woTr('Export as PDF'),
           name: '$title.pdf', wildcard: 'PDF (*.pdf)|*.pdf', otherPlaces: otherPlaces);
       // (the file dialog may have outlived the window or the document)
       if (chosen == null || _exportCancelled || !identical(session, _session)) return;
       file = _withExtension(chosen, '.pdf');
-      final String name = file.name;
-      showMessage('');
-      _progress.begin(woTr('Exporting {name} ...', args: <String, String>{'name': name}), () {
-        _exportCancelled = true;
-        _progress.end();
-      });
-
-      final List<WoPage>? pages = await _document.finishedPages();
-      final WxPDFUint8ListOutput output = WxPDFUint8ListOutput();
-      final bool done = pages != null &&
-          !_exportCancelled &&
-          await woExportPdf(pages, output, title: title, isCancelled: () => _exportCancelled,
-              onProgress: (WxPDFProgress progress) {
-            if (_exportCancelled) return;
-            _progress.setProgress(
-                woTr('Page {page} of {pages}: {name}', args: <String, String>{
-                  'name': name,
-                  'page': '${progress.page}',
-                  'pages': '${progress.pageCount}',
-                }),
-                progress.fraction);
-          });
-      if (!done || _exportCancelled) {
+      if (!await _writePdf(file, title: title)) {
         if (!_destroyed) showMessage(woTr('Export cancelled'));
         return;
       }
-      await file.write(await output.result);
-      if (!_destroyed) showMessage(woTr('Exported {name}', args: <String, String>{'name': name}));
+      if (!_destroyed) showMessage(woTr('Exported {name}', args: <String, String>{'name': file.name}));
       if (!_destroyed) await woNoticeBrowserStorage(this, file.store);
     } on Object catch (e) {
       if (_destroyed) return;
@@ -1588,6 +1679,38 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         _setExporting(false);
       }
     }
+  }
+
+  String get _pdfTitle => _session.fileName.replaceFirst(RegExp(r'\.docx$', caseSensitive: false), '');
+
+  // Writes the document into [file] and shows the progress; false if that was
+  // cancelled.
+  Future<bool> _writePdf(WxFileStoreFile file, {required String title}) async {
+    final String name = file.name;
+    showMessage('');
+    _progress.begin(woTr('Exporting {name} ...', args: <String, String>{'name': name}), () {
+      _exportCancelled = true;
+      _progress.end();
+    });
+
+    final List<WoPage>? pages = await _document.finishedPages();
+    final WxPDFUint8ListOutput output = WxPDFUint8ListOutput();
+    final bool done = pages != null &&
+        !_exportCancelled &&
+        await woExportPdf(pages, output, title: title, isCancelled: () => _exportCancelled,
+            onProgress: (WxPDFProgress progress) {
+          if (_exportCancelled) return;
+          _progress.setProgress(
+              woTr('Page {page} of {pages}: {name}', args: <String, String>{
+                'name': name,
+                'page': '${progress.page}',
+                'pages': '${progress.pageCount}',
+              }),
+              progress.fraction);
+        });
+    if (!done || _exportCancelled) return false;
+    await file.write(await output.result);
+    return true;
   }
 
   void _setExporting(bool exporting) {

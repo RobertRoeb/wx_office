@@ -1,0 +1,33 @@
+/// The commands of wxoffice for programs: the MCP server, scripts, tests.
+///
+/// The commands of a window work on its selection; these name their place in the
+/// document, change it without the user's selection, and return data. They are
+/// [WoDataCommand]s called with [WoCommandRegistry.call]:
+///
+/// ```dart
+/// final WoCommandRegistry registry = WoCommandRegistry()
+///   ..addAll(woDocumentCommands(WoHistoryHost(WoHistory(document))));
+/// final WoCommandResult found = await registry.call('doc.find', <String, Object?>{'text': 'lake'});
+/// await registry.call('doc.insert_paragraphs',
+///     <String, Object?>{'after': '1A2B3C4D', 'text': 'Results', 'style': 'Heading 1'});
+/// ```
+///
+/// | Term | Meaning |
+/// | --- | --- |
+/// | paragraph | the id of a paragraph (`w14:paraId`, eight hex digits), which stays while the text around it changes |
+/// | offset | a place in the text of a paragraph, in UTF-16 code units, from 0; a picture, a reference to a note or a tab counts as one |
+/// | version | a number for the state of the document; an edit that is given an old one is refused (`conflict`) |
+/// | lengths | in points |
+///
+/// Every edit is one step for Undo, or changes nothing if it fails.
+library;
+
+import 'package:wo_core/wo_core.dart';
+import 'package:wo_docx/wo_docx.dart';
+
+part 'src/edit_commands.dart';
+part 'src/host.dart';
+part 'src/kept_selection.dart';
+part 'src/read_commands.dart';
+part 'src/selection_commands.dart';
+part 'src/targets.dart';

@@ -576,6 +576,18 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     return (map: map, anchor: anchor, caret: caret);
   }
 
+  /// The caret and the other end of the selection, also in text that is not
+  /// laid out yet; null without a document.
+  WoTextSelection? get place {
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    if (caret == null || anchor == null) return null;
+    return (
+      anchor: (paragraph: anchor.paragraph, offset: anchor.offset),
+      caret: (paragraph: caret.paragraph, offset: caret.offset),
+    );
+  }
+
   /// The document has been changed (an edit, undo or redo): lays it out
   /// again and puts the selection at [selection]. The pages are laid out
   /// at once for a moment (the whole of a short document), so that the
@@ -586,7 +598,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   ///
   /// Only the changed paragraphs are laid out again: the layouts of the
   /// others are taken over (see `WoLayoutJob`); the pages are made anew.
-  void showChange(WoTextSelection selection, {int? page}) {
+  ///
+  /// Without [scroll] the view stays where it is (a program has made the change).
+  void showChange(WoTextSelection selection, {int? page, bool scroll = true}) {
     final WoDocument? document = _document;
     final String? part = document?.partOf(selection.caret.paragraph);
     final WoNoteKind? kind = document?.noteOf(selection.caret.paragraph)?.kind;
@@ -608,7 +622,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _anchor = WoTextPosition(selection.anchor.paragraph, selection.anchor.offset);
     _goalX = null;
     _layoutDocument(firstSlice: _editSliceMilliseconds, reuse: true);
-    _caretMoved();
+    _caretMoved(scroll: scroll);
   }
 
   /// Lays out [document] and shows it from its first page, with the caret

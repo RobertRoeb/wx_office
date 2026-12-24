@@ -1,0 +1,17 @@
+name: wo_automation
+description: "Commands of wxoffice for programs (MCP server, scripts): reading and editing a document by paragraph ids (pure Dart, no UI)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  wo_core:
+    path: ../wo_core
+  wo_docx:
+    path: ../wo_docx
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

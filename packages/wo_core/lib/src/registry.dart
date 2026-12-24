@@ -83,7 +83,7 @@ class WoCommandRegistry {
   bool executeById(String id, [Map<String, Object?> json = const <String, Object?>{}]) {
     final WoCommand<Object>? command = _commands[id];
     if (command == null) {
-      throw WoCommandException('unknown command "$id"');
+      throw WoCommandException('unknown command "$id"', WoCommandError.unknownCommand);
     }
     if (!command.isEnabled) {
       return false;
@@ -91,6 +91,53 @@ class WoCommandRegistry {
     _executed(command, command._executeJson(json));
     return true;
   }
+
+  /// Executes the command [id] for a program, with parameters from [json], and
+  /// returns its data or what went wrong; never throws.
+  ///
+  /// Other than [executeById] it refuses parameters the command does not know,
+  /// and commands that ask the user or have no function yet
+  /// ([WoCommand.use]).
+  Future<WoCommandResult> call(String id, [Map<String, Object?> json = const <String, Object?>{}]) async {
+    final WoCommand<Object>? command = _commands[id];
+    if (command == null) return WoCommandResult.failed(WoCommandError.unknownCommand, 'there is no command "$id"');
+    switch (command.use) {
+      case WoCommandUse.automatic:
+        break;
+      case WoCommandUse.user:
+        return WoCommandResult.failed(WoCommandError.needsUser, '$id asks the user in a dialog');
+      case WoCommandUse.notImplemented:
+        return WoCommandResult.failed(WoCommandError.notImplemented, '$id has no function yet');
+    }
+    if (!command.isEnabled) return WoCommandResult.failed(WoCommandError.notEnabled, '$id cannot be used now');
+    try {
+      final FutureOr<Map<String, Object?>> running;
+      _calling = true;
+      try {
+        running = command._runJson(json);
+      } finally {
+        _calling = false;
+      }
+      final Map<String, Object?> data = await running;
+      _executed(command, json);
+      return WoCommandResult.ok(data);
+    } on WoCommandException catch (e) {
+      return WoCommandResult.failed(e.error, e.message);
+    } on Object catch (e) {
+      return WoCommandResult.failed(WoCommandError.failed, '$id: $e');
+    }
+  }
+
+  bool _calling = false;
+
+  /// Whether a command runs now that was called with [call] (until its first
+  /// `await`): what the user would be told in the window, it throws as a
+  /// [WoCommandException].
+  bool get isCalling => _calling;
+
+  /// The commands that programs can use, for the MCP server.
+  Iterable<WoCommand<Object>> get automaticCommands =>
+      _commands.values.where((WoCommand<Object> c) => c.use == WoCommandUse.automatic);
 
   void _executed(WoCommand<Object> command, Map<String, Object?> params) {
     for (final WoCommandListener listener in List<WoCommandListener>.of(_executeListeners)) {

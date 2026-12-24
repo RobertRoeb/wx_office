@@ -15,13 +15,17 @@ enum WoParamType {
 
   /// A string.
   string,
+
+  /// A list of rows, each a list of strings (the cells of a table).
+  rows,
 }
 
 /// Describes one parameter of a command, for the MCP server, scripting and
 /// generated documentation.
 class WoParamSpec {
   /// Creates the description of the parameter [name] of the given [type].
-  const WoParamSpec(this.name, this.type, {this.description = '', this.required = true});
+  const WoParamSpec(this.name, this.type,
+      {this.description = '', this.required = true, this.values, this.minimum, this.maximum});
 
   /// The name of the parameter, the key in the JSON map.
   final String name;
@@ -35,6 +39,35 @@ class WoParamSpec {
 
   /// Whether the parameter must be given.
   final bool required;
+
+  /// The strings that are allowed, null for any.
+  final List<String>? values;
+
+  /// The smallest and the largest number allowed, null for any.
+  final num? minimum;
+
+  /// See [minimum].
+  final num? maximum;
+
+  /// The JSON schema of the parameter.
+  Map<String, Object?> get jsonSchema => <String, Object?>{
+        'type': switch (type) {
+          WoParamType.boolean => 'boolean',
+          WoParamType.integer => 'integer',
+          WoParamType.number => 'number',
+          WoParamType.string => 'string',
+          WoParamType.rows => 'array',
+        },
+        if (type == WoParamType.rows)
+          'items': <String, Object?>{
+            'type': 'array',
+            'items': <String, Object?>{'type': 'string'},
+          },
+        if (description.isNotEmpty) 'description': description,
+        'enum': ?values,
+        'minimum': ?minimum,
+        'maximum': ?maximum,
+      };
 }
 
 /// Converts the typed parameters [P] of a command from and to JSON maps.
@@ -69,6 +102,52 @@ abstract class WoParamCodec<P extends Object> {
 
   /// Converts the parameters to a JSON map that [decode] accepts.
   Map<String, Object?> encode(P params);
+
+  /// The JSON schema of the parameters: an object.
+  Map<String, Object?> get jsonSchema => <String, Object?>{
+        'type': 'object',
+        'properties': <String, Object?>{for (final WoParamSpec spec in specs) spec.name: spec.jsonSchema},
+        'required': <String>[
+          for (final WoParamSpec spec in specs)
+            if (spec.required) spec.name,
+        ],
+        'additionalProperties': false,
+      };
+
+  /// Checks the parameters of [reader] against [specs]: throws a
+  /// [WoCommandException] for one that is missing, unknown (a misspelled
+  /// name) or not allowed.
+  void check(WoParamReader reader) {
+    final Set<String> names = <String>{for (final WoParamSpec spec in specs) spec.name};
+    for (final String name in reader.json.keys) {
+      if (names.contains(name)) continue;
+      throw WoCommandException('${reader.commandId}: there is no parameter "$name"'
+          '${names.isEmpty ? '' : ' (there are ${names.join(', ')})'}');
+    }
+    for (final WoParamSpec spec in specs) {
+      final Object? value = switch (spec.type) {
+        WoParamType.boolean => reader.optionalBoolean(spec.name),
+        WoParamType.integer => reader.optionalInteger(spec.name),
+        WoParamType.number => reader.optionalNumber(spec.name),
+        WoParamType.string => reader.optionalString(spec.name),
+        WoParamType.rows => reader.optionalRows(spec.name),
+      };
+      if (value == null) {
+        if (!spec.required) continue;
+        throw WoCommandException('${reader.commandId}: parameter "${spec.name}" is missing');
+      }
+      final List<String>? values = spec.values;
+      if (values != null && !values.contains(value)) {
+        throw WoCommandException('${reader.commandId}: parameter "${spec.name}" must be one of ${values.join(', ')}');
+      }
+      final num? minimum = spec.minimum;
+      final num? maximum = spec.maximum;
+      if (value is num && (!value.isFinite || minimum != null && value < minimum || maximum != null && value > maximum)) {
+        throw WoCommandException('${reader.commandId}: parameter "${spec.name}" must be '
+            '${minimum == null ? 'at most $maximum' : maximum == null ? 'at least $minimum' : 'from $minimum to $maximum'}');
+      }
+    }
+  }
 }
 
 /// The parameters of a command without parameters.
@@ -163,6 +242,20 @@ class WoParamReader {
       return value as String?;
     }
     throw _wrongType(name, 'a string');
+  }
+
+  /// The rows of cells [name], or null if they are missing.
+  List<List<String>>? optionalRows(String name) {
+    final Object? value = json[name];
+    if (value == null) return null;
+    if (value is! List<Object?>) throw _wrongType(name, 'a list of rows');
+    return <List<String>>[
+      for (final Object? row in value)
+        if (row is List<Object?> && row.every((Object? cell) => cell is String))
+          row.cast<String>()
+        else
+          throw _wrongType(name, 'a list of rows, each a list of strings'),
+    ];
   }
 
   T _required<T extends Object>(String name, T? value) {

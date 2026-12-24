@@ -320,13 +320,19 @@ class WxCommentsPanel extends WxPanel {
     view.setFocus();
   }
 
+  /// The user as the author of comments.
+  WoCommentAuthor get author {
+    final String typed = _name.getValue().trim();
+    final String name = typed.isEmpty ? woUserName : typed;
+    return (name: name, initials: woInitialsOf(name));
+  }
+
   /// Adds the comment or the answer in the field, or changes the text.
   void send() {
     final String text = _text.getValue().replaceAll('\r\n', '\n').trim();
     if (text.isEmpty) return;
-    final String name = _name.getValue().trim();
-    unawaited(woSetUserName(name));
-    final WoCommentAuthor author = (name: name.isEmpty ? woUserName : name, initials: woInitialsOf(name.isEmpty ? woUserName : name));
+    unawaited(woSetUserName(_name.getValue().trim()));
+    final WoCommentAuthor author = this.author;
     final DateTime now = DateTime.now();
     final String? id = _selected;
     final Set<String> before = <String>{for (final WoCommentThread t in _threads) t.comment.id};

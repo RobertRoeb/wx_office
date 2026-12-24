@@ -605,6 +605,13 @@ class WoFormats {
     return style == null ? null : _childValW(style, 'name') ?? id;
   }
 
+  /// The names of the paragraph styles the document defines, as Word writes
+  /// them ("Normal", "heading 1").
+  List<String> get paragraphStyleNames => <String>[
+        for (final MapEntry<String, XmlElement> entry in _styles.entries)
+          if (entry.key.startsWith('paragraph:')) _childValW(entry.value, 'name') ?? entry.key.substring(10),
+      ];
+
   /// The name of the style that follows the paragraph style of
   /// [paragraph] after Enter at its end (`w:next`), null if it is the same
   /// style or none is given (Heading 1 is followed by Normal).

@@ -5,7 +5,10 @@ part of '../wo_core.dart';
 /// Thrown when a command cannot be found or its parameters are invalid.
 class WoCommandException implements Exception {
   /// Creates the exception with [message].
-  const WoCommandException(this.message);
+  const WoCommandException(this.message, [this.error = WoCommandError.invalidParameters]);
+
+  /// The kind of the error, for [WoCommandRegistry.call].
+  final WoCommandError error;
 
   /// What went wrong, in English (for developers and AI clients).
   final String message;
@@ -49,6 +52,7 @@ class WoCommand<P extends Object> {
     this.description = '',
     this.shortcut,
     this.icon,
+    this.use = WoCommandUse.automatic,
     bool Function()? isEnabled,
     bool Function()? isChecked,
   })  : _execute = execute,
@@ -84,6 +88,12 @@ class WoCommand<P extends Object> {
   /// The name of the icon in `art/` (file and symbol), or null.
   final String? icon;
 
+  /// Whether programs can use the command.
+  final WoCommandUse use;
+
+  /// Whether the command is known to change nothing.
+  bool get isReadOnly => false;
+
   final void Function(P params) _execute;
   final bool Function()? _isEnabled;
   final bool Function()? _isChecked;
@@ -108,6 +118,23 @@ class WoCommand<P extends Object> {
     _execute(params);
     return codec.encode(params);
   }
+
+  /// Executes the command for [WoCommandRegistry.call] and returns its data.
+  FutureOr<Map<String, Object?>> _runJson(Map<String, Object?> json) {
+    final WoParamReader reader = WoParamReader(id, json);
+    codec.check(reader);
+    _execute(codec.decode(reader));
+    return const <String, Object?>{};
+  }
+
+  /// The command for a program: its id, what it does and the JSON schema of its
+  /// parameters.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'description': description.isEmpty ? label : description,
+        if (isReadOnly) 'readOnly': true,
+        'parameters': codec.jsonSchema,
+      };
 
   @override
   String toString() => 'WoCommand($id)';
@@ -134,6 +161,7 @@ class WoSimpleCommand extends WoCommand<WoNoParams> {
     super.description,
     super.shortcut,
     super.icon,
+    super.use,
     super.isEnabled,
     super.isChecked,
   }) : super(codec: WoNoParams.codec, execute: (WoNoParams params) => execute());

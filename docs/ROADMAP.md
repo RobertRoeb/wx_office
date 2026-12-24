@@ -2799,7 +2799,7 @@ Noted 2026-12-24, by the user; the number is not an order.
   and change the selection with the finger (e.g. handles at both ends); in
   wxDart Flutter too, where the press gestures are still missing (see M5)
 
-## M13 — Before the MCP server ☑ (the command layer is open)
+## M13 — Before the MCP server ☑
 Order decided on 2026-12-24, by the user.
 - ☑ M13.1 Links and notes (2026-12-24): insert, change, remove and open links;
   insert and edit footnotes and endnotes
@@ -2869,10 +2869,44 @@ Order decided on 2026-12-24, by the user.
   - Gaps: comments are not copied with the text; none in headers and notes;
     comments of the text of text boxes are listed but not marked; formatting
     within a comment is not shown and lost when its text is changed
-- Then the MCP server; first the command layer needs: commands that return
-  text, outline and formatting; targets by paragraph id and offsets instead
-  of the selection; results and errors of commands; open, save and export
-  with a path instead of a dialog
+- ☑ M13.4 Command layer for programs (2026-12-24): what the MCP server will
+  call
+  - wo_core: `WoCommandRegistry.call(id, json)` returns data or an error with
+    a code (`WoCommandResult`, `WoCommandError`) and never throws;
+    `WoDataCommand` returns data, also later (`Future`); parameters have
+    allowed values and limits, unknown ones are refused; `WoCommand.toJson`
+    is the JSON schema for the tool list. `WoCommand.use` tells which
+    commands ask the user or have no function yet; `call` refuses them.
+  - New package `wo_automation` (pure Dart): `doc.…` commands. Read: info,
+    outline, read, formatting, find, tables, notes, comments, styles. Change:
+    insert, replace and delete text and paragraphs, format, style, list, link,
+    note, comments, tables, undo and redo. Places are paragraph ids and
+    offsets; every call is one undo step and changes nothing if it fails;
+    with `version` an edit is refused if the document has changed since.
+  - Window: `doc.selection` and `doc.select`, so that the commands of the
+    ribbon can be used, too; `file.open_path`, `file.create`, `file.save_to`,
+    `file.export_pdf_to` without a dialog. Other files are replaced only with
+    `overwrite`, changes that are not saved are never dropped. The selection
+    of the user stays on its text and the view does not scroll
+    (`WoKeptSelection`).
+  - Model: `WoDeleteParagraphs` (whole paragraphs; the others keep their
+    formatting and id).
+  - Decisions: a package of its own, so that it can be used and tested
+    without a window; lengths in points and colours as #RRGGBB for programs;
+    a new blank paragraph behind a table goes if text follows.
+  - wxDart: `WxBrowserFileStore.exists` is false, not an error, if the folder
+    is missing.
+  - Fixed on the way: after opening a document in the same window the font
+    box showed the wrong font.
+  - Tested: random commands on the corpus with undo of all, a real window in
+    Flutter (`program_commands_test.dart`), in the browser and in Native on
+    macOS. Not tried: Windows, Linux, phones, cloud stores.
+  - Gaps: no commands for programs for pictures, page setup, headers,
+    table styles or cell formatting by id (they work after `doc.select`); no
+    merged cells when a table is inserted; no list of the windows and none of
+    the files in a store
+  - For the MCP server: which folders and which windows a client may use, and
+    whether the user confirms; how a client reaches wxoffice in a browser
 
 ## M14 — Tracked changes ☐
 A large project of its own (2026-12-24, by the user), after the comments:
@@ -2887,7 +2921,7 @@ Best there before an AI works on important documents.
   several windows on the desktop: one window per frame, with title, size
   and position (until then: pages in one window)
 - Translations (gettext-like, in wxoffice; see Decisions)
-- MCP server on the command layer (after M13)
+- MCP server on the command layer (see M13.4)
 - Cloud storage: Google Drive, OneDrive (REST/OAuth); iCloud via the file system only
 - Complex scripts (Arabic, Indic) with text shaping
 - WASM as the web target

@@ -13,6 +13,7 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | --- | --- |
 /// | [WoInsertText] | inserts text at a point, with the formatting of the text before it |
 /// | [WoDeleteText] | deletes the text between two points; across paragraphs it merges them |
+/// | [WoDeleteParagraphs] | deletes whole paragraphs with their ends |
 /// | [WoSplitParagraph] | splits a paragraph in two (Enter) |
 /// | [WoFormatText] | gives text character formatting (bold, font, colour, …) |
 /// | [WoFormatParagraphs] | gives paragraphs paragraph formatting (alignment, indents, spacing, …) |
@@ -87,6 +88,24 @@ final class WoDeleteText extends WoEdit {
 
   /// The other end.
   final WoTextPoint end;
+}
+
+/// Deletes the paragraphs from [first] to [last] (in either order) with
+/// their ends, and the tables between them. Other than with [WoDeleteText]
+/// the paragraph before and the one after keep their formatting and their id.
+///
+/// Both must be in the same container. A paragraph with no other one directly
+/// before or after it (in a table cell, between two tables) stays, empty.
+/// A paragraph that ends a section is refused ([WoDocxException]).
+final class WoDeleteParagraphs extends WoEdit {
+  /// Creates the edit.
+  const WoDeleteParagraphs(this.first, this.last);
+
+  /// One end of the range.
+  final WoParagraph first;
+
+  /// The other end.
+  final WoParagraph last;
 }
 
 /// Splits [paragraph] at [offset]: the text after it goes into a new
@@ -233,6 +252,7 @@ extension on WoDocument {
   WoChange _apply(WoEdit edit) => switch (edit) {
         WoInsertText() => _insertText(edit),
         WoDeleteText() => _deleteText(edit),
+        WoDeleteParagraphs() => _deleteParagraphs(edit),
         WoSplitParagraph() => _splitParagraph(edit),
         WoFormatText() => _formatText(edit),
         WoFormatParagraphs() => _formatParagraphs(edit),
@@ -386,6 +406,56 @@ extension on WoDocument {
       container.children.removeRange(i1 + 1, ik + 1);
       _removeEmptyComments(first, from);
       return (<XmlElement>[first], (0, from), (0, from));
+    });
+  }
+
+  WoChange _deleteParagraphs(WoDeleteParagraphs edit) {
+    final (WoTextPoint a, WoTextPoint b) =
+        _orderedEnds((paragraph: edit.first, offset: 0), (paragraph: edit.last, offset: 0));
+    final XmlElement first = a.paragraph._element;
+    final XmlElement last = b.paragraph._element;
+    final List<XmlNode> siblings = first.parent!.children;
+    final int from = siblings.indexOf(first);
+    final int to = siblings.indexOf(last);
+    for (final XmlNode node in siblings.sublist(from, to + 1)) {
+      final XmlElement? pPr = _isW(node, 'p') ? _childW(node as XmlElement, 'pPr') : null;
+      if (pPr != null && _childW(pPr, 'sectPr') != null) {
+        throw const WoDocxException('a paragraph that ends a section cannot be deleted');
+      }
+    }
+    XmlElement? neighbour(int at, int step) {
+      for (int i = at; i >= 0 && i < siblings.length; i += step) {
+        final XmlNode node = siblings[i];
+        if (node is XmlElement) return _isW(node, 'p') ? node : null;
+      }
+      return null;
+    }
+
+    final XmlElement? next = neighbour(to + 1, 1);
+    final XmlElement? previous = next == null ? neighbour(from - 1, -1) : null;
+    if (next == null && previous == null) {
+      return _deleteText(WoDeleteText(a, (paragraph: b.paragraph, offset: _lengthOf(last))));
+    }
+    return _record(edit, previous ?? first, next ?? last, (List<XmlElement> working) {
+      final XmlElement stays = next == null ? working.first : working.last;
+      final List<XmlNode> children = stays.parent!.children;
+      final int start = next == null ? children.indexOf(stays) + 1 : children.indexOf(working.first);
+      final int end = next == null ? children.indexOf(working.last) + 1 : children.indexOf(stays);
+      final List<XmlNode> gone = children.sublist(start, end);
+      children.removeRange(start, end);
+      // comments that begin or end there go on with the rest
+      final int offset = next == null ? _lengthOf(stays) : 0;
+      int at = next == null ? stays.children.length : (_childW(stays, 'pPr') == null ? 0 : 1);
+      for (final XmlNode node in gone) {
+        if (node is! XmlElement) continue;
+        for (final XmlElement e in node.descendantElements) {
+          if (!_isCommentMark(e)) continue;
+          stays.children.insert(
+              at++, _isW(e, 'commentReference') ? _referenceRun(stays, _attrW(e, 'id') ?? '') : e.copy());
+        }
+      }
+      _removeEmptyComments(stays, offset);
+      return (<XmlElement>[stays], (next == null ? 1 : 0, 0), (0, offset));
     });
   }
 

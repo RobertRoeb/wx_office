@@ -11,6 +11,8 @@ dependencies:
   wx_dart:
     path: ../../wx_dart_port/web
   archive: ^4.7.1
+  wo_automation:
+    path: ../wo_automation
   wo_core:
     path: ../wo_core
   wo_docx:

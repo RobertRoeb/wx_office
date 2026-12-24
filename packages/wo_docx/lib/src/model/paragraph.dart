@@ -15,6 +15,17 @@ final class WoParagraph extends WoBlock {
   /// has none.
   String? get paraId => _attribute(_element, 'paraId', woNsW14)?.value;
 
+  /// The paragraph directly before it in the same container (the body, a table
+  /// cell), null if there is a table or nothing.
+  WoParagraph? get previous {
+    final List<XmlNode> siblings = _element.parent?.children ?? const <XmlNode>[];
+    for (int i = siblings.indexOf(_element) - 1; i >= 0; i--) {
+      final XmlNode node = siblings[i];
+      if (node is XmlElement) return _isW(node, 'p') ? WoParagraph._(document, node) : null;
+    }
+    return null;
+  }
+
   /// The properties of the paragraph (`w:pPr`), as given directly on it.
   WoParagraphProperties get properties => WoParagraphProperties._(this);
 

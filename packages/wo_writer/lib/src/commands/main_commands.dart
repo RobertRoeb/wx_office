@@ -384,6 +384,7 @@ class _MainCommandFactory {
           label: label,
           icon: icon,
           shortcut: shortcut,
+          use: WoCommandUse.notImplemented,
           execute: () => _notImplemented(label),
           isEnabled: enabled ? null : () => false);
 
@@ -393,6 +394,7 @@ class _MainCommandFactory {
       label: label,
       icon: icon,
       codec: WoStringParamCodec(param),
+      use: WoCommandUse.notImplemented,
       execute: (String value) => _notImplemented(label));
 
   // Grow and shrink font: from the size of the selection; nothing when it
@@ -485,58 +487,68 @@ class _MainCommandFactory {
         // ---- File ----
         WoSimpleCommand(
             id: 'file.new',
+            use: WoCommandUse.user,
             label: woTrMark('New document'),
             icon: 'file.new',
             shortcut: const WoShortcut('N', primary: true),
             execute: host.newDocument),
         WoSimpleCommand(
             id: 'file.new_in_window',
+            use: WoCommandUse.user,
             label: woTrMark('New document in this window'),
             icon: 'file.new',
             execute: () => host.newDocument(inWindow: true)),
         todoString('file.new_from_template', woTrMark('New from template'), 'template', icon: 'file.template'),
         WoSimpleCommand(
             id: 'file.open',
+            use: WoCommandUse.user,
             label: woTrMark('Open'),
             icon: 'file.open',
             shortcut: const WoShortcut('O', primary: true),
             execute: host.openDocument),
         WoSimpleCommand(
             id: 'file.open_other_places',
+            use: WoCommandUse.user,
             label: woTrMark('Open from other places'),
             icon: 'file.open',
             execute: () => host.openDocument(otherPlaces: true)),
         WoSimpleCommand(
             id: 'file.open_in_tab',
+            use: WoCommandUse.user,
             label: woTrMark('Open in a new tab'),
             icon: 'file.open',
             execute: host.openInNewTab),
         todoString('file.open_recent', woTrMark('Open recent'), 'path', icon: 'file.recent'),
         WoSimpleCommand(
             id: 'file.save',
+            use: WoCommandUse.user,
             label: woTrMark('Save'),
             icon: 'file.save',
             shortcut: const WoShortcut('S', primary: true),
             execute: host.saveDocument),
         WoSimpleCommand(
             id: 'file.save_as',
+            use: WoCommandUse.user,
             label: woTrMark('Save as'),
             icon: 'file.save_as',
             shortcut: const WoShortcut('S', primary: true, shift: true),
             execute: host.saveDocumentAs),
         WoSimpleCommand(
             id: 'file.save_other_places',
+            use: WoCommandUse.user,
             label: woTrMark('Save to other places'),
             icon: 'file.save_as',
             execute: () => host.saveDocumentAs(otherPlaces: true)),
         WoSimpleCommand(
             id: 'file.export_pdf',
+            use: WoCommandUse.user,
             label: woTrMark('Export as PDF'),
             icon: 'file.export',
             execute: host.exportPdf,
             isEnabled: () => !host.isExporting),
         WoSimpleCommand(
             id: 'file.export_pdf_other_places',
+            use: WoCommandUse.user,
             label: woTrMark('Export to other places'),
             icon: 'file.export',
             execute: () => host.exportPdf(otherPlaces: true),
@@ -544,6 +556,7 @@ class _MainCommandFactory {
         todo('file.print', woTrMark('Print'), icon: 'file.print', shortcut: const WoShortcut('P', primary: true)),
         WoSimpleCommand(
             id: 'file.close',
+            use: WoCommandUse.user,
             label: woTrMark('Close'),
             icon: 'file.close',
             shortcut: const WoShortcut('W', primary: true),
@@ -594,16 +607,19 @@ class _MainCommandFactory {
             execute: host.insertText),
         WoCommand<String>(
             id: 'edit.drop_text',
+            use: WoCommandUse.user,
             label: woTrMark('Move text'),
             codec: const WoStringParamCodec('mode',
                 description: 'move or copy the selected text to where it was dropped in the view'),
             execute: (String mode) => host.dropText(copy: mode == 'copy')),
         WoSimpleCommand(
             id: 'edit.drop_data',
+            use: WoCommandUse.user,
             label: woTrMark('Insert text'),
             execute: host.dropData),
         WoSimpleCommand(
             id: 'edit.cut',
+            use: WoCommandUse.user,
             label: woTrMark('Cut'),
             icon: 'edit.cut',
             shortcut: const WoShortcut('X', primary: true),
@@ -611,6 +627,7 @@ class _MainCommandFactory {
             isEnabled: () => host.hasSelection),
         WoSimpleCommand(
             id: 'edit.copy',
+            use: WoCommandUse.user,
             label: woTrMark('Copy'),
             icon: 'edit.copy',
             shortcut: const WoShortcut('C', primary: true),
@@ -620,12 +637,14 @@ class _MainCommandFactory {
         // in wxDart Web and Flutter (as in Word for the web)
         WoSimpleCommand(
             id: 'edit.paste',
+            use: WoCommandUse.user,
             label: woTrMark('Paste'),
             icon: 'edit.paste',
             shortcut: const WoShortcut('V', primary: true),
             execute: host.paste),
         WoSimpleCommand(
             id: 'edit.paste_text',
+            use: WoCommandUse.user,
             label: woTrMark('Paste text only'),
             shortcut: const WoShortcut('V', primary: true, shift: true),
             execute: host.pasteText),
@@ -634,12 +653,14 @@ class _MainCommandFactory {
             icon: 'edit.format_painter'),
         WoSimpleCommand(
             id: 'edit.find',
+            use: WoCommandUse.user,
             label: woTrMark('Find'),
             icon: 'edit.find',
             shortcut: const WoShortcut('F', primary: true),
             execute: () => host.find()),
         WoSimpleCommand(
             id: 'edit.replace',
+            use: WoCommandUse.user,
             label: woTrMark('Replace'),
             icon: 'edit.replace',
             // (Cmd+H hides the application on macOS)
@@ -647,12 +668,14 @@ class _MainCommandFactory {
             execute: () => host.find(replace: true)),
         WoSimpleCommand(
             id: 'edit.find_next',
+            use: WoCommandUse.user,
             label: woTrMark('Find next'),
             icon: 'edit.find_next',
             shortcut: mac ? const WoShortcut('G', primary: true) : const WoShortcut('F3'),
             execute: () => host.findNext()),
         WoSimpleCommand(
             id: 'edit.find_previous',
+            use: WoCommandUse.user,
             label: woTrMark('Find previous'),
             icon: 'edit.find_previous',
             shortcut: mac ? const WoShortcut('G', primary: true, shift: true) : const WoShortcut('F3', shift: true),
@@ -822,11 +845,13 @@ class _MainCommandFactory {
             execute: (WoTableSize size) => host.insertTable(rows: size.rows, columns: size.columns)),
         WoSimpleCommand(
             id: 'insert.table_size',
+            use: WoCommandUse.user,
             label: woTrMark('Insert table …'),
             icon: 'insert.table',
             execute: host.insertTableOfSize),
         WoCommand<String>(
             id: 'insert.picture',
+            use: WoCommandUse.user,
             label: woTrMark('Picture'),
             icon: 'insert.picture',
             codec: const WoStringParamCodec('source', description: 'file; url is not implemented yet'),
@@ -836,6 +861,7 @@ class _MainCommandFactory {
         todoString('insert.chart', woTrMark('Chart'), 'kind', icon: 'insert.chart'),
         WoSimpleCommand(
             id: 'insert.link',
+            use: WoCommandUse.user,
             label: woTrMark('Link'),
             icon: 'insert.link',
             shortcut: const WoShortcut('K', primary: true),
@@ -848,6 +874,7 @@ class _MainCommandFactory {
             execute: host.setLink),
         WoSimpleCommand(
             id: 'link.open',
+            use: WoCommandUse.user,
             label: woTrMark('Open link'),
             execute: host.openLink,
             isEnabled: () => state.inLink),
@@ -952,6 +979,7 @@ class _MainCommandFactory {
         // ---- Comments ----
         WoSimpleCommand(
             id: 'insert.comment',
+            use: WoCommandUse.user,
             label: woTrMark('Comment'),
             icon: 'insert.comment',
             shortcut: const WoShortcut('M', primary: true, alt: true),
@@ -1040,6 +1068,7 @@ class _MainCommandFactory {
             isEnabled: () => state.inTable && !state.severalCells),
         WoSimpleCommand(
             id: 'table.split_cell_into',
+            use: WoCommandUse.user,
             label: woTrMark('Split cell …'),
             icon: 'table.split',
             execute: host.splitCellInto,
@@ -1108,7 +1137,11 @@ class _MainCommandFactory {
         WoSimpleCommand(id: 'table.next_cell', label: woTrMark('Next cell'), execute: host.nextCell),
         WoSimpleCommand(
             id: 'table.previous_cell', label: woTrMark('Previous cell'), execute: () => host.nextCell(back: true)),
-        WoSimpleCommand(id: 'table.column_widths', label: woTrMark('Column width'), execute: host.setColumnWidths),
+        WoSimpleCommand(
+            id: 'table.column_widths',
+            use: WoCommandUse.user,
+            label: woTrMark('Column width'),
+            execute: host.setColumnWidths),
 
         // ---- Layout ----
         WoCommand<String>(
@@ -1174,6 +1207,7 @@ class _MainCommandFactory {
             execute: host.goToPage),
         WoSimpleCommand(
             id: 'view.ask_for_page',
+            use: WoCommandUse.user,
             label: woTrMark('Go to page'),
             shortcut: WoShortcut('G', primary: true, alt: mac),
             execute: host.askForPage),
