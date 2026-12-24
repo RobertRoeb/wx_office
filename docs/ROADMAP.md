@@ -60,17 +60,15 @@ documents without losing anything, with identical layout in all three ports.
       DejaVu Sans (regular and bold, 1.4 MB, loaded when needed;
       `woFallbackMetrics`, 14 KB of metrics). wxDart has fallback fonts for
       all its PDFs (`WxPDFFont.fallbacks`, `registerFallbackFont()`, for a
-      wxDart PR). Still open: Chinese, Japanese and Korean (no bundled font;
-      a box or nothing in the PDF, a font of the system in the view), emoji
+      wxDart PR). Chinese, Japanese and Korean: see M11. Still open: emoji
       black and white in the PDF, right to left scripts (not shaped, Arabic
       left out).
     - ☑ Lines with symbols are as high as in Word, which takes symbols a
       font lacks from Cambria Math, Segoe UI Symbol or the emoji font
       (`woLayoutSymbolHeight`, measured in PDFs of Word for Mac with 11 pt:
       within 6 twips for nearly all symbols in Calibri, Cambria, Arial, Times
-      New Roman and Courier New). Still open: Chinese, Japanese and Korean
-      lines (Word: 1.3 times the height of the font), and the height of MS
-      Gothic (283 twips in Word, 253 here).
+      New Roman and Courier New). Lines in Chinese, Japanese and Korean, also
+      in MS Gothic (283 twips in Word, 253 here): see M11.
     - ☑ Lines in Aptos (not Aptos Mono and Serif) are as high as in Word
       (`woLayoutFontHeight`): the font is not free, so only its height is
       used, measured in PDFs of Word. In the corpus lines of text are within a
@@ -820,7 +818,7 @@ Goals:
     `head`, `hhea`, `OS/2`, `post`, `hmtx`, `cmap` (format 4 and 12) and
     pair kerning of the `kern` feature of `GPOS` (pair positioning format 1
     and 2, also inside extension lookups; first subtable per lookup wins,
-    lookups add up), or the old `kern` table. Also meant for M9 (local
+    lookups add up), or the old `kern` table. Also meant for M11 (local
     fonts).
   - `WoFontMetrics` (`src/metrics.dart`): advances per character, kerning
     per character pair, win/hhea/typo vertical metrics, x and cap height,
@@ -2119,7 +2117,7 @@ Proposed 2026-12-20 (may change as the work shows):
 
 ## M7 — PDF export ☑
 - European scripts first
-- later CJK; fonts embedded as subsets (in wxDart)
+- fonts embedded as subsets (in wxDart); CJK: see M11
 - ☑ **M7.1 Embedded fonts in wxDart** (2026-12-23, for a wxDart PR, not
   committed by Claude): `lib/common/pdf/pdf_truetype.dart`, shared by the
   three ports. `WxPDFTrueTypeFont.parse(bytes)`, `WxPDFFont.trueType()`,
@@ -2718,11 +2716,19 @@ Split into steps on 2026-12-23; the order may change.
 - Evaluate a pure Dart CRDT, map the model operations onto it
 - Serverless sync (LAN sockets / WebRTC / shared folder), cursors of others (awareness)
 
-## M11 — Local fonts and font embedding ☐
+## M11 — Local fonts, CJK and font embedding ☐
 At the very end, like the collaboration features (M8).
 - Use the fonts installed on the system (beyond the bundled Liberation,
   Carlito and Caladea): find them, read their metrics with the tool of M2,
   draw with them in all ports
+- Chinese, Japanese and Korean (CJK), with the local fonts, as no font for
+  them is bundled:
+  - draw, measure and embed them in the PDF with an installed font (until
+    then: a font of the system in the view, boxes or gaps in the PDF);
+    embedded as subsets, in wxDart (`WxPDFFont.fallbacks` is there)
+  - where none is installed, perhaps load a free one on demand (Noto
+    Sans/Serif CJK, OFL: several megabytes per style, too big to bundle)
+  - the height of the lines as in Word: 1.3 times that of the font
 - Fonts embedded in .docx files (`word/fonts/`, obfuscated `.odttf`): read
   and use them; optionally embed fonts when saving (Word's "Embed fonts in
   the file", also subsets), respecting the embedding permissions of a font
@@ -2805,17 +2811,14 @@ At the very end, like the collaboration features (M8).
   fallback (Liberation Sans for Aptos), the same in all ports, even where
   line and page breaks then differ from Word. No Aptos metrics in the
   package, no per word stretching. Using an installed Aptos where there
-  is one is left to M9 (local fonts).
+  is one is left to M11 (local fonts).
 - Packaging (2026-12-23): scripts in `packaging/` (Inno Setup, pkgbuild,
   dpkg-deb, rpmbuild), all with wxDart Native. Only the macOS package was
   built for real; Windows and Linux are still to be tried on those systems.
   Open: signing, opening a file given on the command line and then the file
   type `.docx`, `MAINTAINER` of the .deb.
-- Chinese, Japanese and Korean are postponed (2026-12-24, by the user): no
-  font for them is bundled, so they stay boxes or gaps in the PDF, and their
-  lines stay lower than in Word. When it is taken up: free fonts exist (Noto
-  Sans/Serif CJK, OFL), but with several megabytes per style; better loaded
-  on demand or taken from the user's computer (M11) than bundled.
+- Chinese, Japanese and Korean are postponed and belong to the local fonts
+  (2026-12-24, by the user): see M11.
 
 ## Open questions
 - Which CRDT package [yjs_dart](https://pub.dev/packages/yjs_dart)?
