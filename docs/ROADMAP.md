@@ -552,7 +552,7 @@ gallery item labels show only as tooltips.
   look for missing functions, wrong behaviour and layout errors. The
   backstage (File) may have other entries in the web ports (Web, Flutter
   Web) than on the desktop (e.g. download instead of a file on disk).
-  Adaptations to mobile come later (see Later).
+  Adaptations to mobile come later (see M12).
   - ☑ (2026-12-19) First comparison (Web 1200×800 and 800×600, Flutter
     800×632, Native 1200×800; all tabs, backstage, New document, Close).
     The ribbon looks the same in all ports at the same width; panels
@@ -1917,7 +1917,7 @@ Proposed 2026-12-20 (may change as the work shows):
     on-screen keyboard, not on a real phone.
   - Open: the same gestures in wxDart Flutter (`enableTouchEvents` switches
     off the mouse events there and has no press gestures); changing the
-    selection with the finger (handles).
+    selection with the finger (handles), see M12.
 
 ## M6 — Refactor for second app  ☐
 - Aim is to prepare folder layout and build system for more than 1 app
@@ -2788,6 +2788,17 @@ At the very end, like the collaboration features (M8).
 - Keep layout deterministic: the same document must lay out identically
   wherever the same fonts are available; a clear fallback where not
 
+## M12 — Mobile screens and touch ☐
+Noted 2026-12-24, by the user; the number is not an order.
+- Adapt the window to a mobile screen: ribbon, panes, status bar (what is
+  there already: touch mode, M0.4, and the fixes for Mobile Chrome in M5)
+- Ribbon tabs on a narrow screen, one of the two (to be decided):
+  - a reduced set of tabs, or
+  - a button with three dots above each other that rotates through the tabs
+- Touch selection, different from the classical one with the mouse: select
+  and change the selection with the finger (e.g. handles at both ends); in
+  wxDart Flutter too, where the press gestures are still missing (see M5)
+
 ## Later
 - wxDart (noted 2026-12-22, by the user): on a tablet (a large touch
   device) all touch rules apply, but dialogs should be classic centred
@@ -2797,7 +2808,6 @@ At the very end, like the collaboration features (M8).
   and position (until then: pages in one window)
 - Translations (gettext-like, in wxoffice; see Decisions)
 - MCP server on the command layer (can start right after M4)
-- Mobile layouts for ribbon and panes
 - Cloud storage: Google Drive, OneDrive (REST/OAuth); iCloud via the file system only
 - Complex scripts (Arabic, Indic) with text shaping
 - WASM as the web target
