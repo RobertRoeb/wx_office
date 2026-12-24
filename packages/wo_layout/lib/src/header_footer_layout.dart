@@ -127,8 +127,8 @@ class _HeaderFooterLayouter {
 
   WoPlacedContent _place(String name, _StoryPart part, WoPage page, WoPageNumbers numbers, {required bool footer}) {
     final WoSectionProperties s = page.section;
-    final int left = (s.marginLeft ?? _defaultMargin).abs();
-    final int width = page.width - left - (s.marginRight ?? _defaultMargin).abs();
+    final int left = page.marginLeft;
+    final int width = page.width - left - page.marginRight;
     final _StoryKey key = (
       part: name,
       footer: footer,

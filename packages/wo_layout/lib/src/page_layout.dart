@@ -194,6 +194,12 @@ class WoPage extends WoPlacedContent {
   /// bottom margin, or the top of a higher footer.
   int get marginBottom => _marginBottom;
 
+  /// Left edge of the text area.
+  int get marginLeft => (section.marginLeft ?? _defaultMargin).abs();
+
+  /// Distance of the right end of the text area from the right edge.
+  int get marginRight => (section.marginRight ?? _defaultMargin).abs();
+
   /// The header, null for none. Its lines are not part of [lines]. Pages
   /// with the same header share it.
   WoPlacedContent? get header => _header;

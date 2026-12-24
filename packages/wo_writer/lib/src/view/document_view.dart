@@ -1556,6 +1556,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     gc.setBrush(wxWHITE_BRUSH);
     gc.drawRectangle(left, top, width, height);
     gc.setPen(wxTRANSPARENT_PEN);
+    _drawMarginMarks(gc, page, left, top);
     _ScreenPainter(this, dc, gc).drawPage(page, left, top,
         edited: _storyPart == null ? null : _map?.story, drawBehindText: () => _drawSelection(gc, index, left, top));
     _drawSelectedPictures(gc, index, left, top);
@@ -1565,6 +1566,26 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final ({int page, WoCellRange range, WoTextPoint at, int x})? drag = _columnDrag;
     if (drag != null && drag.page == index) {
       _fill(gc, WxColour(0x60, 0x60, 0x60), (left + _pixels(_columnDragX)).roundToDouble(), top, 1, height);
+    }
+  }
+
+  // Two thin grey lines at each corner of the text area, outside of it in
+  // the margins, as in LibreOffice. Only on the screen, not in the PDF.
+  void _drawMarginMarks(WxGraphicsContext gc, WoPage page, double left, double top) {
+    const int length = 340; // 6 mm
+    final WxColour colour = WxColour(0xc0, 0xc0, 0xc0);
+    for (final bool right in <bool>[false, true]) {
+      for (final bool bottom in <bool>[false, true]) {
+        final int marginX = right ? page.marginRight : page.marginLeft;
+        final int marginY = bottom ? page.marginBottom : page.marginTop;
+        // the pixel next to the text area
+        final double x = (left + _pixels(right ? page.width - marginX : marginX)).roundToDouble() - (right ? 0 : 1);
+        final double y = (top + _pixels(bottom ? page.height - marginY : marginY)).roundToDouble() - (bottom ? 0 : 1);
+        final double w = _pixels(min(length, marginX)).roundToDouble();
+        final double h = _pixels(min(length, marginY)).roundToDouble();
+        if (w > 1) _fill(gc, colour, right ? x : x - w + 1, y, w, 1);
+        if (h > 1) _fill(gc, colour, x, bottom ? y : y - h + 1, 1, h);
+      }
     }
   }
 
