@@ -1,5 +1,7 @@
 // State of the window that the commands change and the ribbon shows.
 
+import 'package:wo_docx/wo_docx.dart';
+
 /// Paragraph alignment.
 enum WoAlignment {
   /// Aligned left.
@@ -107,6 +109,19 @@ class WoEditorState {
   /// `bottom`.
   String cellAlignment = 'top';
 
+  /// Name of the style of the table, empty for none.
+  String tableStyle = '';
+
+  /// The parts of the table style that the table uses.
+  WoTableLook tableLook = const WoTableLook();
+
+  /// The first row of the table is repeated on every page.
+  bool repeatHeader = false;
+
+  /// The table styles offered, as they look in this document with
+  /// [tableLook]; empty until the caret was in a table.
+  Map<String, WoTableStyleSample> tableStyleSamples = const <String, WoTableStyleSample>{};
+
   /// Last colour chosen for the background of cells.
   String cellColour = '#deeaf6';
 
@@ -166,6 +181,10 @@ class WoEditorState {
     inTable = d.inTable;
     severalCells = d.severalCells;
     cellAlignment = d.cellAlignment;
+    tableStyle = d.tableStyle;
+    tableLook = d.tableLook;
+    repeatHeader = d.repeatHeader;
+    tableStyleSamples = d.tableStyleSamples;
     inHeaderFooter = d.inHeaderFooter;
     formatPainter = d.formatPainter;
   }

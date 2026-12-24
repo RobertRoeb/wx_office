@@ -229,6 +229,10 @@ abstract interface class WoMainCommandHost {
   /// Gives the selected cells (that of the caret) [settings].
   void formatCells(WoCellSettings settings);
 
+  /// Formats the table of the caret: its style, the parts of the style it
+  /// uses, whether the header row is repeated on every page.
+  void formatTable({String? style, WoTableLook? look, bool? repeatHeader});
+
   /// Gives the columns of a table the widths that the user has dragged
   /// their borders to (the view's `columnWidths`).
   void setColumnWidths();
@@ -418,6 +422,15 @@ class _MainCommandFactory {
       execute: () => host.formatCells(WoCellSettings(verticalAlignment: alignment)),
       isChecked: () => state.inTable && state.cellAlignment == alignment,
       isEnabled: () => state.inTable);
+
+  // A part of the table style that the table uses or not.
+  WoSimpleCommand look(String id, String label, bool Function(WoTableLook l) get, WoTableLook Function(WoTableLook l, bool on) set) =>
+      WoSimpleCommand(
+          id: id,
+          label: label,
+          execute: () => host.formatTable(look: set(state.tableLook, !get(state.tableLook))),
+          isChecked: () => state.inTable && get(state.tableLook),
+          isEnabled: () => state.inTable);
 
   void setZoom(int percent, {WoZoomFit fit = WoZoomFit.none}) {
     state.zoomFit = fit;
@@ -935,6 +948,31 @@ class _MainCommandFactory {
               final WoCellBorders? borders = WoCellBorders.values.asNameMap()[kind];
               if (borders != null) host.formatCells(WoCellSettings(borders: borders));
             },
+            isEnabled: () => state.inTable),
+        WoCommand<String>(
+            id: 'table.style',
+            label: woTrMark('Table style'),
+            icon: 'insert.table',
+            codec: const WoStringParamCodec('name', description: 'name as in Word, e.g. "Grid Table 4 Accent 1"'),
+            execute: (String name) => host.formatTable(style: name),
+            isEnabled: () => state.inTable),
+        look('table.header_row', woTrMark('Header row'), (WoTableLook l) => l.firstRow,
+            (WoTableLook l, bool on) => l.copyWith(firstRow: on)),
+        look('table.total_row', woTrMark('Total row'), (WoTableLook l) => l.lastRow,
+            (WoTableLook l, bool on) => l.copyWith(lastRow: on)),
+        look('table.banded_rows', woTrMark('Banded rows'), (WoTableLook l) => l.horizontalBands,
+            (WoTableLook l, bool on) => l.copyWith(horizontalBands: on)),
+        look('table.first_column', woTrMark('First column'), (WoTableLook l) => l.firstColumn,
+            (WoTableLook l, bool on) => l.copyWith(firstColumn: on)),
+        look('table.last_column', woTrMark('Last column'), (WoTableLook l) => l.lastColumn,
+            (WoTableLook l, bool on) => l.copyWith(lastColumn: on)),
+        look('table.banded_columns', woTrMark('Banded columns'), (WoTableLook l) => l.verticalBands,
+            (WoTableLook l, bool on) => l.copyWith(verticalBands: on)),
+        WoSimpleCommand(
+            id: 'table.repeat_header',
+            label: woTrMark('Repeat header row'),
+            execute: () => host.formatTable(repeatHeader: !state.repeatHeader),
+            isChecked: () => state.inTable && state.repeatHeader,
             isEnabled: () => state.inTable),
         cellAlign('table.align_top', woTrMark('Align top'), 'top', 'table.align_top'),
         cellAlign('table.align_middle', woTrMark('Align middle'), 'center', 'table.align_middle'),

@@ -311,17 +311,24 @@ class _TableGrid {
       }
       return;
     }
-    if (trPr == null) {
-      trPr = _newW(tr, 'trPr');
-      // after w:tblPrEx, before the cells
-      final XmlElement? exceptions = _childW(tr, 'tblPrEx');
-      tr.children.insert(exceptions == null ? 0 : tr.children.indexOf(exceptions) + 1, trPr);
-    }
+    trPr ??= _rowProperties(tr);
     _setAttrW(_ensureChildW(trPr, count, _trPrOrder), 'val', '$columns');
     final XmlElement w = _ensureChildW(trPr, width, _trPrOrder);
     _setAttrW(w, 'w', '$twips');
     _setAttrW(w, 'type', 'dxa');
   }
+}
+
+// The properties of the row [tr], made if it has none.
+XmlElement _rowProperties(XmlElement tr) {
+  XmlElement? trPr = _childW(tr, 'trPr');
+  if (trPr == null) {
+    trPr = _newW(tr, 'trPr');
+    // after w:tblPrEx, before the cells
+    final XmlElement? exceptions = _childW(tr, 'tblPrEx');
+    tr.children.insert(exceptions == null ? 0 : tr.children.indexOf(exceptions) + 1, trPr);
+  }
+  return trPr;
 }
 
 XmlElement _cellProperties(XmlElement tc) {

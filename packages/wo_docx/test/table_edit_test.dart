@@ -451,6 +451,61 @@ void main() {
     expect(blocks(other), <String>['after', 'TBL', '', 'ex']);
     expect(other.formats.cellFormat(other.cellRange(other.body.paragraphs.elementAt(1))!.cells.single).borders.top, isNotNull);
   });
+
+  test('a table style with its options, and header rows on every page', () {
+    final WoDocument d = WoDocument.blank();
+    WoTable table() => d.body.blocks.whereType<WoTable>().first;
+    WoTextPoint point(int r, int c) => (paragraph: table().rows[r].cells[c].paragraphs.first, offset: 0);
+    String? shading(int r, int c) => d.formats.cellFormat(table().rows[r].cells[c]).shading;
+    WoRunFormat text(int r, int c) => d.formats.paragraphMarkFormat(point(r, c).paragraph);
+    d.apply(WoInsertTable(d.body.paragraphs.first, 0, rows: 4, columns: 3));
+    expect(table().styleName, 'Table Grid');
+    expect(table().look, const WoTableLook());
+    // borders and backgrounds set by hand go, a style is added once
+    apply(d, WoFormatCells(point(0, 0), point(3, 2), const WoCellSettings(shading: 'FF0000', borders: WoCellBorders.none)));
+    apply(d, WoFormatTable(point(1, 1), style: 'Grid Table 4 Accent 1'));
+    apply(d, WoFormatTable(point(1, 1), style: 'grid table 4 accent 1'));
+    expect(table().styleName, 'Grid Table 4 Accent 1');
+    expect(table().styleId, 'GridTable4-Accent1');
+    expect(
+        d.package.xmlOf(d.package.stylesPart!).descendantElements.where((XmlElement e) => val(e, 'styleId') == 'GridTable4-Accent1'),
+        hasLength(1));
+    expect(<String?>[for (int r = 0; r < 4; r++) shading(r, 1)], <String?>['4472C4', 'D9E2F3', null, 'D9E2F3']);
+    expect((text(0, 1).color, text(0, 1).bold, text(1, 1).bold, text(1, 0).bold), ('FFFFFF', true, false, true));
+    expect(woBorderVisible(d.formats.cellFormat(table().rows[2].cells[1]).borders.top), isTrue);
+
+    const WoTableLook look = WoTableLook(firstRow: false, lastRow: true, firstColumn: false, horizontalBands: false);
+    apply(d, WoFormatTable(point(0, 0), look: look));
+    expect(table().look, look);
+    expect(shading(0, 1), isNull);
+    expect((text(0, 1).bold, text(3, 1).bold, text(1, 0).bold), (false, true, false));
+    expect(bodyOf(d).toXmlString(), contains('w:tblLook w:val="0640"'));
+
+    apply(d, WoFormatTable(point(0, 0), headerRows: 2));
+    expect(table().headerRows, 2);
+    apply(d, WoFormatTable(point(0, 0), headerRows: 0));
+    expect(table().headerRows, 0);
+    expect(bodyOf(d).toXmlString(), isNot(contains('trPr')));
+
+    expect(() => d.apply(WoFormatTable(point(0, 0), style: 'No Such Style')), throwsA(isA<WoDocxException>()));
+    expect(() => d.apply(WoFormatTable(point(0, 0), headerRows: 5)), throwsA(isA<WoDocxException>()));
+  });
+
+  test('every built-in table style, also for a document without styles and theme', () {
+    final WoDocument d = doc(tbl(rows3()) + p('end'));
+    for (final String name in woBuiltInTableStyles) {
+      apply(d, WoFormatTable(at(d, 'a1'), style: name));
+      expect(d.body.blocks.whereType<WoTable>().first.styleName, name);
+    }
+    final String styles = d.package.xmlOf(d.package.stylesPart!).toXmlString();
+    expect(styles, isNot(contains('themeColor')));
+    expect(styles, contains('w:fill="ED7D31"'));
+
+    final Map<String, WoTableStyleSample> samples = d.tableStyleSamples();
+    expect(samples.keys, woBuiltInTableStyles);
+    expect(samples['Grid Table 5 Dark Accent 6']!.rows[0][2].cell.shading, '70AD47');
+    expect(samples['Table Grid']!.rows[4][4].cell.shading, isNull);
+  });
 }
 
 extension WoDocumentPoints on WoDocument {

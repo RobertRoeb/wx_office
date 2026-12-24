@@ -70,7 +70,7 @@ characters).
 |-----------|----------|
 | Font      | Font name combo box, font size combo box, Grow font, Shrink font, Change case ▾; Bold, Italic, Underline, Strikethrough, Superscript, Subscript, Highlight colour ▾, Font colour ▾, Clear formatting |
 | Paragraph | Bullets ▾, Numbering ▾, Multilevel list ▾, Decrease indent, Increase indent, Line spacing ▾, Text direction ▾ *(?)*; Align left, Center, Align right, Justify, Show formatting marks ¶ ▾, Shading ▾, Borders ▾ |
-| Styles    | Style gallery (Normal, No spacing, Heading 1, Heading 2, …) with a button to expand it |
+| Styles    | Style gallery (Normal, No spacing, Heading 1, Heading 2, …) with a button that shows all of them in a popup |
 | Editing   | Replace *(?)*, Select *(?)* (two small icons) |
 
 ## Insert (Einfügen)
@@ -143,6 +143,8 @@ table.
 | Group          | Controls |
 |----------------|----------|
 | Clipboard      | as on every tab |
+| Table styles   | Gallery of 35 table styles of Word, drawn in the colours of the document, with a button that shows all of them |
+| Table style options | Header row, Total row, Banded rows, First column, Last column, Banded columns, Repeat header row |
 | Rows & columns | Insert row above, Insert row below, Insert column left, Insert column right, Delete ▾ (rows, columns, table) |
 | Cells          | Select ▾ (cell, row, column, table), Merge cells, Split cell …, Distribute columns |
 | Alignment      | Align top, Align middle, Align bottom |

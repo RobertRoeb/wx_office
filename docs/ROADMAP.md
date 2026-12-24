@@ -7,6 +7,27 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2026-12-24) Table styles: a gallery in the Table tab with 35 styles of
+  Word (`woBuiltInTableStyles`: plain ones, Grid Table 1 Light, 4 and 5 Dark
+  and List Table 3 in grey and the six accent colours), switches for header
+  row, total row, bands, first and last column, and "Repeat header row".
+  - wo_docx: `src/model/table_style.dart` (`WoFormatTable`, `WoTableLook`,
+    `WoDocument.tableStyleSamples` for the previews). A style is added to the
+    document when it is used, with the names and definitions of Word. It
+    removes borders and backgrounds set by hand for the table and its cells.
+  - The extension button of the ribbon galleries shows all entries
+    (`wxShowGalleryPopup`), also for the paragraph styles. Cell colour has
+    strong colours as well; automatic text on a dark one is white.
+  - Neighbouring coloured cells had a light line between them; fixed in the
+    page painter.
+  - A document with all styles was printed with Word: they look as they
+    should. Tried in Web (desktop and 375 px wide); Native and Flutter only
+    analyzed.
+  - Gaps: table styles of the document that are not built in are kept but
+    not in the gallery; no colour, width or kind of line for cell borders.
+- ☑ (2026-12-24) wxDart Web (`wxc.js`, for a wxDart PR): the menu of the
+  browser came up over a context menu; a menu or list opened from a group of
+  the ribbon that is folded up was under the popup of the group.
 - ☑ (2026-12-24) "Drop file here to open" with a dashed rectangle at the
   bottom of the sidebar of the start page (`WxFileDropField`): a file dropped
   there is opened with its program, of several files the first one.
@@ -2501,7 +2522,7 @@ Split into steps on 2026-12-23; the order may change.
     were only analyzed, not looked at.
   - Gaps: columns do not get wider with their text while typing; copied
     cells are pasted as paragraphs or text, not as cells; no row heights by
-    mouse, no table styles gallery, no moving of rows, no text to table.
+    mouse, no moving of rows, no text to table.
   - Found on the way and corrected: `WoDocument.blank()` had neither styles nor
     settings, so Word showed new documents in Aptos and laid out tables
     differently. It now has the styles, settings (mode 15) and theme of Word

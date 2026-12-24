@@ -234,7 +234,7 @@ extension WoTableFormats on WoFormats {
       final bool lastRow = place.row == place.rows - 1;
       final bool firstColumn = place.column == 0;
       final ({int rows, int columns}) bands = _bandSizes(styles);
-      final _TableLook look = _TableLook.of(tblPr);
+      final WoTableLook look = WoTableLook._of(tblPr);
       for (final (String type, XmlElement part) in parts) {
         final WoBorders b = _borders(<XmlElement>[
           ?child(_childW(part, 'tcPr'), 'tcBorders'),
@@ -347,7 +347,7 @@ extension WoTableFormats on WoFormats {
     final XmlElement? tblPr = _childW(place.table, 'tblPr');
     final List<XmlElement> styles = _styleElements('table', _childValW(tblPr, 'tblStyle'));
     if (!styles.any((XmlElement s) => _childW(s, 'tblStylePr') != null)) return const <String>[];
-    final _TableLook look = _TableLook.of(tblPr);
+    final WoTableLook look = WoTableLook._of(tblPr);
     final bool firstRow = look.firstRow && place.row == 0;
     final bool lastRow = look.lastRow && !firstRow && place.row == place.rows - 1;
     final bool firstColumn = look.firstColumn && place.column == 0;
@@ -392,29 +392,4 @@ extension WoTableFormats on WoFormats {
       for (final XmlElement style in styles) ?_childW(style, local),
     ];
   }
-}
-
-// Which conditional formats a table uses (`w:tblLook`): by its attributes,
-// in older files by the bits of `w:val`.
-class _TableLook {
-  _TableLook._(this.firstRow, this.lastRow, this.firstColumn, this.lastColumn, this.horizontalBands, this.verticalBands);
-
-  factory _TableLook.of(XmlElement? tblPr) {
-    final XmlElement? look = tblPr == null ? null : _childW(tblPr, 'tblLook');
-    final int bits = int.tryParse(_attrW(look, 'val') ?? '', radix: 16) ?? 0;
-    bool flag(String name, int bit) {
-      final String? value = _attrW(look, name);
-      return value == null ? bits & bit != 0 : value == '1' || value == 'true' || value == 'on';
-    }
-
-    return _TableLook._(flag('firstRow', 0x20), flag('lastRow', 0x40), flag('firstColumn', 0x80),
-        flag('lastColumn', 0x100), !flag('noHBand', 0x200), !flag('noVBand', 0x400));
-  }
-
-  final bool firstRow;
-  final bool lastRow;
-  final bool firstColumn;
-  final bool lastColumn;
-  final bool horizontalBands;
-  final bool verticalBands;
 }

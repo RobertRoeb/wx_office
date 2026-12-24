@@ -1,6 +1,8 @@
 // Description of the ribbon as data: tabs, groups and the controls in them,
 // each bound to a command. WxMainRibbon builds the WxRibbonBar from it.
 
+import 'package:wx_dart/wx_dart.dart';
+
 /// An entry of a dropdown menu or a gallery: executes [command] with
 /// [params] (JSON, as for the MCP server).
 class WoMenuEntry {
@@ -155,16 +157,28 @@ class WoRibbonControls extends WoRibbonBlock {
   final bool columns;
 }
 
-/// A gallery of previews; a click executes the entry.
+/// A gallery of previews; a click executes the entry. Its extension button
+/// shows all entries in a popup.
 class WoRibbonGalleryBlock extends WoRibbonBlock {
   /// Creates the gallery.
-  const WoRibbonGalleryBlock(this.entries, {required this.selected});
+  const WoRibbonGalleryBlock(this.entries, {required this.selected, this.preview, this.version, this.columns = 4});
 
   /// The entries.
   final List<WoMenuEntry> entries;
 
-  /// The label of the selected entry.
+  /// The parameter `name` of the selected entry.
   final String Function() selected;
+
+  /// Draws the preview of an entry (all in the same size, see
+  /// `wxPreviewBitmap`); null for the previews of paragraph styles.
+  final WxBitmapBundle Function(WoMenuEntry entry)? preview;
+
+  /// What the previews show; they are drawn again when it is another value
+  /// (null: they stay as they are).
+  final Object? Function()? version;
+
+  /// The number of entries in a row of the popup.
+  final int columns;
 }
 
 /// A group of controls with a label below (a WxRibbonPanel).

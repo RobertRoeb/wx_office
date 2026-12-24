@@ -607,6 +607,11 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       _editTable((WoHistory history, WoViewSelection selection) => woFormatCells(history, selection, settings));
 
   @override
+  void formatTable({String? style, WoTableLook? look, bool? repeatHeader}) =>
+      _editTable((WoHistory history, WoViewSelection selection) =>
+          woFormatTable(history, selection, style: style, look: look, repeatHeader: repeatHeader));
+
+  @override
   void setColumnWidths() {
     final ({WoTextPoint at, List<int> widths})? dragged = _document.columnWidths;
     if (dragged == null) return;
@@ -775,6 +780,17 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     state.inTable = cell != null && _session.document.cellOf(selection.anchor.paragraph) != null;
     state.severalCells = state.inTable && woSelectedCells(_session.document, selection) != null;
     state.cellAlignment = cell == null ? 'top' : _session.document.formats.cellFormat(cell).verticalAlignment;
+    final WoTable? table =
+        cell == null ? null : _session.document.cellRange(selection.caret.paragraph, selection.caret.paragraph)?.table;
+    state.tableStyle = table?.styleName ?? '';
+    state.repeatHeader = (table?.headerRows ?? 0) > 0;
+    if (table != null) {
+      final WoTableLook look = table.look;
+      if (state.tableStyleSamples.isEmpty || look != state.tableLook) {
+        state.tableStyleSamples = _session.document.tableStyleSamples(look: look);
+      }
+      state.tableLook = look;
+    }
     // the ribbon is updated only when something changed (not on every key)
     final Object shown = _formatShown();
     if (shown != _lastShown) {
@@ -808,6 +824,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         state.inTable,
         state.severalCells,
         state.cellAlignment,
+        (state.tableStyle, state.tableLook, state.repeatHeader),
         state.inHeaderFooter,
         state.titlePage,
         state.evenPages,

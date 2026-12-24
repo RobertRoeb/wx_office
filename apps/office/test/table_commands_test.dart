@@ -173,6 +173,29 @@ void main() {
     expect(e.selection.caret.paragraph, after);
   });
 
+  test('the style of the table, its options and the repeated header row', () {
+    final Editor e = filled();
+    e.select(1, 0, 1, 1);
+    e.run((WoHistory h, WoViewSelection s) => woFormatTable(h, s, style: 'Grid Table 5 Dark Accent 2'));
+    e.run((WoHistory h, WoViewSelection s) => woFormatTable(h, s, look: e.table.look.copyWith(lastRow: true)));
+    e.run((WoHistory h, WoViewSelection s) => woFormatTable(h, s, repeatHeader: true));
+    expect(e.table.styleName, 'Grid Table 5 Dark Accent 2');
+    expect((e.table.look.firstRow, e.table.look.lastRow), (true, true));
+    expect(e.table.headerRows, 1);
+    // the same cells are selected
+    expect((e.selection.anchor.paragraph, e.selection.caret.paragraph),
+        (e.cell(1, 0).paragraphs.first, e.cell(1, 1).paragraphs.first));
+    expect(e.text, 'a|b|c\nd|e|f');
+    e.run((WoHistory h, WoViewSelection s) => woFormatTable(h, s, repeatHeader: false));
+    expect(e.table.headerRows, 0);
+    e.history.undo();
+    e.history.undo();
+    e.history.undo();
+    expect((e.table.look.lastRow, e.table.headerRows), (false, 0));
+    e.history.undo();
+    expect(e.table.styleName, 'Table Grid');
+  });
+
   test('cut and paste of text with a table in it', () {
     final Editor e = Editor();
     e.type('start');

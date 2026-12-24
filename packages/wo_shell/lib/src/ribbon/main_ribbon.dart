@@ -5,6 +5,7 @@ import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import '../art/art.dart';
+import 'gallery_popup.dart';
 import 'ribbon_spec.dart';
 
 /// Size of the icons of tool bars and small buttons, in DIPs.
@@ -526,17 +527,26 @@ class WxMainRibbon {
     final int id = _newId();
     final WxRibbonGallery gallery = WxRibbonGallery(panel, id: id);
     final List<WxRibbonGalleryItem> items = <WxRibbonGalleryItem>[];
+    final List<WxBitmapBundle> previews = <WxBitmapBundle>[];
+    final List<String> labels = <String>[];
+    Object? version = spec.version?.call();
     // The previews depend on the DPI: the gallery is filled again with new
     // ones when it changes (WxRibbonGallery cannot replace an item's bitmap).
+    final List<int> ids = <int>[for (final WoMenuEntry _ in spec.entries) _newId()];
     void fill() {
       final WxRibbonGalleryItem? selected = gallery.getSelection();
       final int selectedIndex = selected == null ? -1 : items.indexOf(selected);
       gallery.clear();
       items.clear();
+      previews.clear();
+      labels.clear();
       for (int i = 0; i < spec.entries.length; i++) {
         final WoMenuEntry entry = spec.entries[i];
         final String label = woTr(entry.label ?? _command(entry.command).label);
-        items.add(gallery.append(wxStylePreview(label, i), _newId(), label: label, clientData: entry));
+        final WxBitmapBundle preview = spec.preview?.call(entry) ?? wxStylePreview(label, i);
+        previews.add(preview);
+        labels.add(label);
+        items.add(gallery.append(preview, ids[i], label: label, clientData: entry));
       }
       if (selectedIndex >= 0) {
         gallery.setSelection(items[selectedIndex]);
@@ -552,14 +562,38 @@ class WxMainRibbon {
         _click(entry.command, entry.params);
       }
     }, id);
+    // the extension button
+    gallery.bindButtonEvent((_) {
+      final WxPoint at = gallery.clientToScreen(WxPoint(0, 0));
+      final WxWindow? parent = gallery.getParent();
+      // The popup of a group folded up gives way to the list (wxDart Flutter
+      // shows one popup at a time).
+      if (parent is WxRibbonPanel) parent.hideExpanded();
+      final String selected = spec.selected();
+      wxShowGalleryPopup(_topLevel(), at, previews, labels,
+          columns: spec.columns,
+          selected: spec.entries.indexWhere((WoMenuEntry e) => e.params['name'] == selected), onChosen: (int index) {
+        final WoMenuEntry entry = spec.entries[index];
+        _click(entry.command, entry.params);
+      });
+    }, id);
     _updaters.add(() {
+      final Object? now = spec.version?.call();
+      if (now != null && now != version) {
+        version = now;
+        fill();
+        gallery.layout(); // places the new items
+      }
       // no entry selected where the selection has another style or several
       final String selected = spec.selected();
       WxRibbonGalleryItem? item;
       for (int i = 0; i < spec.entries.length; i++) {
         if (spec.entries[i].params['name'] == selected) item = items[i];
       }
-      if (!identical(gallery.getSelection(), item)) gallery.setSelection(item);
+      if (!identical(gallery.getSelection(), item)) {
+        gallery.setSelection(item);
+        gallery.ensureVisible(item);
+      }
     });
   }
 }
@@ -637,11 +671,36 @@ class _ControlsPanel {
   }
 }
 
+/// Width of the preview of a gallery entry, in DIPs.
+const int wxPreviewWidth = 64;
+
+/// Height of the preview of a gallery entry, in DIPs.
+const int wxPreviewHeight = 40;
+
 /// A preview of the paragraph style [label] for the style gallery: "AaBbCc"
 /// in the style's font and the name below. [index] selects the look.
-WxBitmapBundle wxStylePreview(String label, int index) {
-  const int width = 64;
-  const int height = 40;
+WxBitmapBundle wxStylePreview(String label, int index) => wxPreviewBitmap((WxDC dc) {
+      final (double size, int weight, int style, WxColour colour) = switch (index) {
+        2 => (12.0, wxFONTWEIGHT_BOLD, wxFONTSTYLE_NORMAL, WxColour(0x2f, 0x54, 0x96)),
+        3 || 4 => (11.0, wxFONTWEIGHT_BOLD, wxFONTSTYLE_NORMAL, WxColour(0x2f, 0x54, 0x96)),
+        5 => (14.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_NORMAL, WxColour(0, 0, 0)),
+        6 => (10.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_NORMAL, WxColour(0x59, 0x59, 0x59)),
+        7 => (10.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_ITALIC, WxColour(0x40, 0x40, 0x40)),
+        _ => (10.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_NORMAL, WxColour(0, 0, 0)),
+      };
+      dc.setFont(WxFont(size, family: wxFONTFAMILY_SWISS, weight: weight, style: style));
+      dc.setTextForeground(colour);
+      dc.drawText('AaBbCc', 4, 2);
+      dc.setFont(WxFont(7, family: wxFONTFAMILY_SWISS));
+      dc.setTextForeground(WxColour(0x40, 0x40, 0x40));
+      dc.drawText(label, 4, wxPreviewHeight - 13);
+    });
+
+/// A bitmap for the preview of a gallery entry, [wxPreviewWidth] ×
+/// [wxPreviewHeight] DIPs: [draw] draws it in DIPs on white.
+WxBitmapBundle wxPreviewBitmap(void Function(WxDC dc) draw) {
+  const int width = wxPreviewWidth;
+  const int height = wxPreviewHeight;
   final double scale = wxTheApp.getTopWindow()?.getDPIScaleFactor() ?? 1.0;
   final WxMemoryDC dc = WxMemoryDC((width * scale).round(), (height * scale).round());
   dc.setUserScale(scale, scale);
@@ -649,20 +708,7 @@ WxBitmapBundle wxStylePreview(String label, int index) {
   dc.setPen(wxTRANSPARENT_PEN);
   dc.setBrush(wxWHITE_BRUSH);
   dc.drawRectangle(0, 0, width, height);
-  final (double size, int weight, int style, WxColour colour) = switch (index) {
-    2 => (12.0, wxFONTWEIGHT_BOLD, wxFONTSTYLE_NORMAL, WxColour(0x2f, 0x54, 0x96)),
-    3 || 4 => (11.0, wxFONTWEIGHT_BOLD, wxFONTSTYLE_NORMAL, WxColour(0x2f, 0x54, 0x96)),
-    5 => (14.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_NORMAL, WxColour(0, 0, 0)),
-    6 => (10.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_NORMAL, WxColour(0x59, 0x59, 0x59)),
-    7 => (10.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_ITALIC, WxColour(0x40, 0x40, 0x40)),
-    _ => (10.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_NORMAL, WxColour(0, 0, 0)),
-  };
-  dc.setFont(WxFont(size, family: wxFONTFAMILY_SWISS, weight: weight, style: style));
-  dc.setTextForeground(colour);
-  dc.drawText('AaBbCc', 4, 2);
-  dc.setFont(WxFont(7, family: wxFONTFAMILY_SWISS));
-  dc.setTextForeground(WxColour(0x40, 0x40, 0x40));
-  dc.drawText(label, 4, height - 13);
+  draw(dc);
   final WxBitmap bitmap = dc.getBitmap();
   bitmap.setScaleFactor(scale);
   return WxBitmapBundle.fromBitmap(bitmap);

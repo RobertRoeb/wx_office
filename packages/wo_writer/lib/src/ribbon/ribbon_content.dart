@@ -2,11 +2,13 @@
 // References and View of the main window, after docs/RIBBON.md.
 
 import 'package:wo_core/wo_core.dart';
+import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_layout/wo_layout.dart';
 import 'package:wo_shell/wo_shell.dart';
 
 import '../commands/editor_state.dart';
 import '../commands/main_commands.dart';
+import 'table_preview.dart';
 
 /// Fonts offered in the font combo box: the free fonts and the Microsoft
 /// fonts they replace (see wo_fonts).
@@ -93,6 +95,18 @@ final List<(String, String)> _lightColours = <(String, String)>[
   (woTrMark('Light blue'), '#deeaf6'),
   (woTrMark('Light orange'), '#fbe4d5'),
   (woTrMark('Light purple'), '#e7e0f0'),
+];
+
+// Strong ones, for the header of a table.
+final List<(String, String)> _strongColours = <(String, String)>[
+  (woTrMark('Dark blue'), '#1f3864'),
+  (woTrMark('Blue'), '#4472c4'),
+  (woTrMark('Dark green'), '#385623'),
+  (woTrMark('Green'), '#70ad47'),
+  (woTrMark('Orange'), '#ed7d31'),
+  (woTrMark('Dark red'), '#c00000'),
+  (woTrMark('Dark grey'), '#404040'),
+  (woTrMark('Black'), '#000000'),
 ];
 
 List<WoMenuEntry> _stringMenu(String command, String param, List<(String, String)> entries) => <WoMenuEntry>[
@@ -543,6 +557,29 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
       WoRibbonTab(woTrMark('Table'), <WoRibbonGroup>[
         _clipboard(),
         WoRibbonGroup(
+            woTrMark('Table styles'),
+            WoRibbonGalleryBlock(<WoMenuEntry>[
+              for (final String name in woBuiltInTableStyles)
+                WoMenuEntry('table.style', label: name, params: <String, Object?>{'name': name}),
+            ],
+                selected: () => state.tableStyle,
+                preview: (WoMenuEntry entry) => wxTablePreview(state.tableStyleSamples[entry.params['name']]),
+                version: () => state.tableStyleSamples.isEmpty ? null : state.tableStyleSamples,
+                columns: 7),
+            icon: 'insert.table'),
+        WoRibbonGroup(
+            woTrMark('Table style options'),
+            const WoRibbonControls(<List<WoRibbonItem>>[
+              <WoRibbonItem>[
+                WoRibbonCheck('table.header_row'),
+                WoRibbonCheck('table.first_column'),
+                WoRibbonCheck('table.repeat_header'),
+              ],
+              <WoRibbonItem>[WoRibbonCheck('table.total_row'), WoRibbonCheck('table.last_column')],
+              <WoRibbonItem>[WoRibbonCheck('table.banded_rows'), WoRibbonCheck('table.banded_columns')],
+            ], columns: true),
+            icon: 'insert.table'),
+        WoRibbonGroup(
             woTrMark('Rows & columns'),
             const WoRibbonButtons(<WoRibbonButton>[
               WoRibbonButton('table.insert_row_above'),
@@ -581,7 +618,11 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
             woTrMark('Design'),
             WoRibbonButtons(<WoRibbonButton>[
               WoRibbonButton('table.shading',
-                  menu: _colourMenu('table.shading', _lightColours, none: woTrMark('No colour')),
+                  menu: <WoMenuEntry>[
+                    ..._colourMenu('table.shading', _lightColours, none: woTrMark('No colour')),
+                    const WoMenuEntry.separator(),
+                    ..._colourMenu('table.shading', _strongColours),
+                  ],
                   mainParams: () => <String, Object?>{'colour': state.cellColour},
                   colour: () => state.cellColour),
               WoRibbonButton('table.borders',

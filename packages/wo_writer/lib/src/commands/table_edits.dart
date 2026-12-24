@@ -71,6 +71,30 @@ WoTextSelection woFormatCells(WoHistory history, WoViewSelection selection, WoCe
       keep: true);
 }
 
+/// Formats the table of the caret as a whole (see `WoFormatTable`), with
+/// [repeatHeader] also whether its header rows are repeated on every page:
+/// the selected rows if they are the first ones of the table, else the first
+/// row. Returns the same selection.
+WoTextSelection woFormatTable(WoHistory history, WoViewSelection selection,
+    {String? style, WoTableLook? look, bool? repeatHeader}) {
+  final WoTextSelection points = woSelectionOf(selection);
+  int? headerRows;
+  if (repeatHeader != null) {
+    final WoCellRange? cells = woCellsOf(history.document, selection);
+    headerRows = !repeatHeader
+        ? 0
+        : cells == null || cells.firstRow > 0 || cells.lastRow + 1 == cells.table.rows.length
+            ? 1
+            : cells.lastRow + 1;
+  }
+  return _apply(
+      history,
+      selection,
+      style != null ? woTrMark('Table style') : look != null ? woTrMark('Table style options') : woTrMark('Repeat header row'),
+      WoFormatTable(points.caret, style: style, look: look, headerRows: headerRows),
+      keep: true);
+}
+
 /// Sets the [widths] of the columns of the table around [at], which need
 /// not be that of [selection]. Returns the same selection.
 WoTextSelection woSetColumnWidths(WoHistory history, WoViewSelection selection, WoTextPoint at, List<int> widths) =>

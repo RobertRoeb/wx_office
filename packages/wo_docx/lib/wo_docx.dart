@@ -49,6 +49,7 @@ part 'src/model/style_edit.dart';
 part 'src/model/table_edit.dart';
 part 'src/model/table_format.dart';
 part 'src/model/table_grid.dart';
+part 'src/model/table_style.dart';
 part 'src/model/toc.dart';
 part 'src/model/toc_edit.dart';
 part 'src/model/fragment.dart';

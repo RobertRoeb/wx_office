@@ -240,6 +240,7 @@ extension on WoDocument {
         WoSplitCell() => _splitCell(edit),
         WoSetColumnWidths() => _setColumnWidths(edit),
         WoFormatCells() => _formatCells(edit),
+        WoFormatTable() => _formatTable(edit),
         WoInsertTableOfContents() => _insertToc(edit),
         WoUpdateTableOfContents() => _updateToc(edit),
         WoUpdateTocPageNumbers() => _updateTocPageNumbers(edit),

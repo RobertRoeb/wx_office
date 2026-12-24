@@ -92,10 +92,19 @@ abstract class WxPagePainter {
   void _drawContent(WoPlacedContent page, double left, double top, {void Function()? drawBehindText}) {
     gc.setPen(wxTRANSPARENT_PEN);
     // backgrounds: table cells, paragraphs, text
+    final Set<(int, int)> shaded = <(int, int)>{
+      for (final WoPlacedCell cell in page.cells)
+        if (cell.shading != null) (cell.x, cell.y),
+    };
     for (final WoPlacedCell cell in page.cells) {
       final WxColour? colour = _optional(cell.shading);
       if (colour == null) continue;
-      _fill(colour, left + _pixels(cell.x), top + _pixels(cell.y), _pixels(cell.width), _pixels(cell.height));
+      // A little under the coloured cell to the right and below, which is
+      // drawn later: else a light line shows between them where an edge is
+      // not on a whole pixel.
+      final double right = shaded.contains((cell.x + cell.width, cell.y)) ? minThickness : 0;
+      final double below = shaded.contains((cell.x, cell.y + cell.height)) ? minThickness : 0;
+      _fill(colour, left + _pixels(cell.x), top + _pixels(cell.y), _pixels(cell.width) + right, _pixels(cell.height) + below);
     }
     final List<_ParagraphBox> boxes = _paragraphBoxes(page.lines);
     for (final _ParagraphBox box in boxes) {
