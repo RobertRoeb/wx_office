@@ -27,6 +27,7 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoClearHeaderFooter] | removes the content of a header or footer |
 /// | [WoSetEvenAndOddHeaders] | switches headers and footers of their own for even pages |
 /// | [WoInsertField] | inserts a field (page number) |
+/// | [WoSetLink] | makes text a link, changes or removes one |
 /// | [WoInsertTable] | inserts a table |
 /// | [WoEditTable] | inserts and deletes rows and columns, merges cells, … ([WoTableAction]) |
 /// | [WoSplitCell] | splits a table cell |
@@ -235,6 +236,7 @@ extension on WoDocument {
         WoClearHeaderFooter() => _clearHeaderFooter(edit),
         WoSetEvenAndOddHeaders() => _setEvenAndOddHeaders(edit),
         WoInsertField() => _insertField(edit),
+        WoSetLink() => _setLink(edit),
         WoInsertTable() => _insertTable(edit),
         WoEditTable() => _editTable(edit),
         WoSplitCell() => _splitCell(edit),
@@ -251,9 +253,11 @@ extension on WoDocument {
   // (put in their place), and keeps the nodes before and after the edit
   // for undo and redo. [change] gets the copies, returns the paragraphs
   // after the edit (siblings, in order) and the caret positions before and
-  // after (index of the paragraph, offset).
+  // after (index of the paragraph, offset). [also]: changes made before it
+  // that belong to it.
   WoChange _record(WoEdit edit, XmlElement first, XmlElement last,
-      (List<XmlElement>, (int, int), (int, int)) Function(List<XmlElement> working) change) {
+      (List<XmlElement>, (int, int), (int, int)) Function(List<XmlElement> working) change,
+      {List<WoChange>? also}) {
     final XmlNode? parentNode = first.parent;
     if (parentNode is! XmlElement || !identical(parentNode, last.parent)) {
       throw const WoDocxException('the paragraphs are not in the same container');
@@ -287,7 +291,7 @@ extension on WoDocument {
     final int newEnd = parent.children.indexOf(result.$1.last);
     final List<XmlNode> after = parent.children.sublist(start, newEnd + 1);
     _changed(parent);
-    return WoChange._(this, edit, parent, start, before, after, result.$2, result.$3);
+    return WoChange._(this, edit, parent, start, before, after, result.$2, result.$3, also: also);
   }
 
   WoChange _insertText(WoInsertText edit) {
@@ -295,7 +299,7 @@ extension on WoDocument {
     _checkOffset(p, edit.offset);
     _checkText(edit.text);
     return _record(edit, p, p, (List<XmlElement> working) {
-      _insertInto(working.first, edit.offset, edit.text);
+      _insertInto(working.first, edit.offset, edit.text, document: this);
       return (working, (0, edit.offset), (0, edit.offset + edit.text.length));
     });
   }
@@ -451,7 +455,9 @@ List<(XmlElement, int)> _runsWithStarts(XmlElement paragraph) {
 }
 
 // Inserts [text] at [offset] of the paragraph [p].
-void _insertInto(XmlElement p, int offset, String text) {
+//
+// With [document], text at the edge of a link goes beside it.
+void _insertInto(XmlElement p, int offset, String text, {WoDocument? document}) {
   if (text.isEmpty) return;
   final List<(XmlElement, int)> runs = _runsWithStarts(p);
   // the run of the character before, else the first run with text at the
@@ -492,6 +498,7 @@ void _insertInto(XmlElement p, int offset, String text) {
     target = (run, offset);
   }
   if (_insertBesideField(p, target.$1, offset, text)) return;
+  if (_insertBesideLink(document, target.$1, target.$2, offset, text)) return;
   _insertIntoRun(target.$1, offset - target.$2, text);
 }
 

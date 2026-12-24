@@ -126,6 +126,20 @@ abstract interface class WoMainCommandHost {
   /// Inserts the text on the clipboard without its formatting.
   void pasteText();
 
+  /// Asks for the text and the target of a link and makes the selected text
+  /// one, or changes the link at the caret.
+  void editLink();
+
+  /// Makes the selected text a link to [url], or inserts one.
+  void setLink(String url);
+
+  /// Goes where the link at the caret leads: opens the address in the
+  /// browser, or shows the place in the document.
+  void openLink();
+
+  /// Removes the links in the selection or at the caret; their text stays.
+  void removeLink();
+
   /// Asks for an image file and inserts it at the caret.
   void insertPictureFromFile();
 
@@ -800,7 +814,29 @@ class _MainCommandFactory {
         todoString('insert.shape', woTrMark('Shape'), 'kind', icon: 'insert.shape'),
         todoString('insert.chart', woTrMark('Chart'), 'kind', icon: 'insert.chart'),
         todo('insert.comment', woTrMark('Comment'), icon: 'insert.comment'),
-        todo('insert.link', woTrMark('Link'), icon: 'insert.link', shortcut: const WoShortcut('K', primary: true)),
+        WoSimpleCommand(
+            id: 'insert.link',
+            label: woTrMark('Link'),
+            icon: 'insert.link',
+            shortcut: const WoShortcut('K', primary: true),
+            execute: host.editLink),
+        WoCommand<String>(
+            id: 'insert.link_to',
+            label: woTrMark('Link'),
+            icon: 'insert.link',
+            codec: const WoStringParamCodec('url', description: 'address the selected text links to'),
+            execute: host.setLink),
+        WoSimpleCommand(
+            id: 'link.open',
+            label: woTrMark('Open link'),
+            execute: host.openLink,
+            isEnabled: () => state.inLink),
+        WoSimpleCommand(
+            id: 'link.remove',
+            label: woTrMark('Remove link'),
+            icon: 'insert.unlink',
+            execute: host.removeLink,
+            isEnabled: () => state.inLink),
         WoCommand<String>(
             id: 'insert.header_footer',
             label: woTrMark('Header & footer'),

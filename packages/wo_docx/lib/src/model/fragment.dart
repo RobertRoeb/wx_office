@@ -16,7 +16,8 @@ part of '../../wo_docx.dart';
 ///
 /// Text and pictures are kept: runs with text, tabs, breaks,
 /// hyphens, symbols and pictures, with character formatting and the properties of
-/// their paragraphs (styles, lists, alignment, …), in tables too. Hyperlinks, fields,
+/// their paragraphs (styles, lists, alignment, …), in tables too, and links (those
+/// to a place in the document only within it). Fields,
 /// content controls and revisions give their text; shapes, objects,
 /// notes, bookmarks and comments are left out. Pictures keep their size,
 /// rotation, cropping and description, not their effects; floating ones go
@@ -238,7 +239,7 @@ const Set<String> _fragmentRunContent = <String>{
   'rPr', 't', 'tab', 'ptab', 'br', 'cr', 'noBreakHyphen', 'softHyphen', 'sym', 'drawing', //
 };
 const Set<String> _fragmentUnwrapped = <String>{
-  'hyperlink', 'smartTag', 'ins', 'customXml', 'moveTo', 'dir', 'bdo', 'fldSimple', 'sdt', 'sdtContent', //
+  'smartTag', 'ins', 'customXml', 'moveTo', 'dir', 'bdo', 'fldSimple', 'sdt', 'sdtContent', //
 };
 
 // The elements that refer to a style, and its type.
@@ -271,6 +272,7 @@ extension WoDocumentFragments on WoDocument {
     for (final XmlElement original in originals) {
       final XmlElement p =
           _detached(original, (XmlElement context, XmlElement object) => _pictureForFragment(context, object, images));
+      _resolveLinks(p, _partOf(original));
       blocks.add(p);
       final int? number = labels[original]?.number;
       if (number != null) numbers[p] = number;
@@ -292,6 +294,17 @@ extension WoDocumentFragments on WoDocument {
       _nameLists(p, lists);
     }
     return WoFragment._(blocks, names, this, lists: lists, numbers: numbers, images: images);
+  }
+
+  // Gives the links in [block], copied from [part], their address (`w:url`)
+  // in place of the id of a relationship (`w:rid`, see [_importW]).
+  void _resolveLinks(XmlElement block, String part) {
+    for (final XmlElement e in block.descendantElements) {
+      if (!_isW(e, 'hyperlink')) continue;
+      final String? id = _attrW(e, 'rid');
+      if (id == null) continue;
+      _setAttrW(e, 'url', package.relationshipsOf(part).where((WoRelationship r) => r.id == id).firstOrNull?.target);
+    }
   }
 
   // Notes the kinds of the lists that [block] refers to.
@@ -339,6 +352,8 @@ XmlElement _importW(XmlElement context, XmlElement element,
       copy.attributes.add(_newAttrW(context, attribute.name.local, attribute.value));
     } else if (attribute.name.qualified == 'xml:space') {
       copy.attributes.add(XmlAttribute(XmlName('xml:space'), attribute.value));
+    } else if (attribute.name.local == 'id' && attribute.name.namespaceUri == woNsR && _isW(element, 'hyperlink')) {
+      copy.attributes.add(_newAttrW(context, 'rid', attribute.value));
     }
   }
   for (final XmlNode child in element.children) {
@@ -371,8 +386,8 @@ void _cleanFragmentParagraph(XmlElement p) {
       fieldRuns.addAll(f.runs(p));
     }
   }
-  void take(XmlElement parent) {
-    for (final XmlNode node in parent.children) {
+  void take(XmlElement parent, List<XmlNode> kept) {
+    for (final XmlNode node in parent.children.toList()) {
       if (node is! XmlElement) continue;
       final String local = node.name.local;
       if (_isW(node, 'r')) {
@@ -385,14 +400,30 @@ void _cleanFragmentParagraph(XmlElement p) {
         if (node.childElements.any((XmlElement c) => !_isW(c, 'rPr'))) kept.add(node);
       } else if (simple.contains(node)) {
         kept.add(node);
+      } else if (_isW(node, 'hyperlink')) {
+        final String? url = _attrW(node, 'url');
+        final String? anchor = _attrW(node, 'anchor');
+        final List<XmlNode> content = <XmlNode>[];
+        take(node, content);
+        if (url == null && (anchor == null || _attrW(node, 'rid') != null) || url != null && !woIsSafeUrl(url)) {
+          kept.addAll(content);
+        } else if (content.isNotEmpty) {
+          node.attributes.removeWhere((XmlAttribute a) => !const <String>{'url', 'anchor', 'tooltip'}.contains(a.name.local));
+          node.children.clear();
+          for (final XmlNode child in content) {
+            child.parent?.children.remove(child);
+            node.children.add(child);
+          }
+          kept.add(node);
+        }
       } else if (_isW(node, local) && _fragmentUnwrapped.contains(local)) {
-        take(node);
+        take(node, kept);
       }
     }
   }
 
   final XmlElement? pPr = _childW(p, 'pPr');
-  take(p);
+  take(p, kept);
   p.children.clear();
   if (pPr != null) {
     _removeChildrenW(pPr, 'sectPr');
@@ -418,6 +449,9 @@ extension on WoDocument {
     final int n = fragment._blocks.length;
     final String? w14 = n > 1 ? _ensureW14(_rootOf(target) ?? _root) : null;
     final bool foreign = !identical(fragment._source, this);
+    if (fragment._blocks.any((XmlElement b) => b.descendantElements.any((XmlElement e) => _isW(e, 'hyperlink')))) {
+      _declare(_rootOf(target) ?? _root, woNsR, 'r');
+    }
     final String part = _partOf(target);
     return _record(edit, target, target, (List<XmlElement> working) {
       final XmlElement q = working.first;
@@ -429,6 +463,9 @@ extension on WoDocument {
         for (final XmlElement p in pasted) {
           _adoptReferences(p, fragment, lists);
         }
+      }
+      for (final XmlElement p in pasted) {
+        _placeLinks(p, part, foreign: foreign);
       }
       if (fragment._images.isNotEmpty) {
         final ({int width, int height}) space = (width: _widthFor(edit.paragraph), height: _sectionHeight(edit.paragraph));
@@ -507,6 +544,34 @@ extension on WoDocument {
     });
   }
 
+  // Gives the links of a fragment in [block] a relationship of [part]; those
+  // to a bookmark of another document become text.
+  void _placeLinks(XmlElement block, String part, {required bool foreign}) {
+    for (final XmlElement e in block.descendantElements.toList()) {
+      if (!_isW(e, 'hyperlink')) continue;
+      final String? url = _attrW(e, 'url');
+      if (url == null && foreign) {
+        final XmlElement parent = e.parent! as XmlElement;
+        final int index = parent.children.indexOf(e);
+        final List<XmlNode> content = e.children.toList();
+        e.children.clear();
+        parent.children.removeAt(index);
+        parent.children.insertAll(index, content);
+        for (final XmlNode run in content) {
+          if (_isW(run, 'r')) _dropLinkStyle(run as XmlElement);
+        }
+        continue;
+      }
+      if (url != null) {
+        _setAttrW(e, 'url', null);
+        final String id = package.addRelationship(part, _relHyperlink, _encodedUrl(url), external: true);
+        final String r = _declaredPrefix(package.xmlOf(part).rootElement, woNsR)!;
+        e.attributes.add(XmlAttribute(XmlName.parse('$r:id', namespaceUri: woNsR), id));
+      }
+      _setAttrW(e, 'history', '1');
+    }
+  }
+
   // Makes [table] (and those in it) at most [width] twips wide.
   void _fitTable(XmlElement table, int width) {
     final _TableGrid grid = _TableGrid(table);
@@ -552,7 +617,9 @@ extension on WoDocument {
               : formats._styleIdByName(type, name) ??
                   (type == 'paragraph' && woBuiltInParagraphStyles.any((String s) => s.toLowerCase() == name.toLowerCase())
                       ? _addBuiltInStyle(name)
-                      : null);
+                      : type == 'character' && name.toLowerCase() == 'hyperlink'
+                          ? _tocStyle('Hyperlink', type: 'character')
+                          : null);
       if (id == null) {
         e.parent!.children.remove(e);
       } else {

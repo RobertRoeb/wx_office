@@ -135,8 +135,14 @@ class WoDocxPackage {
 
   /// Adds a relationship of [type] from the part [source] to the part
   /// [target] and returns its id (`rId…`, one not taken). The relationships
-  /// part is made if there is none.
-  String addRelationship(String source, String type, String target) {
+  /// part is made if there is none. With [external] the target is an address
+  /// outside of the package; one that is there already is used again.
+  String addRelationship(String source, String type, String target, {bool external = false}) {
+    if (external) {
+      for (final WoRelationship r in relationshipsOf(source)) {
+        if (r.isExternal && r.type == type && r.target == target) return r.id;
+      }
+    }
     final String relsName = woRelationshipsPartOf(source);
     if (!hasPart(relsName)) {
       addPart(
@@ -156,11 +162,14 @@ class WoDocxPackage {
     // relative to the folder of the source where it is inside it
     final int slash = source.lastIndexOf('/');
     final String folder = slash < 0 ? '' : source.substring(0, slash + 1);
-    final String relative = target.startsWith(folder) ? target.substring(folder.length) : '/$target';
+    final String relative = external
+        ? target
+        : target.startsWith(folder) ? target.substring(folder.length) : '/$target';
     root.children.add(XmlElement(XmlName('Relationship'), <XmlAttribute>[
       XmlAttribute(XmlName('Id'), 'rId$n'),
       XmlAttribute(XmlName('Type'), type),
       XmlAttribute(XmlName('Target'), relative),
+      if (external) XmlAttribute(XmlName('TargetMode'), 'External'),
     ]));
     markXmlChanged(relsName);
     _relationships.remove(source);

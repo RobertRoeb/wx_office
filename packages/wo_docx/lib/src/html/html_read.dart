@@ -15,7 +15,8 @@ part of '../../wo_docx.dart';
 /// | `b`, `i`, `u`, `s`, `sub`, `sup`, `font`, CSS | character formatting |
 ///
 /// Formatting comes from tags, `style` attributes and simple rules of style
-/// sheets. Links give their text; scripts, form fields and
+/// sheets. Links to safe addresses
+/// ([woIsSafeUrl]) are kept, others give their text; scripts, form fields and
 /// everything hidden are left out. (In
 /// browsers, the parser is loaded at the first call; the future completes
 /// with an error if that fails.)
@@ -75,6 +76,7 @@ class _HtmlStyle {
   String? background;
   String? align;
   int? line; // 240ths of a line
+  String? link;
 
   _HtmlStyle copy() => _HtmlStyle()
     ..bold = bold
@@ -92,7 +94,8 @@ class _HtmlStyle {
     ..highlight = highlight
     ..background = background
     ..align = align
-    ..line = line;
+    ..line = line
+    ..link = link;
 }
 
 // A list item: its first paragraph gets the number, the others are indented.
@@ -134,13 +137,13 @@ class _HtmlParagraph {
   final _HtmlBlock block;
   final String? align;
   final int? line;
-  final List<(String, StringBuffer)> runs = <(String, StringBuffer)>[];
+  final List<(String, StringBuffer, String?)> runs = <(String, StringBuffer, String?)>[]; // rPr, text, link
   final List<String> pictures = <String>[]; // for each [woObjectCharacter]
   int breaks = 0; // `<br>`, dropped at the end of the paragraph
   bool afterSpace = true; // a space here is dropped
 
-  void add(String rPr, String text) {
-    if (runs.isEmpty || runs.last.$1 != rPr) runs.add((rPr, StringBuffer()));
+  void add(String rPr, String text, String? link) {
+    if (runs.isEmpty || runs.last.$1 != rPr || runs.last.$3 != link) runs.add((rPr, StringBuffer(), link));
     runs.last.$2.write(text);
   }
 
@@ -228,7 +231,8 @@ class _HtmlReader {
     if (blocks.first.startsWith('<w:tbl>')) blocks.insert(0, '<w:p/>');
     if (blocks.last.startsWith('<w:tbl>') || !flow.endsPlain && !flow.endsPartly) blocks.add('<w:p/>');
     for (final String name in _styles) {
-      _head.write('<wo:style key="${name == 'Table Grid' ? 'table' : 'paragraph'}:$name" name="$name"/>');
+      final String type = switch (name) { 'Table Grid' => 'table', 'Hyperlink' => 'character', _ => 'paragraph' };
+      _head.write('<wo:style key="$type:$name" name="$name"/>');
     }
     return '<wo:fragment xmlns:wo="$_nsFragment" xmlns:w="$woNsW">$_head${blocks.join()}</wo:fragment>';
   }
@@ -426,6 +430,12 @@ class _HtmlReader {
           ..pre = true;
       case 'mark':
         style.highlight = 'yellow';
+      case 'a':
+        final String url = e.attributes['href']?.trim() ?? '';
+        if (woIsSafeUrl(url)) {
+          style.link = url;
+          _styles.add('Hyperlink');
+        }
       case 'center':
         style.align = 'center';
       case 'font':
@@ -556,6 +566,9 @@ class _HtmlReader {
   String _rPr(_HtmlStyle style, _HtmlBlock block) {
     final _HtmlStyle? base = block.base;
     final StringBuffer out = StringBuffer();
+    // the colour and the line of a link are those of its style
+    final bool link = style.link != null;
+    if (link) out.write('<w:rStyle w:val="Hyperlink"/>');
     if (style.font != null && style.font != base?.font) {
       final String font = _escape(style.font!);
       out.write('<w:rFonts w:ascii="$font" w:hAnsi="$font" w:cs="$font"/>');
@@ -570,14 +583,14 @@ class _HtmlReader {
     if (style.strike) out.write('<w:strike/>');
     final String? background = style.background == 'FFFFFF' && block.background == null ? null : style.background;
     final String? color = style.color;
-    if (color != null && color != base?.color) {
+    if (!link && color != null && color != base?.color) {
       final bool automatic = color == '000000' && base == null && background == null && block.background == null;
       final bool invisible = color == 'FFFFFF' && background == null && block.background == null && style.highlight == null;
       if (!automatic && !invisible) out.write('<w:color w:val="$color"/>');
     }
     if (style.size != null && style.size != base?.size) out.write('<w:sz w:val="${style.size}"/><w:szCs w:val="${style.size}"/>');
     if (style.highlight != null) out.write('<w:highlight w:val="${style.highlight}"/>');
-    if (style.underline) out.write('<w:u w:val="single"/>');
+    if (style.underline && !link) out.write('<w:u w:val="single"/>');
     if (style.highlight == null && background != null && background != block.background) {
       out.write('<w:shd w:val="clear" w:color="auto" w:fill="$background"/>');
     }
@@ -643,10 +656,10 @@ class _HtmlReader {
   void _put(String text, _HtmlStyle style, _HtmlFlow flow) {
     final _HtmlParagraph p = _paragraph(style, flow);
     final String rPr = _rPr(style, p.block);
-    if (p.breaks > 0) p.add(rPr, '\n' * p.breaks);
+    if (p.breaks > 0) p.add(rPr, '\n' * p.breaks, style.link);
     p
       ..breaks = 0
-      ..add(rPr, text)
+      ..add(rPr, text, style.link)
       ..afterSpace = false;
   }
 
@@ -673,7 +686,7 @@ class _HtmlReader {
     flow.open = null;
     if (!identical(p, flow.partly)) p.trim();
     final _HtmlBlock block = p.block;
-    final String text = p.runs.map(((String, StringBuffer) r) => r.$2.toString()).join();
+    final String text = p.runs.map(((String, StringBuffer, String?) r) => r.$2.toString()).join();
     // Word and others write empty paragraphs with a non-breaking space
     final bool empty = text.replaceAll('\u00A0', '').isEmpty;
     final StringBuffer pPr = StringBuffer();
@@ -724,9 +737,16 @@ class _HtmlReader {
     final StringBuffer out = StringBuffer('<w:p>');
     if (pPr.isNotEmpty) out.write('<w:pPr>$pPr</w:pPr>');
     if (!empty) {
-      for (final (String rPr, StringBuffer content) in p.runs) {
+      String? open;
+      for (final (String rPr, StringBuffer content, String? link) in p.runs) {
+        if (link != open) {
+          if (open != null) out.write('</w:hyperlink>');
+          if (link != null) out.write('<w:hyperlink w:url="${_escape(link)}">');
+          open = link;
+        }
         _run(out, rPr, content.toString(), p.pictures);
       }
+      if (open != null) out.write('</w:hyperlink>');
       flow.hasText = true;
     }
     out.write('</w:p>');

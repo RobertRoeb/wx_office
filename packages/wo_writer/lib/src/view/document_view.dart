@@ -904,7 +904,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // where on the border the button went down (twips)
   int _columnDragFrom = 0;
   ({WoTextPoint at, List<int> widths})? _columnWidths;
-  bool _columnCursor = false;
+  int _cursor = wxCURSOR_IBEAM;
   // columns do not get narrower than this by dragging (twips)
   static const int _narrowColumn = 300;
 
@@ -989,12 +989,17 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     refresh();
   }
 
-  // The cursor over the borders between columns.
-  void _updateColumnCursor(WxPoint point) {
-    final bool over = _borderAt(point) != null;
-    if (over == _columnCursor) return;
-    _columnCursor = over;
-    setCursor(WxCursor(over ? wxCURSOR_SIZEWE : wxCURSOR_IBEAM));
+  // The cursor over the borders between columns, and over links while Ctrl
+  // (Cmd) is down ([link]).
+  void _updateCursor(WxPoint point, {required bool link}) {
+    int cursor = _borderAt(point) != null ? wxCURSOR_SIZEWE : wxCURSOR_IBEAM;
+    if (link && cursor == wxCURSOR_IBEAM) {
+      final WoTextPosition? at = _positionAt(point);
+      if (at != null && _document?.linkAt((paragraph: at.paragraph, offset: at.offset)) != null) cursor = wxCURSOR_HAND;
+    }
+    if (cursor == _cursor) return;
+    _cursor = cursor;
+    setCursor(WxCursor(cursor));
   }
 
   // The release of the button before may have been lost (e.g. to another
@@ -1017,7 +1022,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       return;
     }
     final WoTextPosition? hit = _positionAt(event.getPosition());
-    if (hit != null && event.cmdDown() && !event.shiftDown() && _followLink(hit)) {
+    if (hit != null && event.cmdDown() && !event.shiftDown() && _openLink(hit)) {
       event.skip();
       return;
     }
@@ -1047,12 +1052,26 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     event.skip();
   }
 
-  // Ctrl+click (Cmd+click) on a link into the document, e.g. in a table of
-  // contents: goes to its target. False if there is no link.
-  bool _followLink(WoTextPosition position) {
+  // Ctrl+click (Cmd+click) on a link: goes to its target in the document, or
+  // opens its address. False if there is no link.
+  bool _openLink(WoTextPosition position) {
+    if (followLink(position)) return true;
+    if (_document?.linkAt((paragraph: position.paragraph, offset: position.offset)) == null) return false;
+    _caret = position;
+    _anchor = position;
+    _goalX = null;
+    _caretMoved(scroll: false);
+    onCommand?.call('link.open');
+    return true;
+  }
+
+  /// Goes to the target of the link at [position] if it is in the document
+  /// (e.g. in a table of contents); false if there is none.
+  bool followLink(WoTextPosition position) {
     final WoTextPoint? target =
         _document?.linkTargetAt((paragraph: position.paragraph, offset: position.offset));
     if (target == null) return false;
+    editBody();
     _caret = WoTextPosition(target.paragraph, target.offset);
     _anchor = _caret;
     _goalX = null;
@@ -1197,7 +1216,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       return;
     }
     if (!_dragging) {
-      _updateColumnCursor(event.getPosition());
+      _updateCursor(event.getPosition(), link: event.cmdDown());
       event.skip();
       return;
     }

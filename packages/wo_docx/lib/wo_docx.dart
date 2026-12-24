@@ -43,6 +43,7 @@ part 'src/model/header_footer.dart';
 part 'src/model/header_footer_edit.dart';
 part 'src/model/notes.dart';
 part 'src/model/numbering.dart';
+part 'src/model/link.dart';
 part 'src/model/list_edit.dart';
 part 'src/model/search.dart';
 part 'src/model/style_edit.dart';

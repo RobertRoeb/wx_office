@@ -136,19 +136,24 @@ class _HtmlWriter {
   // ---- Text ----
 
   void _runs(WoParagraph paragraph, {bool heading = false}) {
-    final List<(WoRunFormat, StringBuffer)> pieces = <(WoRunFormat, StringBuffer)>[];
+    final List<(WoRunFormat, StringBuffer, String?)> pieces = <(WoRunFormat, StringBuffer, String?)>[];
     for (final WoRun run in paragraph.runs) {
+      final XmlNode? parent = run._element.parent;
+      final String? url = parent != null && _isW(parent, 'hyperlink') ? _attrW(parent as XmlElement, 'url') : null;
       final WoRunFormat format = document.formats.runFormat(paragraph, run);
       if (format.hidden) continue;
       final String content = _textOf(run);
       if (content.isEmpty) continue;
-      if (pieces.isEmpty || pieces.last.$1 != format) pieces.add((format, StringBuffer()));
+      if (pieces.isEmpty || pieces.last.$1 != format || pieces.last.$3 != url) pieces.add((format, StringBuffer(), url));
       pieces.last.$2.write(content);
     }
     // an empty paragraph has no height in HTML
-    if (pieces.isEmpty) pieces.add((document.formats.paragraphMarkFormat(paragraph), StringBuffer('\u00A0')));
+    if (pieces.isEmpty) pieces.add((document.formats.paragraphMarkFormat(paragraph), StringBuffer('\u00A0'), null));
     for (int i = 0; i < pieces.length; i++) {
+      final String? url = pieces[i].$3;
+      if (url != null && (i == 0 || pieces[i - 1].$3 != url)) out.write('<a href="${_escape(url)}">');
       _span(pieces[i].$1, pieces[i].$2.toString(), first: i == 0, last: i == pieces.length - 1, heading: heading);
+      if (url != null && (i + 1 == pieces.length || pieces[i + 1].$3 != url)) out.write('</a>');
     }
   }
 

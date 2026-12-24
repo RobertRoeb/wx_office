@@ -463,7 +463,7 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
                     ('numbers', woTrMark('Page numbers only')),
                   ])),
             ])),
-        WoRibbonGroup(woTrMark('Links'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('insert.link')])),
+        WoRibbonGroup(woTrMark('Links'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('insert.link'), WoRibbonButton('link.remove')])),
       ]),
 
       // ---------------------------------------------------------------- View

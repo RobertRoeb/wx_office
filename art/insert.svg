@@ -32,6 +32,10 @@
     <path d="M13.5 18.5l5-5" stroke="#3d7dca" stroke-width="2"/>
     <path d="M11 15l-3.5 3.5a4 4 0 0 0 6 6L17 21 M21 17l3.5-3.5a4 4 0 0 0-6-6L15 11" stroke-width="2"/>
   </symbol>
+  <symbol id="unlink" viewBox="0 0 32 32">
+    <path d="M11 15l-3.5 3.5a4 4 0 0 0 6 6L17 21 M21 17l3.5-3.5a4 4 0 0 0-6-6L15 11" stroke-width="2"/>
+    <path d="M7 8l3 3M22 21l3 3M12 5v3M20 24v3" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
   <symbol id="header_footer" viewBox="0 0 32 32">
     <path d="M7.5 3.5h17v25h-17z"/>
     <path d="M10 6h12v3H10z M10 23h12v3H10z" fill="#3d7dca" stroke="none"/>

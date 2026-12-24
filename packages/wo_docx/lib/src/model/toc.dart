@@ -214,13 +214,9 @@ extension WoTocs on WoDocument {
   /// document. In an entry of a table of contents without links it is the
   /// heading. Null if there is no link into the document.
   WoTextPoint? linkTargetAt(WoTextPoint point) {
-    String? name;
-    int offset = 0;
-    for (final WoInline inline in point.paragraph.inlines) {
-      final int end = offset + _lengthOf(inline._element);
-      if (inline is WoHyperlink && offset <= point.offset && point.offset <= end) name = inline.anchor;
-      offset = end;
-    }
+    final WoLink? link = linkAt(point);
+    if (link?.url != null) return null;
+    String? name = link?.anchor;
     name ??= point.paragraph.fields
         .where((WoField f) => f.name == 'PAGEREF')
         .map((WoField f) => _pageRefTarget(f.instruction))

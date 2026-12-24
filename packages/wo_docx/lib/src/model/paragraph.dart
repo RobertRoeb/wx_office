@@ -116,7 +116,7 @@ final class WoHyperlink extends WoInline {
     if (id == null) {
       return null;
     }
-    for (final WoRelationship rel in document.package.relationshipsOf(document.mainPart)) {
+    for (final WoRelationship rel in document.package.relationshipsOf(document._partOf(_element))) {
       if (rel.id == id) {
         return rel.target;
       }

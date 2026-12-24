@@ -563,16 +563,9 @@ extension on WoDocument {
   // contents. The paragraphs stay the same elements: a bookmark changes
   // neither text nor layout.
   List<WoChange> _tocBookmarks(WoEdit edit, List<_TocHeading> headings) {
-    final Set<String> names = <String>{};
-    int id = 0;
-    for (final String part in storyParts) {
-      for (final XmlElement e in package.xmlOf(part).rootElement.descendantElements) {
-        if (!_isW(e, 'bookmarkStart')) continue;
-        final String? name = _attrW(e, 'name');
-        if (name != null) names.add(name);
-        id = max(id, (_int(_attrW(e, 'id')) ?? 0) + 1);
-      }
-    }
+    final ({Set<String> names, int id}) used = _bookmarksInUse();
+    final Set<String> names = used.names;
+    int id = used.id;
     final Map<String, WoTextPoint> places = _bookmarkPlaces();
     final Map<XmlElement, String> existing = Map<XmlElement, String>.identity();
     for (final MapEntry<String, WoTextPoint> e in places.entries) {

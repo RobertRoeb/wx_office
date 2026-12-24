@@ -10,6 +10,7 @@ import 'package:wx_dart/wx_dart.dart';
 
 import 'commands/editor_state.dart';
 import 'commands/header_edits.dart';
+import 'commands/link_edits.dart';
 import 'commands/main_commands.dart';
 import 'commands/table_edits.dart';
 import 'commands/text_edits.dart';
@@ -20,6 +21,7 @@ import 'view/document_view.dart';
 import 'window/clipboard_data.dart';
 import 'window/document_session.dart';
 import 'window/find_panel.dart';
+import 'window/link_dialog.dart';
 import 'window/margins_dialog.dart';
 import 'window/page_dialog.dart';
 import 'window/progress_panel.dart';
@@ -226,6 +228,10 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     add('edit.copy');
     add('edit.paste');
     add('edit.paste_text');
+    menu.appendSeparator();
+    if (state.inLink) add('link.open');
+    add('insert.link');
+    if (state.inLink) add('link.remove');
     menu.appendSeparator();
     if (state.inTable) {
       add('table.insert_row_above');
@@ -557,6 +563,59 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   }
 
   @override
+  void editLink() {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null) return;
+    final WoDocument document = _session.document;
+    final WoLinkPlace place = woLinkPlaceOf(document, selection);
+    final String? anchor = place.link?.url == null ? place.link?.anchor : null;
+    String url = place.link?.url ?? '';
+    // an address in the text is the first proposal
+    if (url.isEmpty && (place.text ?? '').contains(RegExp(r'\w[.@:]\w'))) url = woUrlOf(place.text!) ?? '';
+    woShowLinkDialog(this,
+        text: place.text,
+        url: url,
+        heading: anchor == null ? null : document.paragraphOfBookmark(anchor),
+        headings: document.headings,
+        onDone: ({String? text, String? url, WoParagraph? heading}) => _edit((WoHistory history, WoViewSelection selection) =>
+            woSetLink(history, selection, url: url, heading: heading, text: text)),
+        onClosed: _document.setFocus);
+  }
+
+  @override
+  void setLink(String url) {
+    final String? address = woUrlOf(url);
+    if (address == null) {
+      showMessage(woTr('This is not an address that a link can go to.'));
+      return;
+    }
+    _edit((WoHistory history, WoViewSelection selection) => woSetLink(history, selection, url: address));
+  }
+
+  @override
+  void openLink() {
+    final WoViewSelection? selection = _document.selection;
+    final WoLink? link = selection == null ? null : woLinkPlaceOf(_session.document, selection).link;
+    if (link == null) return;
+    final String? url = link.url;
+    if (url == null) {
+      if (!_document.followLink(WoTextPosition(link.paragraph, link.start))) {
+        showMessage(woTr('The place the link goes to does not exist.'));
+      }
+    } else if (woIsSafeUrl(url)) {
+      wxLaunchDefaultBrowser(url);
+    } else {
+      showMessage(woTr('This link is not opened: {url}', args: <String, String>{'url': url}));
+    }
+  }
+
+  @override
+  void removeLink() {
+    _edit(woRemoveLink);
+    _document.setFocus();
+  }
+
+  @override
   void insertCustomTableOfContents() => woShowTocDialog(this, onDone: insertTableOfContents);
 
   @override
@@ -775,6 +834,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         '';
     state.bullets = list == WoListKind.bullet;
     state.numbering = list == WoListKind.number;
+    state.inLink = woLinkPlaceOf(_session.document, selection).link != null;
     final WoTableCell? cell = _session.document.cellOf(selection.caret.paragraph);
     _updateHeaderState(selection);
     state.inTable = cell != null && _session.document.cellOf(selection.anchor.paragraph) != null;
@@ -821,6 +881,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
         state.spaceBefore,
         state.spaceAfter,
         state.lineSpacing,
+        state.inLink,
         state.inTable,
         state.severalCells,
         state.cellAlignment,

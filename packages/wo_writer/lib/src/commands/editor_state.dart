@@ -97,6 +97,11 @@ class WoEditorState {
   /// Last colour chosen for paragraph shading.
   String shadingColour = '#d9d9d9';
 
+  // ---- Links ----
+
+  /// The caret is in a link, or the selection begins in one.
+  bool inLink = false;
+
   // ---- Table ----
 
   /// The caret is in a table.
@@ -178,6 +183,7 @@ class WoEditorState {
     spaceBefore = d.spaceBefore;
     spaceAfter = d.spaceAfter;
     style = d.style;
+    inLink = d.inLink;
     inTable = d.inTable;
     severalCells = d.severalCells;
     cellAlignment = d.cellAlignment;
