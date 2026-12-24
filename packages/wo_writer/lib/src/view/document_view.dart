@@ -822,11 +822,48 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       }
     }
     if (files.isEmpty) return;
-    Future.wait(files.map(WxBundledResources.loadFont)).then((List<bool> loaded) {
+    final Future<void> loading = Future.wait(files.map(WxBundledResources.loadFont)).then((List<bool> loaded) {
       if (!loaded.contains(true)) return;
       _fonts.clear();
       refresh();
     });
+    _fontsLoading = Future.wait(<Future<void>>[_fontsLoading, loading]);
+  }
+
+  // Complete once the fonts asked for have arrived.
+  Future<void> _fontsLoading = Future<void>.value();
+
+  /// A picture of the page with the [index] as it is printed, without caret,
+  /// selection and margin marks: at [zoom] 1 with 96 pixels per inch. Waits
+  /// until the layout is done and fonts and images are loaded; null if there
+  /// is no such page (any more).
+  Future<WxBitmap?> pagePicture(int index, {double zoom = 1}) async {
+    if (await finishedPages() == null || index < 0 || index >= pages.length) return null;
+    await _fontsLoading;
+    // the images are decoded when they are first drawn
+    if (index < pages.length) _drawPicture(pages[index], zoom);
+    await _pictures?.loaded();
+    return index < pages.length ? _drawPicture(pages[index], zoom) : null;
+  }
+
+  WxBitmap _drawPicture(WoPage page, double zoom) {
+    // (the lengths and fonts of the view are for its own zoom)
+    final double before = _zoom;
+    _zoom = zoom;
+    try {
+      final int width = _pixels(page.width).round();
+      final int height = _pixels(page.height).round();
+      final WxMemoryDC dc = WxMemoryDC(width, height);
+      final WxGraphicsContext gc = WxGraphicsContext.fromMemoryDC(dc);
+      gc.setPen(wxTRANSPARENT_PEN);
+      gc.setBrush(wxWHITE_BRUSH);
+      gc.drawRectangle(0, 0, width.toDouble(), height.toDouble());
+      _ScreenPainter(this, dc, gc, plain: true).drawPage(page, 0, 0);
+      gc.flush();
+      return dc.getBitmap();
+    } finally {
+      _zoom = before;
+    }
   }
 
   double _pixels(int twips) => twips * _zoom / _twipsPerPixel;
@@ -2154,7 +2191,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // same (see [_drawnAsLaidOut]), the characters are drawn one by one at
   // the positions of the layout, so that the text looks the same in all
   // ports and never runs into the next word.
-  void _drawBox(WxPaintDC dc, WxGraphicsContext gc, WoLayoutBox box, double x, double baseline, WxColour colour) {
+  void _drawBox(WxDC dc, WxGraphicsContext gc, WoLayoutBox box, double x, double baseline, WxColour colour) {
     final WoRunFormat format = box.format;
     // The size in pixels: half points * 10 twips / 15 twips per pixel
     // (text drawn with a graphics context is not enlarged on touch
@@ -2260,20 +2297,28 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
 // Draws the text of the pages with the fonts of the view.
 class _ScreenPainter extends WxPagePainter {
-  _ScreenPainter(this._view, this._dc, WxGraphicsContext gc)
+  _ScreenPainter(this._view, this._dc, WxGraphicsContext gc, {this.plain = false})
       : super(gc, unitsPerTwip: _view._zoom / WxDocumentView._twipsPerPixel);
 
   final WxDocumentView _view;
-  final WxPaintDC _dc;
+  final WxDC _dc;
+
+  /// Whether nothing is paler, whatever is edited: a picture of the page.
+  final bool plain;
 
   @override
-  WxGraphicsBitmap? imageOf(WoPicture picture) => _view._pictures?.graphicsBitmapOf(picture.part, gc);
+  WxGraphicsBitmap? imageOf(WoPicture picture) {
+    if (!plain) return _view._pictures?.graphicsBitmapOf(picture.part, gc);
+    // (not kept: it belongs to the graphics context of this picture)
+    final WxBitmap? bitmap = _view._pictures?.bitmapOf(picture.part);
+    return bitmap == null ? null : gc.createBitmap(bitmap);
+  }
 
   @override
-  bool get paleHeaders => _view._storyPart == null;
+  bool get paleHeaders => !plain && _view._storyPart == null;
 
   @override
-  bool get paleBody => _view._storyPart != null;
+  bool get paleBody => !plain && _view._storyPart != null;
 
   @override
   void drawText(WoLayoutBox box, double x, double baseline) =>

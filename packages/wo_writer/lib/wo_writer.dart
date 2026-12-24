@@ -12,6 +12,7 @@
 /// the operations of `wo_docx`.
 library;
 
+export 'src/agents/agent_link.dart';
 export 'src/commands/editor_state.dart';
 export 'src/commands/main_commands.dart';
 export 'src/commands/program_commands.dart';

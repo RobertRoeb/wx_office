@@ -23,6 +23,11 @@ class WxOfficeStatusBar extends WxPanel {
     _page.bindButtonEvent((_) => registry.executeById('view.ask_for_page'), 5917);
     _words = WxStaticText(this, -1, '');
     _language = WxStaticText(this, -1, woTr('English (United States)'));
+    // only while agents may work in this window
+    _agents = WxButton(this, 5918, '', style: wxBORDER_NONE | wxBU_EXACTFIT);
+    _agents.setToolTip(woTr('AI agents'));
+    _agents.bindButtonEvent((_) => registry.executeById('file.agents'), 5918);
+    _agents.show(show: false);
     _message = WxStaticText(this, -1, '');
     _zoom = WxStaticText(this, -1, '', size: const WxSize(48, -1), style: wxALIGN_CENTER_HORIZONTAL);
 
@@ -31,6 +36,7 @@ class WxOfficeStatusBar extends WxPanel {
     for (final WxStaticText text in <WxStaticText>[_words, _language]) {
       sizer.add(text, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 8);
     }
+    sizer.add(_agents, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 8);
     sizer.add(_message, proportion: 1, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 8);
     _slider = WxSlider(this, 5912, _sliderPosition(state.zoom), 0, 2 * _sliderMiddle, size: const WxSize(120, -1));
     _slider.setToolTip(woTr('Zoom'));
@@ -135,6 +141,7 @@ class WxOfficeStatusBar extends WxPanel {
   late final WxStaticText _words;
   late final WxStaticText _language;
   late final WxStaticText _message;
+  late final WxButton _agents;
   late final WxStaticText _zoom;
   late final WxSlider _slider;
   // The buttons with their command, icon and size of the icon.
@@ -204,6 +211,19 @@ class WxOfficeStatusBar extends WxPanel {
     for (final (WxBitmapButton button, WoCommand<Object> command, String _, int _) in _buttons) {
       button.enable(enable: command.isEnabled);
     }
+  }
+
+  /// Shows what agents may do in this window, nothing if null.
+  void showAgents(WoAccess? access) {
+    _agents.setLabel(switch (access) {
+      null => '',
+      WoAccess.read => woTr('AI agents: read'),
+      WoAccess.edit => woTr('AI agents: read and change'),
+      WoAccess.files => woTr('AI agents: documents and files'),
+    });
+    _agents.invalidateBestSize();
+    _agents.show(show: access != null);
+    layout();
   }
 
   /// Shows [text] until the next message.

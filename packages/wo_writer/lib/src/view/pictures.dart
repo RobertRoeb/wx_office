@@ -32,6 +32,12 @@ class WoPictureCache {
   /// To be called before the view is painted.
   void beginPaint() => _painted.clear();
 
+  // the images being decoded
+  final Set<Future<void>> _loading = <Future<void>>{};
+
+  /// Complete once all images asked for until now are decoded.
+  Future<void> loaded() => Future.wait(_loading);
+
   /// The image in [part], null if it is not decoded yet or cannot be.
   WxBitmap? bitmapOf(String part) {
     _painted.add(part);
@@ -41,7 +47,9 @@ class WoPictureCache {
       return bitmap;
     }
     _bitmaps[part] = null;
-    unawaited(_load(part));
+    final Future<void> load = _load(part);
+    _loading.add(load);
+    unawaited(load.whenComplete(() => _loading.remove(load)));
     return null;
   }
 

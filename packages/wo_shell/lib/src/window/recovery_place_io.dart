@@ -21,6 +21,10 @@ String? _folder() {
   return data == null || !data.startsWith('/') ? '$home/.local/share/wxoffice' : '$data/wxoffice';
 }
 
+/// The folder in which wxoffice keeps its data on this computer; null in a
+/// browser, or if it is not known.
+String? woDataFolder() => _folder();
+
 /// The store for backups, null if there is no place for them.
 WxFileStore? woRecoveryStore() {
   final String? folder = _folder();

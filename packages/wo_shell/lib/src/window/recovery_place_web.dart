@@ -31,6 +31,9 @@ extension type _Lock._(JSObject _) implements JSObject {
 
 _Locks? get _locks => _navigator['locks'] as _Locks?;
 
+/// See recovery_place_io.dart.
+String? woDataFolder() => null;
+
 /// The store for backups, null if there is no place for them.
 WxFileStore? woRecoveryStore() {
   final WxFileStore store = WxBrowserFileStore(persist: false);

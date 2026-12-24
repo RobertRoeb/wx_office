@@ -1,0 +1,34 @@
+// See agent_server.dart: not in a browser.
+
+/// Whether agents can connect here.
+bool get woAgentsPossible => false;
+
+/// The program that an agent starts as its MCP server.
+String get woAgentHelper => '';
+
+/// The folder for the files of agents if the user has chosen none.
+String? woDefaultAgentFolder() => null;
+
+/// Makes [path] a folder if there is none.
+void woMakeFolder(String path) {}
+
+/// See agent_server_io.dart.
+class WoAgentServer {
+  /// Never called.
+  WoAgentServer(
+      {required String folder,
+      required Future<Map<String, Object?>?> Function(Map<String, Object?> message) handle,
+      required void Function() onChanged});
+
+  /// The number of agents connected.
+  int get connections => 0;
+
+  /// See agent_server_io.dart.
+  Future<void> start() async => throw UnsupportedError('no server in a browser');
+
+  /// See agent_server_io.dart.
+  void toolsChanged(List<Map<String, Object?>> tools) {}
+
+  /// See agent_server_io.dart.
+  void stop() {}
+}

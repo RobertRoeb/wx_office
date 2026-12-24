@@ -29,6 +29,14 @@ make_tree() {
     "$TREE/usr/share/icons/hicolor/scalable/apps" "$TREE/usr/share/doc/wxoffice"
   cp -R "$BUNDLE/." "$TREE/usr/lib/wxoffice/"
   cp "$LIB" "$TREE/usr/lib/wxoffice/libwxdart.so"
+  # the program for AI agents, see helper/README.md
+  MCP=${WXOFFICE_MCP:-$ROOT/helper/build/wxoffice-mcp}
+  if [ -f "$MCP" ]; then
+    cp "$MCP" "$TREE/usr/lib/wxoffice/wxoffice-mcp"
+    chmod 755 "$TREE/usr/lib/wxoffice/wxoffice-mcp"
+  else
+    echo "Without the program for AI agents: no $MCP (see helper/README.md)"
+  fi
   # wxDart Native opens ./libwxdart.so
   cat >"$TREE/usr/bin/wxoffice" <<'SH'
 #!/bin/sh

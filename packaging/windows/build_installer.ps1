@@ -10,6 +10,8 @@ param(
   [switch]$NoBuild,
   # the bridge library, by default in ..\wx_bridge next to this repository
   [string]$WxDartLib = "",
+  # the program for AI agents, by default that of helper\build (see helper\README.md)
+  [string]$WxOfficeMcp = "",
   # the folder with the libraries of MinGW, by default that of g++ in PATH
   [string]$MinGW = ""
 )
@@ -50,6 +52,12 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage, $output | Out-Null
 Copy-Item -Recurse "$built\*" $stage
 Copy-Item $WxDartLib "$stage\libwxdart.dll"
+if (-not $WxOfficeMcp) {
+  $WxOfficeMcp = "$root\helper\build\Release\wxoffice-mcp.exe", "$root\helper\build\wxoffice-mcp.exe" |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if ($WxOfficeMcp) { Copy-Item $WxOfficeMcp "$stage\wxoffice-mcp.exe" }
+else { Write-Host "Without the program for AI agents (see helper\README.md)" }
 
 # The runtime of Visual C++ goes next to the program, so that a PC without
 # it can start wxoffice.exe.

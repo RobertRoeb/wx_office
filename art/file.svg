@@ -35,6 +35,11 @@
     <path d="M28.5 16a12.5 12.5 0 1 1-25 0 12.5 12.5 0 0 1 25 0z"/>
     <path d="M16 14v9M16 9v2" stroke="#3d7dca" stroke-width="2"/>
   </symbol>
+  <symbol id="agents" viewBox="0 0 32 32">
+    <path d="M27.5 15v8.500h-13l-6 5v-5h-5v-17h12"/>
+    <path d="M23 2.500l1.700 4.800 4.800 1.700-4.800 1.700-1.700 4.800-1.700-4.800-4.800-1.700 4.800-1.700z" fill="#3d7dca" stroke="none"/>
+    <path d="M9 14h6M9 18h12"/>
+  </symbol>
   <symbol id="close" viewBox="0 0 32 32">
     <path d="M9 9l14 14M23 9L9 23" stroke-width="2"/>
   </symbol>

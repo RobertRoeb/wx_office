@@ -20,8 +20,11 @@
 /// | lengths | in points |
 ///
 /// The commands that read need [WoAccess.read], the others [WoAccess.edit].
+/// [WoMcpTools] offers them to an agent as tools of MCP.
 /// Every edit is one step for Undo, or changes nothing if it fails.
 library;
+
+import 'dart:convert';
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
@@ -29,6 +32,7 @@ import 'package:wo_docx/wo_docx.dart';
 part 'src/edit_commands.dart';
 part 'src/host.dart';
 part 'src/kept_selection.dart';
+part 'src/mcp_tools.dart';
 part 'src/read_commands.dart';
 part 'src/selection_commands.dart';
 part 'src/targets.dart';

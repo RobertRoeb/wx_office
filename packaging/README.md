@@ -17,6 +17,10 @@ next to this repository; `WXDART_LIB` (Windows: `-WxDartLib`) names another
 one. On macOS and Linux the wxDart port chosen before is chosen again after
 the build; on Windows it stays wxDart Native.
 
+The program for AI agents goes into the package if it is built
+(`helper/README.md`); `WXOFFICE_MCP` (Windows: `-WxOfficeMcp`) names another
+one. Link it with the static libraries of wxWidgets.
+
 ## macOS
 
 Libraries of MacPorts or Homebrew that the bridge library uses are copied

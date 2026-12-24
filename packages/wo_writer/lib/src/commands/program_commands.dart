@@ -2,6 +2,8 @@
 // path, without a dialog.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
@@ -194,3 +196,23 @@ List<WoCommand<Object>> woFileCommands(WoProgramFileHost host) {
         }),
   ];
 }
+
+/// The command `doc.page_picture`: a page as a PNG file, base64 in `png`, for
+/// an agent to check its work. [pictureOf] makes it, null if there is no such
+/// page; [zoom] 1 is 96 pixels per inch.
+WoCommand<Object> woPictureCommand(Future<Uint8List?> Function(int page, double zoom) pictureOf) => WoDataCommand(
+    id: 'doc.page_picture',
+    label: 'doc.page_picture',
+    access: WoAccess.read,
+    description: 'A picture of a page as it is printed, to check the layout',
+    specs: const <WoParamSpec>[
+      WoParamSpec('page', WoParamType.integer, minimum: 1, description: 'From 1; doc.info tells how many there are'),
+      WoParamSpec('zoom', WoParamType.integer,
+          required: false, minimum: 25, maximum: 200, description: 'Percent; 100 (96 pixels per inch) if left out'),
+    ],
+    run: (WoParamReader p) async {
+      final int page = p.integer('page');
+      final Uint8List? png = await pictureOf(page, (p.optionalInteger('zoom') ?? 100) / 100);
+      if (png == null) throw WoCommandException('there is no page $page', WoCommandError.notFound);
+      return <String, Object?>{'page': page, 'png': base64Encode(png)};
+    });

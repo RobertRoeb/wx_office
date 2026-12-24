@@ -8,6 +8,7 @@
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
 
+import '../agents/agent_link.dart';
 import 'editor_state.dart';
 import 'table_edits.dart' show WoTablePart;
 import 'text_edits.dart' show WoBreakKind;
@@ -20,6 +21,9 @@ abstract interface class WoMainCommandHost {
   /// Shows [text] in the status bar, in touch mode in an info bar that
   /// disappears again.
   void showMessage(String text);
+
+  /// Asks what AI agents may do in this window.
+  void showAgents();
 
   /// Shows a new empty document: in a new window, a new browser tab or in
   /// place of the current one, depending on the window model. With
@@ -554,6 +558,13 @@ class _MainCommandFactory {
             execute: () => host.exportPdf(otherPlaces: true),
             isEnabled: () => !host.isExporting),
         todo('file.print', woTrMark('Print'), icon: 'file.print', shortcut: const WoShortcut('P', primary: true)),
+        WoSimpleCommand(
+            id: 'file.agents',
+            use: WoCommandUse.user,
+            label: woTrMark('AI agents'),
+            icon: 'file.agents',
+            execute: host.showAgents,
+            isEnabled: () => woAgentLink.isPossible),
         WoSimpleCommand(
             id: 'file.close',
             use: WoCommandUse.user,

@@ -2919,9 +2919,35 @@ Order decided on 2026-12-24, by the user.
     tells the folders; where the document lies is told from level 2 on.
   - Tested in a real window in Flutter (`program_commands_test.dart`); not
     tried in the browser or in Native.
-  - Open: the user interface to choose level and folders comes with the
-    connection. It must say that a cloud model gets the text of the document
-    (the start page says that nothing is sent to a server).
+  - The dialog to choose them says that a cloud model gets the text of the
+    document (M13.6).
+- ☑ M13.6 MCP server for agents, in Native (2026-12-24)
+  - The agent starts `wxoffice-mcp` (`helper/`, C++ with wxWidgets as decided by
+    the user, about 400 lines), which passes its calls on to the open wxoffice
+    over 127.0.0.1; how it works: `helper/README.md`. Its idea, few tools and a
+    folder for agents come from reading the public documentation of ArtCraft's
+    apps (storytold on GitHub).
+  - `WoMcpTools` (`wo_automation`): the `doc.` and `file.` commands are tools
+    (`doc_find`, 25 to 40 of them), all others are reached with `find_command` and
+    `run_command`. With several allowed windows a call must name one
+    (`list_windows`); none is guessed.
+  - `WoAgentLink` (`wo_writer`, `agents/`): the user allows agents in a window
+    with File > AI agents; this ends when it is closed and is never on from the
+    start. The level and the folders (default `Documents/wxoffice/Agents`) are
+    remembered. The status bar shows what is allowed. A window that an agent
+    opens is allowed, too. wxoffice listens only while a window is allowed.
+  - `doc.page_picture`: a page as PNG (level 0), drawn as on the screen without
+    caret, selection and marks. wxDart Web lacked
+    `WxGraphicsContext.fromMemoryDC`, Web and Flutter `WxGraphicsContext.flush`:
+    added there (wxDart PR).
+  - No clicks and keys by agents: they would get around the levels.
+  - Found first: wxDart Native handles network requests at once (8 ms), also
+    while wxoffice is hidden in the background for 40 s.
+  - Tested: the helper with a wxoffice made up (`helper/test_helper.py`: lost and
+    new connections, a stranger at the port, 3 MB messages), a real window with
+    the real helper in Flutter (`agent_link_test.dart`) and in Native on macOS
+    (by a script, 0 to 30 ms per call). The dialog was looked at in wxDart Web
+    only. Not tried: a real agent, Windows, Linux.
 
 ## M14 — Tracked changes ☐
 A large project of its own (2026-12-24, by the user), after the comments:
@@ -2936,41 +2962,23 @@ Best there before an AI works on important documents.
   several windows on the desktop: one window per frame, with title, size
   and position (until then: pages in one window)
 - Translations (gettext-like, in wxoffice; see Decisions)
-- An agent beside wxoffice (goal of the user, 2026-12-24: in the browser
-  wxoffice at the left, an agent at the right). All ways use the command layer
-  (M13.4) and the levels (M13.5). Proposed, not decided:
+- An agent in the browser beside wxoffice (goal of the user, 2026-12-24: at
+  the left wxoffice, at the right an agent). Postponed by the user on
+  2026-12-24 as not yet established; Native has the MCP server instead (M13.6).
+  Ways, all on the command layer (M13.4) and the levels (M13.5):
   1. A chat pane in wxoffice that calls a model itself, with the commands as
-     its tools: no MCP and nothing to install, the same in all ports and
-     browsers. Needs an API key of the user (kept in the browser) or a model on
+     its tools. Needs an API key of the user (kept in the browser) or a model on
      the user's computer.
-  2. An MCP server for agents outside (Claude Code, Claude Desktop, GitHub
-     Copilot), see the plan below.
+  2. The helper program of M13.6 as a bridge: the page connects to it (WebSocket
+     on localhost). A page cannot read the connection file: the user confirms a
+     code.
   3. WebMCP (`document.modelContext`): the page offers its tools to the agent
      of the browser. As of 2026-12 an origin trial in Chrome with a changing
-     interface and hardly an agent that uses it; a thin adapter later.
-- MCP server: plan (2026-12-24, agreed with the user; the first four points
-  after reading the public documentation of ArtCraft's apps, storytold on
-  GitHub, whose WordCraft is a word processor with an MCP server)
-  1. A small helper program speaks MCP over stdio to the agent, which starts
-     it, and passes the calls on to the open wxoffice. wxoffice listens on
-     127.0.0.1 only while the user allows agents, and writes port and token
-     into a connection file that only the user can read, so that nothing has
-     to be entered in the agent. The same helper can later be the bridge to
-     wxoffice in a browser; a page cannot read the file, so there the user
-     confirms a code.
-  2. Few tools: the `doc.` and `file.` commands that the level allows are
-     tools of their own, all others are reached with "find command" and "run
-     command", so that the list does not fill the context of the agent.
-  3. A folder for agents as the default for level 2 (e.g.
-     `Documents/wxoffice/Agents`); the user can choose others, an agent never.
-  4. A picture of a page for the agent, to check its result (a command of
-     level 0 that returns a PNG).
-  - No clicks and keys by agents: they would get around the levels (M13.5).
-    No gateway for several apps: not needed for two programs.
-  - To try first: whether wxDart Native handles network requests at once while
-    wxoffice is in the background (some asynchronous Dart code only goes on
-    with the next message). To add: a command that lists the windows the user
-    has allowed.
+     interface and hardly an agent that uses it.
+- Agents: tried with Claude Code or Claude Desktop itself; two wxoffice that run
+  at the same time (Windows, Linux: the one started last has the connection
+  file); the helper program built and tried on Windows and Linux; registered in
+  the agent registry of Windows (needs an MSIX package)
 - Cloud storage: Google Drive, OneDrive (REST/OAuth); iCloud via the file system only
 - Complex scripts (Arabic, Indic) with text shaping
 - WASM as the web target

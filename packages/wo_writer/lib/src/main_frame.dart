@@ -1,6 +1,7 @@
 // The main window of wxoffice: it shows one document at a time.
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
@@ -9,6 +10,7 @@ import 'package:wo_layout/wo_layout.dart' show WoPage, WoTextPosition;
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
+import 'agents/agent_link.dart';
 import 'commands/editor_state.dart';
 import 'commands/header_edits.dart';
 import 'commands/link_edits.dart';
@@ -19,8 +21,10 @@ import 'commands/table_edits.dart';
 import 'commands/text_edits.dart';
 import 'commands/toc_edits.dart';
 import 'export/pdf_export.dart';
+import 'export/png_export.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
+import 'window/agents_dialog.dart';
 import 'window/clipboard_data.dart';
 import 'window/comments_panel.dart';
 import 'window/document_session.dart';
@@ -46,7 +50,7 @@ import 'window/toc_dialog.dart';
 /// one window, and New replaces the document in it; in wxDart Web the user
 /// chooses between this window and a new browser tab). When the last window
 /// showing a document is closed, the start page comes back.
-class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost, WoProgramFileHost {
+class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost, WoProgramFileHost, WoAgentWindow {
   /// Creates a main window with a new, empty document.
   WxMainFrame() : this.withDocument(WoDocumentSession.newEmpty());
 
@@ -62,6 +66,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     commands
       ..addAll(woCreateMainCommands(this, mac: wxTheApp.usesCommandKey()))
       ..addAll(woDocumentCommands(this))
+      ..add(woPictureCommand(_pictureOfPage))
       ..addAll(woFileCommands(this));
 
     _document = WxDocumentView(this,
@@ -111,6 +116,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     _openFrames.add(this);
     woDocumentWindowOpened(this);
     bindCloseWindowEvent(_onClose);
+    woAgentLink.addListener(_showAgentState);
     layout();
     comments.setDocument();
     _showCommentState();
@@ -119,7 +125,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
   }
 
   /// The commands of this window, used by the ribbon, the shortcuts and
-  /// (later) the MCP server.
+  /// agents ([WoAgentLink]).
+  @override
   final WoCommandRegistry commands = WoCommandRegistry();
 
   @override
@@ -1041,7 +1048,9 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
 
   bool _showForProgram(WoDocumentSession session) {
     if (!_session.isUntouchedNew && woWindowModel == WoWindowModel.windows) {
-      WxMainFrame.withDocument(session).show();
+      final WxMainFrame frame = WxMainFrame.withDocument(session)..show();
+      // the agent goes on in the window it has opened
+      if (woAgentLink.isAllowed(this)) unawaited(woAgentLink.allow(frame));
       return false;
     }
     if (_session.isModified) {
@@ -1069,6 +1078,30 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
         _setExporting(false);
       }
     }
+  }
+
+  // ---- Agents ----
+
+  static int _lastAgentNumber = 0;
+
+  @override
+  final int agentNumber = ++_lastAgentNumber;
+
+  @override
+  String get agentTitle => _session.name;
+
+  @override
+  void showAgents() {
+    unawaited(woAgentLink.load().then((_) {
+      if (!isBeingDeleted()) woShowAgentsDialog(this, this, onError: showMessage);
+    }));
+  }
+
+  void _showAgentState() => _statusBar.showAgents(woAgentLink.isAllowed(this) ? woAgentLink.access : null);
+
+  Future<Uint8List?> _pictureOfPage(int page, double zoom) async {
+    final WxBitmap? picture = await _document.pagePicture(page - 1, zoom: zoom);
+    return picture == null ? null : woPngOf(picture);
   }
 
   // Applies an edit to the selection of the view. If the caret is in a header
@@ -1253,6 +1286,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     addItem(id++, woTr('Export'), 'file.export', page: exportList);
     addCommand('file.print');
     backstage.addSeparator();
+    if (woAgentLink.isPossible) addCommand('file.agents');
     addItem(infoItem, woTr('Document information'), 'file.info', short: woTr('Info'), page: info);
     backstage.addSeparator();
     addCommand('file.close');
@@ -1408,6 +1442,9 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
   void _destroyFrame() {
     _session.backup.end();
     _openFrames.remove(this);
+    woAgentLink
+      ..removeListener(_showAgentState)
+      ..disallow(this);
     // an export that runs ends without a file
     _destroyed = true;
     _exportCancelled = true;
