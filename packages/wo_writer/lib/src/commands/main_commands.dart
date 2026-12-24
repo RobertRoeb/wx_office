@@ -57,7 +57,7 @@ abstract interface class WoMainCommandHost {
   /// Switches the appearance: `light`, `dark` or `system`.
   void setTheme(String mode);
 
-  /// Applies the view state (status bar, ribbon, zoom) to the window.
+  /// Applies the view state (status bar, ribbon, zoom, margin marks) to the window.
   void applyView();
 
   /// The zoom in percent at which the document view shows the pages as
@@ -1069,5 +1069,8 @@ class _MainCommandFactory {
         toggle('view.left_panel', woTrMark('Left panel'), () => state.leftPanel, (bool v) => state.leftPanel = v),
         toggle('view.right_panel', woTrMark('Right panel'), () => state.rightPanel, (bool v) => state.rightPanel = v),
         toggle('view.rulers', woTrMark('Rulers'), () => state.rulers, (bool v) => state.rulers = v),
+        toggle('view.margin_marks', woTrMark('Margin marks'), () => state.marginMarks,
+            (bool v) => state.marginMarks = v,
+            applyView: true),
       ];
 }

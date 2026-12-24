@@ -132,7 +132,7 @@ characters).
 | Navigation | Navigation pane *(?)* |
 | Zoom       | Zoom combo box (100 %), Zoom in; Fit page, Fit width; Zoom 100 %, Multiple pages |
 | Appearance | Interface theme ▾ (sun icon), Dark document *(?)* |
-| Show       | Check boxes: Always show toolbar, Status bar, Left panel, Right panel, Rulers |
+| Show       | Check boxes: Always show toolbar, Status bar, Left panel, Right panel, Rulers, Margin marks |
 | Macros     | Macros *(?)*, Record macro, Pause recording *(disabled)* |
 
 ## Table

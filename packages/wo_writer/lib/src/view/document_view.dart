@@ -1556,7 +1556,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     gc.setBrush(wxWHITE_BRUSH);
     gc.drawRectangle(left, top, width, height);
     gc.setPen(wxTRANSPARENT_PEN);
-    _drawMarginMarks(gc, page, left, top);
+    if (_marginMarks) _drawMarginMarks(gc, page, left, top);
     _ScreenPainter(this, dc, gc).drawPage(page, left, top,
         edited: _storyPart == null ? null : _map?.story, drawBehindText: () => _drawSelection(gc, index, left, top));
     _drawSelectedPictures(gc, index, left, top);
@@ -1568,6 +1568,16 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       _fill(gc, WxColour(0x60, 0x60, 0x60), (left + _pixels(_columnDragX)).roundToDouble(), top, 1, height);
     }
   }
+
+  /// Shows or hides the marks at the corners of the text area (shown at
+  /// first).
+  void showMarginMarks({required bool show}) {
+    if (show == _marginMarks) return;
+    _marginMarks = show;
+    refresh();
+  }
+
+  bool _marginMarks = true;
 
   // Two thin grey lines at each corner of the text area, outside of it in
   // the margins, as in LibreOffice. Only on the screen, not in the PDF.

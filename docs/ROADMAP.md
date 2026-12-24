@@ -9,7 +9,7 @@ documents without losing anything, with identical layout in all three ports.
 # IMMEDIATE TODOs or bugs to fix:
 - ☑ (2026-12-24) Two thin grey lines at the four corners of the text area
   show the margins, as in LibreOffice (`_drawMarginMarks`): only in the view,
-  not in the PDF, always on.
+  not in the PDF; `view.margin_marks` (View, Show) turns them off.
 - ☑ (2026-12-24) Borders of paragraphs (`w:pBdr`): shown in the view and in
   the PDF, set with `para.borders` (Home, Borders).
   - Rules measured with Word for Mac in the modes 14 and 15 and written down

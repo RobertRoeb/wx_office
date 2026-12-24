@@ -198,6 +198,9 @@ class WoEditorState {
   /// Rulers shown.
   bool rulers = true;
 
+  /// Marks at the corners of the text area shown.
+  bool marginMarks = true;
+
   /// Left panel shown.
   bool leftPanel = false;
 

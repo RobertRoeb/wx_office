@@ -496,7 +496,7 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
             const WoRibbonControls(<List<WoRibbonItem>>[
               <WoRibbonItem>[WoRibbonCheck('view.always_show_toolbar'), WoRibbonCheck('view.left_panel')],
               <WoRibbonItem>[WoRibbonCheck('view.status_bar'), WoRibbonCheck('view.right_panel')],
-              <WoRibbonItem>[WoRibbonCheck('view.rulers')],
+              <WoRibbonItem>[WoRibbonCheck('view.rulers'), WoRibbonCheck('view.margin_marks')],
             ], columns: true),
             icon: 'view.navigation'),
       ]),

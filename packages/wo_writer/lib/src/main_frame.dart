@@ -1454,6 +1454,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _statusBar.show(show: state.statusBar);
     _ribbon.bar.showPanels(state.alwaysShowToolbar);
     layout();
+    _document.showMarginMarks(show: state.marginMarks);
     _document.setZoom(state.zoom);
   }
 
