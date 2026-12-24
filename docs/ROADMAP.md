@@ -2815,3 +2815,8 @@ At the very end, like the collaboration features (M8).
 ## Open questions
 - Which CRDT package [yjs_dart](https://pub.dev/packages/yjs_dart)?
 - Rust for heavy computation: only where Dart is measurably too slow
+- Chinese, Japanese and Korean are postponed (2026-12-24, by the user): no
+  font for them is bundled, so they stay boxes or gaps in the PDF, and their
+  lines stay lower than in Word. When it is taken up: free fonts exist (Noto
+  Sans/Serif CJK, OFL), but with several megabytes per style; better loaded
+  on demand or taken from the user's computer (M11) than bundled.
