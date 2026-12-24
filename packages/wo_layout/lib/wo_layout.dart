@@ -36,6 +36,7 @@ library;
 export 'src/caret.dart';
 export 'src/fonts.dart';
 export 'src/page_layout.dart';
+export 'src/paragraph_frame.dart';
 export 'src/paragraph_layout.dart';
 export 'src/toc.dart';
 export 'src/units.dart';

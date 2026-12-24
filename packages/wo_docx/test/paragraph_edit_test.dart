@@ -164,4 +164,25 @@ void main() {
     }
     expect(bodyXml(d), before);
   });
+
+  test('borders', () {
+    final WoDocument d = doc('<w:p><w:pPr><w:pBdr><w:left w:val="double" w:sz="12" w:space="9" w:color="FF0000"/></w:pBdr></w:pPr></w:p>');
+    final String before = bodyXml(d);
+    const String bottom = '<w:bottom w:val="single" w:sz="4" w:space="1" w:color="auto"/>';
+    final WoChange c = format(d, (0, 0), (0, 0), const WoParagraphSettings(borders: WoParagraphEdges.bottom));
+    expect(body(d), '<w:p><w:pPr><w:pBdr><w:left w:val="double" w:sz="12" w:space="9" w:color="FF0000"/>$bottom</w:pBdr></w:pPr></w:p>');
+    c.undo();
+    expect(bodyXml(d), before);
+    format(d, (0, 0), (0, 0), const WoParagraphSettings(borders: WoParagraphEdges.all));
+    expect(body(d), '<w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="1" w:color="auto"/>'
+        '<w:left w:val="single" w:sz="4" w:space="4" w:color="auto"/>$bottom'
+        '<w:right w:val="single" w:sz="4" w:space="4" w:color="auto"/>'
+        '<w:between w:val="single" w:sz="4" w:space="1" w:color="auto"/></w:pBdr></w:pPr></w:p>');
+    format(d, (0, 0), (0, 0), const WoParagraphSettings(borders: WoParagraphEdges.outside));
+    expect(effective(d, 0).borders!.between, isNull);
+    expect(effective(d, 0).borders!.top, (line: (style: 'single', size: 4, color: null), space: 1));
+    format(d, (0, 0), (0, 0), const WoParagraphSettings(borders: WoParagraphEdges.none));
+    expect(body(d), '<w:p/>');
+    expect(effective(d, 0).borders, isNull);
+  });
 }

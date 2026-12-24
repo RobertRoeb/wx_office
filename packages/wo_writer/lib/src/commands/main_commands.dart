@@ -730,7 +730,15 @@ class _MainCommandFactory {
           if (c != 'none') state.shadingColour = c;
           host.formatParagraphs(WoParagraphSettings(shading: c == 'none' ? 'none' : woRunColour(c)));
         }),
-        todoString('para.borders', woTrMark('Borders'), 'kind', icon: 'paragraph.borders'),
+        WoCommand<String>(
+            id: 'para.borders',
+            label: woTrMark('Borders'),
+            icon: 'paragraph.borders',
+            codec: const WoStringParamCodec('kind', description: 'none, all, outside, top, bottom, left or right'),
+            execute: (String kind) {
+              final WoParagraphEdges? borders = WoParagraphEdges.values.asNameMap()[kind];
+              if (borders != null) host.formatParagraphs(WoParagraphSettings(borders: borders));
+            }),
         twips('para.indent_left', woTrMark('Left indent'), 'layout.indent_left',
             (int t) => host.formatParagraphs(WoParagraphSettings(indentLeft: t.clamp(-31680, 31680)))),
         twips('para.indent_right', woTrMark('Right indent'), 'layout.indent_right',

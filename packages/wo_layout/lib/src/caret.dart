@@ -349,7 +349,13 @@ class WoTextMap {
       final int x1 = _xOf(p, i, s);
       final int x2 = _xOf(p, i, e) + (mark ? _markWidth(placed.line) : 0);
       if (x2 <= x1) continue;
-      result.add((x: placed.x + x1, y: placed.y, width: x2 - x1, height: placed.line.height));
+      final WoLayoutLine line = placed.line;
+      result.add((
+        x: placed.x + x1,
+        y: placed.y + line.borderAbove,
+        width: x2 - x1,
+        height: line.height - line.borderAbove - line.borderBelow,
+      ));
     }
     return result;
   }

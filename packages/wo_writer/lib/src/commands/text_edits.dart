@@ -547,7 +547,7 @@ WoCharacterFormat _common(WoCharacterFormat a, WoCharacterFormat b) {
 /// already; then null is returned.
 WoTextSelection? woFormatParagraphs(WoHistory history, WoViewSelection selection, WoParagraphSettings settings) {
   if (settings.isEmpty) return null;
-  if (settings.indentSteps == null) {
+  if (settings.indentSteps == null && settings.borders == null) {
     final WoParagraphSettings now = woParagraphFormatOf(history.document, selection);
     bool has<T>(T? wanted, T? current) => wanted == null || wanted == current;
     final int? line = settings.lineSpacing;

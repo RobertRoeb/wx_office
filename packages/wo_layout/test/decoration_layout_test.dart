@@ -101,4 +101,89 @@ void main() {
         '<w:tr>${tc(p(), '<w:tcMar><w:top w:w="200" w:type="dxa"/></w:tcMar>')}${tc(p())}</w:tr>', '<w:jc w:val="right"/>');
     expect(tops(l), <int>[200, 200, 430]);
   });
+
+  // ---- borders of paragraphs: sizes and rules measured with Word
+
+  String edge(String name, {int size = 8, int space = 1, String style = 'single'}) =>
+      '<w:$name w:val="$style" w:sz="$size" w:space="$space"/>';
+  final String box = '${edge('top')}${edge('left', space: 4)}${edge('bottom')}${edge('right', space: 4)}';
+  String bp(String borders, {String more = ''}) =>
+      '<w:p><w:pPr><w:pBdr>$borders</w:pBdr>$more</w:pPr><w:r><w:t>x</w:t></w:r></w:p>';
+  WoParagraphFrame frame(WoDocumentLayout l, int line) => l.pages.first.lines[line].layout.frame!;
+
+  test('the borders of a paragraph take height', () {
+    final WoDocumentLayout l = _layout('${p()}${bp(box)}${p()}');
+    // 20 for the line and 20 for its distance, above and below
+    expect(tops(l), <int>[0, 230, 540]);
+    final WoLayoutLine line = l.pages.first.lines[1].line;
+    expect((line.height, line.borderAbove, line.borderBelow), (310, 40, 40));
+    // the text area is 9026 wide
+    expect((frame(l, 1).left, frame(l, 1).right), (-107, l.pages.first.lines[1].layout.width + 107));
+  });
+
+  test('neighbours with the same borders and indents share a box', () {
+    const String after = '<w:spacing w:after="100"/>';
+    WoDocumentLayout l = _layout('${bp(box, more: after)}${bp(box, more: after)}${p()}');
+    expect(tops(l), <int>[0, 370, 740]);
+    expect((frame(l, 0).joinsAbove, frame(l, 0).joinsBelow, frame(l, 0).gap), (false, true, 100));
+    expect((frame(l, 1).joinsAbove, frame(l, 1).joinsBelow), (true, false));
+    expect((frame(l, 0).bottom, frame(l, 1).top), (null, null));
+
+    // with a line between them
+    l = _layout('${bp('$box${edge('between')}', more: after)}${bp('$box${edge('between')}', more: after)}${p()}');
+    expect(tops(l), <int>[0, 390, 800]);
+    expect(frame(l, 1).top, isNotNull);
+
+    // another indent, another border, a new page or a table: boxes of their own
+    for (final String second in <String>[
+      bp(box, more: '<w:ind w:left="100"/>'),
+      bp(edge('top')),
+      '<w:tbl><w:tr>${tc(p())}</w:tr></w:tbl>${bp(box)}',
+    ]) {
+      l = _layout('${bp(box)}$second${p()}');
+      expect((frame(l, 0).joinsBelow, frame(l, 0).bottom != null), (false, true));
+    }
+    // the first line further right does not matter
+    l = _layout('${bp(box)}${bp(box, more: '<w:ind w:firstLine="100"/>')}');
+    expect(frame(l, 0).joinsBelow, isTrue);
+  });
+
+  test('a new neighbour changes the box of a paragraph laid out before', () {
+    final WoDocument d = WoDocument.read(_docx('${bp(box)}${bp(box)}'));
+    WoLayoutJob run([WoLayoutJob? reuse]) {
+      final WoLayoutJob job = WoLayoutJob(d, reuse: reuse);
+      while (!job.step(10)) {}
+      return job;
+    }
+
+    WoLayoutJob job = run();
+    expect(frame(job.layout, 0).joinsBelow, isTrue);
+    final WoParagraph second = d.body.paragraphs.last;
+    d.apply(WoFormatParagraphs((paragraph: second, offset: 0), (paragraph: second, offset: 0),
+        const WoParagraphSettings(borders: WoParagraphEdges.none)));
+    job = run(job);
+    expect(frame(job.layout, 0).joinsBelow, isFalse);
+    expect(tops(job.layout), <int>[0, 310]);
+  });
+
+  test('a box goes on over the end of the page, its last border has to fit', () {
+    // pages with space for three lines
+    const String sect = '<w:sectPr><w:pgSz w:w="12000" w:h="1690"/>'
+        '<w:pgMar w:top="500" w:bottom="500" w:left="1000" w:right="1000"/></w:sectPr>';
+    const String loose = '<w:widowControl w:val="0"/>';
+    String lines(int n, {String more = ''}) => '<w:p><w:pPr>$more</w:pPr><w:r><w:t>x</w:t>${'<w:br/><w:t>x</w:t>' * (n - 1)}</w:r></w:p>';
+    List<int> counts(String body) => <int>[for (final WoPage p in _layout('$body$sect').pages) p.lines.length];
+    expect(counts(lines(3, more: loose)), <int>[3]);
+    expect(counts(lines(3, more: '$loose<w:pBdr>${edge('bottom')}</w:pBdr>')), <int>[2, 1]);
+    final WoDocumentLayout l = _layout('${lines(4, more: '$loose<w:pBdr>$box</w:pBdr>')}$sect');
+    expect(l.pages.map((WoPage p) => p.lines.length).toList(), <int>[2, 2]);
+    expect(l.pages[1].lines.first.line.borderAbove, 0);
+  });
+
+  test('widths of border styles', () {
+    int width(String style) => woBorderWidth((style: style, size: 12, color: null));
+    expect(<int>[
+      for (final String s in <String>['single', 'double', 'triple', 'thinThickSmallGap', 'thickThinLargeGap', 'thinThickThinSmallGap']) width(s),
+    ], <int>[30, 90, 150, 60, 75, 90]);
+  });
 }

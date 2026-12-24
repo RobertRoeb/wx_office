@@ -188,6 +188,7 @@ class WoParagraphFormat {
     this.tabs = const <WoTabStop>[],
     this.suppressAutoHyphens = false,
     this.shading,
+    this.borders,
   });
 
   /// The paragraph style, null for the default paragraph style.
@@ -242,6 +243,54 @@ class WoParagraphFormat {
 
   /// The background of the paragraph (`w:shd`) as `RRGGBB`, null for none.
   final String? shading;
+
+  /// The borders of the paragraph (`w:pBdr`), null if it has none that can
+  /// be seen.
+  final WoParagraphBorders? borders;
+}
+
+/// A border of a paragraph: the line and its distance from the text in
+/// points (`w:space`).
+typedef WoParagraphBorder = ({WoBorder line, int space});
+
+/// The borders of a paragraph; null where there is none (or only a hidden
+/// one). [between] is the line between paragraphs that have the same
+/// borders and indents: these share one box, see `WoParagraphFrame` in
+/// `wo_layout`.
+typedef WoParagraphBorders = ({
+  WoParagraphBorder? top,
+  WoParagraphBorder? left,
+  WoParagraphBorder? bottom,
+  WoParagraphBorder? right,
+  WoParagraphBorder? between,
+});
+
+// The borders in the `w:pBdr` of [levels] (highest priority first): each
+// edge from the first level that has it. Null if none can be seen.
+WoParagraphBorders? _paragraphBorders(List<XmlElement> levels, WoFormats formats) {
+  final List<XmlElement> given = <XmlElement>[
+    for (final XmlElement pPr in levels) ?_childW(pPr, 'pBdr'),
+  ];
+  if (given.isEmpty) return null;
+  WoParagraphBorder? edge(String name, [String? other]) {
+    for (final XmlElement borders in given) {
+      final XmlElement? element = _childW(borders, name) ?? (other == null ? null : _childW(borders, other));
+      if (element == null) continue;
+      final WoBorder? line = _border(element, formats);
+      if (!woBorderVisible(line)) return null;
+      return (line: line!, space: (_int(_attrW(element, 'space')) ?? 0).clamp(0, 31));
+    }
+    return null;
+  }
+
+  final WoParagraphBorders result = (
+    top: edge('top'),
+    left: edge('left', 'start'),
+    bottom: edge('bottom'),
+    right: edge('right', 'end'),
+    between: edge('between'),
+  );
+  return result == (top: null, left: null, bottom: null, right: null, between: null) ? null : result;
 }
 
 /// A border line: its style (`single`, `double`, `dotted`, `dashed`,
@@ -671,6 +720,7 @@ class WoFormats {
         }
         return null;
       }(), this),
+      borders: _paragraphBorders(levels, this),
     );
   }
 

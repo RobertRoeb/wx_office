@@ -21,6 +21,7 @@ part of '../../wo_docx.dart';
 /// | [spaceBefore], [spaceAfter] | 0 to 31680 |
 /// | [lineSpacing], [lineRule] | in 240ths of a line for `auto`, in twips for `exact` and `atLeast`; set together (the rule `auto` if not given) |
 /// | [shading] | the background as `RRGGBB`, `none` for none |
+/// | [borders] | which borders to set, see [WoParagraphEdges] |
 ///
 /// ```dart
 /// // centered, 6 pt after, one and a half lines
@@ -39,6 +40,7 @@ class WoParagraphSettings {
     this.lineSpacing,
     this.lineRule,
     this.shading,
+    this.borders,
   });
 
   /// `left`, `center`, `right`, `both` or `distribute`.
@@ -71,6 +73,10 @@ class WoParagraphSettings {
   /// The background, `RRGGBB` or `none`.
   final String? shading;
 
+  /// The borders to set: single lines of half a point (except
+  /// [WoParagraphEdges.none]); borders at other edges stay.
+  final WoParagraphEdges? borders;
+
   /// Whether no value is set.
   bool get isEmpty =>
       alignment == null &&
@@ -82,7 +88,8 @@ class WoParagraphSettings {
       spaceAfter == null &&
       lineSpacing == null &&
       lineRule == null &&
-      shading == null;
+      shading == null &&
+      borders == null;
 
   @override
   bool operator ==(Object other) =>
@@ -96,11 +103,12 @@ class WoParagraphSettings {
       other.spaceAfter == spaceAfter &&
       other.lineSpacing == lineSpacing &&
       other.lineRule == lineRule &&
-      other.shading == shading;
+      other.shading == shading &&
+      other.borders == borders;
 
   @override
   int get hashCode => Object.hash(alignment, indentLeft, indentRight, indentFirstLine, indentSteps, spaceBefore,
-      spaceAfter, lineSpacing, lineRule, shading);
+      spaceAfter, lineSpacing, lineRule, shading, borders);
 
   @override
   String toString() => 'WoParagraphSettings(${<String>[
@@ -114,8 +122,38 @@ class WoParagraphSettings {
         if (lineSpacing != null) 'lineSpacing: $lineSpacing',
         if (lineRule != null) 'lineRule: $lineRule',
         if (shading != null) 'shading: $shading',
+        if (borders != null) 'borders: ${borders!.name}',
       ].join(', ')})';
 }
+
+/// Which borders [WoParagraphSettings.borders] sets. Neighbouring
+/// paragraphs with the same borders and indents share one box, so that for
+/// several paragraphs an edge is that of all of them together.
+enum WoParagraphEdges {
+  /// No borders at all.
+  none,
+
+  /// A box, with lines between the paragraphs.
+  all,
+
+  /// A box around the paragraphs.
+  outside,
+
+  /// The top edge.
+  top,
+
+  /// The bottom edge.
+  bottom,
+
+  /// The left edge.
+  left,
+
+  /// The right edge.
+  right,
+}
+
+// The order of the children of `w:pBdr`.
+const List<String> _pBdrOrder = <String>['top', 'left', 'start', 'bottom', 'right', 'end', 'between', 'bar'];
 
 /// Gives the paragraphs from the one of [start] to the one of [end] (in
 /// either order) the paragraph formatting [settings].
@@ -291,6 +329,43 @@ class _WoParagraphFormatter {
       _setAttrW(shd, 'color', 'auto');
       _setAttrW(shd, 'fill', value == 'NONE' ? 'auto' : value);
     });
+
+    final WoParagraphEdges? borders = settings.borders;
+    if (borders != null) {
+      final bool none = borders == WoParagraphEdges.none;
+      final bool box = none || borders == WoParagraphEdges.all || borders == WoParagraphEdges.outside;
+      final Map<String, WoParagraphBorder? Function(WoParagraphBorders)> edges =
+          <String, WoParagraphBorder? Function(WoParagraphBorders)>{
+        if (box || borders == WoParagraphEdges.top) 'top': (WoParagraphBorders b) => b.top,
+        if (box || borders == WoParagraphEdges.left) 'left': (WoParagraphBorders b) => b.left,
+        if (box || borders == WoParagraphEdges.bottom) 'bottom': (WoParagraphBorders b) => b.bottom,
+        if (box || borders == WoParagraphEdges.right) 'right': (WoParagraphBorders b) => b.right,
+        // `outside` takes away the lines between the paragraphs
+        if (box) 'between': (WoParagraphBorders b) => b.between,
+      };
+      const WoParagraphBorder hidden = (line: (style: 'nil', size: 0, color: null), space: 0);
+      edges.forEach((String name, WoParagraphBorder? Function(WoParagraphBorders) of) {
+        final WoParagraphBorder wanted = none || name == 'between' && borders == WoParagraphEdges.outside
+            ? hidden
+            : (line: (style: 'single', size: 4, color: null), space: name == 'left' || name == 'right' ? 4 : 1);
+        property<WoParagraphBorder>(wanted, (WoParagraphFormat f) => (f.borders == null ? null : of(f.borders!)) ?? hidden,
+            () {
+          final XmlElement? pBdr = _childW(properties, 'pBdr');
+          if (pBdr == null) return;
+          _removeChildrenW(pBdr, name);
+          if (name == 'left') _removeChildrenW(pBdr, 'start');
+          if (name == 'right') _removeChildrenW(pBdr, 'end');
+          if (pBdr.childElements.isEmpty) properties.children.remove(pBdr);
+        }, (WoParagraphBorder value) {
+          final XmlElement edge = _ensureChildW(_ensureChildW(properties, 'pBdr', _pPrOrder), name, _pBdrOrder);
+          _setAttrW(edge, 'val', value.line.style);
+          if (value == hidden) return;
+          _setAttrW(edge, 'sz', '${value.line.size}');
+          _setAttrW(edge, 'space', '${value.space}');
+          _setAttrW(edge, 'color', 'auto');
+        });
+      });
+    }
 
     if (removable && properties.children.isEmpty && properties.attributes.isEmpty) p.children.remove(properties);
   }

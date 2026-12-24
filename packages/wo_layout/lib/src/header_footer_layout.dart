@@ -147,8 +147,14 @@ class _HeaderFooterLayouter {
         return _plainLayoutOf(paragraph, width, inTable: inTable);
       }
       final _FieldKey field = (paragraph, width, key.numbers);
-      return fieldLayouts[field] ??= _reuse?[field] ??
-          woLayoutDocumentParagraph(document, paragraph, width, inTable: inTable, pageNumbers: key.numbers);
+      final WoParagraph? previous = _neighbours[paragraph]?.previous;
+      final WoParagraph? next = _neighbours[paragraph]?.next;
+      final WoParagraphLayout? old = _reuse?[field];
+      return fieldLayouts[field] ??= old != null &&
+              old.frame == WoParagraphFrame.of(document, paragraph, old.format, width, previous: previous, next: next)
+          ? old
+          : woLayoutDocumentParagraph(document, paragraph, width,
+              inTable: inTable, pageNumbers: key.numbers, previous: previous, next: next);
     }
 
     final _TableLayouter tables = _TableLayouter(

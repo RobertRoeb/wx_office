@@ -74,15 +74,14 @@ import 'pictures.dart';
 /// it, at the right edge that of the table.
 ///
 /// Decorations: underlines of all kinds (`words` leaves out spaces),
-/// strikethrough, highlight and shading of text, paragraph shading, tab
-/// leaders, table cell backgrounds and borders.
+/// strikethrough, highlight and shading of text, shading and borders of
+/// paragraphs, tab leaders, table cell backgrounds and borders.
 ///
 /// Pictures in the line are shown; other drawings, and images of formats the
 /// ports do not know (EMF, WMF, TIFF), appear as grey placeholders of their
 /// size. A click on a picture selects it.
 ///
-/// Open: floating drawings, list labels (not in the
-/// layout yet), paragraph borders.
+/// Open: floating drawings.
 class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// Creates the view, empty until [setDocument]. [onPagesChanged] is
   /// called when [currentPage], [pageCount] or [isLayoutDone] may have

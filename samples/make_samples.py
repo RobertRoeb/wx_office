@@ -435,10 +435,8 @@ def lake_study(pictures):
     # an empty section after the text, so that the columns above are balanced
     b += p('', ppr=space(0, 0, 20)) + section(1)
     grey = colour('595959')
-    # a table for the line below: wxoffice does not draw the borders of paragraphs yet
-    line = border('bottom', 8, '257DE0')
-    header = table([row([cell(p(s, 'Header', space(0, 60) + jc(side), rpr=grey), W // 2, '', line, margins(0, 0, 0, 0))
-                         for s, side in (('Marlow, Okafor & Brandt', 'left'), ('Seasonal Stratification of a Small Alpine Lake', 'right'))])], [W // 2] * 2) + p('', 'Header', space(0, 0, 20))
+    header = p('Marlow, Okafor & Brandt\tSeasonal Stratification of a Small Alpine Lake', 'Header',
+               '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="3" w:color="257DE0"/></w:pBdr>', rpr=grey)
     footer = p(rich('WxOffice sample document\tPage ', grey) + field('PAGE', grey) + rich(' of ', grey) + field('NUMPAGES', grey), 'Footer', raw=True)
     d.save(os.path.join(HERE, 'lake_study.docx'), 'Seasonal Stratification of a Small Alpine Lake', b, styles, header, footer,
            '<w:autoHyphenation/><w:hyphenationZone w:val="284"/>')

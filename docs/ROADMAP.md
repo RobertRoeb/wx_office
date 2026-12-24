@@ -7,6 +7,27 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2026-12-24) Borders of paragraphs (`w:pBdr`): shown in the view and in
+  the PDF, set with `para.borders` (Home, Borders).
+  - Rules measured with Word for Mac in the modes 14 and 15 and written down
+    at `WoParagraphFrame` (wo_layout, `paragraph_frame.dart`): neighbours with
+    the same borders and indents share a box, also over the end of a page,
+    where it stays open; `between`; the space the lines need; how far
+    backgrounds go. Paragraph shading follows the same rules now (it was
+    27 twips too narrow on each side and left gaps between paragraphs).
+  - `WoParagraphFormat.borders`, each edge from the paragraph or its style;
+    `WoParagraphSettings.borders` (`WoParagraphEdges`). The space for the
+    lines is part of the first and last line of a paragraph
+    (`WoLayoutLine.borderAbove`, `borderBelow`).
+  - Compared with Word: the same pages in seven documents made for it, lines
+    of text and borders within a few twips (differences add up to 28 twips
+    on a full page). Looked at in Web; the PDF export and the command are
+    tested with the Flutter port; Native not run (shared code).
+  - Not like Word: `wave`, `doubleWave`, the 3D styles and `dashDotStroked`
+    are drawn simpler (waves only at the top and bottom), `w:shadow` and
+    `bar` are ignored. The menu sets lines of half a point; choosing an edge
+    again does not take it away, and there is no dialog for width, style and
+    colour.
 - ◐ (2026-12-24) Batch test with real documents, `packages/wo_layout/tool/batch.dart`:
   - For every .docx of a folder: the round trip modes, now also `type` (typing
     into every third paragraph changes nothing else, undo), the layout, the
@@ -27,8 +48,6 @@ documents without losing anything, with identical layout in all three ports.
     are not tried.
   - `samples/` (2026-12-24): a scientific paper and a brochure for
     screenshots. As many pages as in Word; looked at in Web. Gaps found with them:
-    - Borders of paragraphs (`w:pBdr`) are kept but not shown; the header
-      of the paper has a table with a line instead.
     - Greek letters in Calibri and Cambria overlap the next letter; the
       paper has them in Times New Roman.
     - Words are hyphenated at other places than in Word (known, see M2.4).

@@ -53,6 +53,24 @@ void main() {
         <String?>['E7E6E6', 'FFFF00', null]);
   });
 
+  test('paragraph borders, each edge from the paragraph or its style', () {
+    final WoDocument d = WoDocument.read(_docx(
+        '<w:p><w:pPr><w:pStyle w:val="Box"/><w:pBdr><w:top w:val="nil"/><w:left w:val="double" w:sz="12" w:space="4" w:color="FF0000"/>'
+        '</w:pBdr></w:pPr></w:p><w:p><w:pPr><w:pBdr><w:top w:val="none"/></w:pBdr></w:pPr></w:p>',
+        styles: '<w:style w:type="paragraph" w:styleId="Box"><w:pPr><w:pBdr><w:top w:val="single" w:sz="4"/>'
+            '<w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="8" w:space="1" w:color="auto"/></w:pBdr></w:pPr></w:style>'));
+    final List<WoParagraphBorders?> b =
+        <WoParagraphBorders?>[for (final WoParagraph p in d.paragraphs) d.formats.paragraphFormat(p).borders];
+    expect(b[0], (
+      top: null,
+      left: (line: (style: 'double', size: 12, color: 'FF0000'), space: 4),
+      bottom: (line: (style: 'single', size: 8, color: null), space: 1),
+      right: null,
+      between: null,
+    ));
+    expect(b[1], isNull);
+  });
+
   test('table borders from the style and direct, cell borders and shading', () {
     final WoDocument d = WoDocument.read(_docx(
         '<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/><w:tblBorders><w:top w:val="double" w:sz="12" w:color="FF0000"/>'

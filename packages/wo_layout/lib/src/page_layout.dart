@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:wo_docx/wo_docx.dart';
 
+import 'paragraph_frame.dart';
 import 'paragraph_layout.dart';
 
 part 'header_footer_layout.dart';
@@ -503,11 +504,31 @@ class _TableItem extends _Item {
 }
 
 // The paragraphs and tables of [blocks], also those in content controls.
-List<WoBlock> _flatBlocks(List<WoBlock> blocks) => <WoBlock>[
+List<WoBlock> _flatBlocks(List<WoBlock> blocks) {
+  final List<WoBlock> result = _flat(blocks);
+  for (int i = 0; i < result.length; i++) {
+    final WoBlock block = result[i];
+    if (block is! WoParagraph) continue;
+    final WoBlock? previous = i > 0 ? result[i - 1] : null;
+    final WoBlock? next = i + 1 < result.length ? result[i + 1] : null;
+    _neighbours[block] = (
+      previous: previous is WoParagraph ? previous : null,
+      next: next is WoParagraph ? next : null,
+    );
+  }
+  return result;
+}
+
+// The paragraphs directly before and after those that [_flatBlocks] gave,
+// for their borders.
+final Expando<({WoParagraph? previous, WoParagraph? next})> _neighbours =
+    Expando<({WoParagraph? previous, WoParagraph? next})>();
+
+List<WoBlock> _flat(List<WoBlock> blocks) => <WoBlock>[
       for (final WoBlock block in blocks)
         ...switch (block) {
           WoParagraph() || WoTable() => <WoBlock>[block],
-          WoContentControl() => _flatBlocks(block.content.blocks),
+          WoContentControl() => _flat(block.content.blocks),
           WoOtherBlock() => const <WoBlock>[],
         },
     ];
@@ -596,11 +617,19 @@ class _Paginator {
     // or removed) is laid out again
     return _layouts[key] ??= old != null &&
             old.label == document.listLabel(paragraph)?.text &&
-            _sameMarks(old.noteMarks, noteMarks)
+            _sameMarks(old.noteMarks, noteMarks) &&
+            old.frame == _frameOf(paragraph, old)
         ? old
         : woLayoutDocumentParagraph(document, paragraph, width,
-            hyphenation: hyphenation, inTable: inTable, noteMarks: noteMarks);
+            hyphenation: hyphenation, inTable: inTable, noteMarks: noteMarks,
+            previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next);
   }
+
+  // The frame of [paragraph] with the neighbours it has now, if it is laid
+  // out as in [layout].
+  WoParagraphFrame? _frameOf(WoParagraph paragraph, WoParagraphLayout layout) =>
+      WoParagraphFrame.of(document, paragraph, layout.format, layout.width,
+          previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next);
 
   static bool _sameMarks(Map<int, String> a, Map<int, String> b) {
     if (a.length != b.length) return false;
@@ -1360,7 +1389,8 @@ class _Paginator {
         layout = start == 0
             ? _layoutOf(paragraph, _width)
             : woLayoutDocumentParagraph(document, paragraph, _width,
-                hyphenation: hyphenation, noteMarks: _pageMarks[paragraph], from: start);
+                hyphenation: hyphenation, noteMarks: _pageMarks[paragraph], from: start,
+                previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next);
         index = 0;
       } else if (start == 0) {
         layout = _numberedAgain(paragraph, references, layout, index);

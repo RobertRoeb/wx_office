@@ -97,13 +97,14 @@ abstract class WxPagePainter {
       if (colour == null) continue;
       _fill(colour, left + _pixels(cell.x), top + _pixels(cell.y), _pixels(cell.width), _pixels(cell.height));
     }
-    for (final WoPlacedLine placed in page.lines) {
-      final WoParagraphFormat format = placed.layout.format;
-      final WxColour? colour = _optional(format.shading);
-      if (colour == null || placed.clipped) continue;
-      final int x = placed.x + format.indentLeft;
-      final int right = placed.x + placed.layout.width - format.indentRight;
-      _fill(colour, left + _pixels(x), top + _pixels(placed.y), _pixels(right - x), _pixels(placed.line.height));
+    final List<_ParagraphBox> boxes = _paragraphBoxes(page.lines);
+    for (final _ParagraphBox box in boxes) {
+      final double x = left + _pixels(box.left);
+      for (final _ParagraphFill fill in box.fills) {
+        final WxColour? colour = _optional(fill.colour);
+        if (colour == null) continue;
+        _fill(colour, x, top + _pixels(fill.top), _pixels(box.right - box.left), _pixels(fill.bottom - fill.top));
+      }
     }
     for (final WoPlacedLine placed in page.lines) {
       if (!placed.clipped) _drawTextBackgrounds(placed, left, top);
@@ -128,8 +129,151 @@ abstract class WxPagePainter {
       }
       _drawLines(placed, left, top);
     }
+    for (final _ParagraphBox box in boxes) {
+      if (box.borders != null) _drawParagraphBorders(box, left, top);
+    }
     _drawBorders(page.cells, left, top);
   }
+
+  // ---- borders of paragraphs
+
+  // The boxes around the paragraphs of [lines] that have borders or a
+  // background: one for neighbours that share it, see [WoParagraphFrame].
+  static List<_ParagraphBox> _paragraphBoxes(List<WoPlacedLine> lines) {
+    final List<_ParagraphBox> result = <_ParagraphBox>[];
+    WoPlacedLine? before;
+    for (final WoPlacedLine placed in lines) {
+      final WoParagraphFrame? frame = placed.layout.frame;
+      if (frame == null || placed.clipped) {
+        before = null;
+        continue;
+      }
+      final WoLayoutLine line = placed.line;
+      final WoPlacedLine? b = before;
+      final bool joined = b != null &&
+          b.x == placed.x &&
+          b.y < placed.y &&
+          (b.paragraph == placed.paragraph ||
+              frame.joinsAbove && b.layout.frame!.joinsBelow && identical(b.line, b.layout.lines.last));
+      final int bottom =
+          placed.y + line.height + (identical(line, placed.layout.lines.last) ? frame.gap : 0);
+      if (!joined) {
+        result.add(_ParagraphBox(frame.borders, placed.x + frame.left, placed.x + frame.right, placed.y));
+      }
+      final _ParagraphBox box = result.last;
+      final WoParagraphBorder? above = line.borderAbove > 0 ? frame.top : null;
+      if (above != null) {
+        final int inner = placed.y + woBorderWidth(above.line);
+        if (joined) {
+          box.between.add((border: above.line, at: inner - frame.rise));
+        } else {
+          // (at the top of a page also the line between two paragraphs)
+          box.topLine = (border: above.line, at: inner);
+        }
+      }
+      final WoParagraphBorder? below = line.borderBelow > 0 ? frame.bottom : null;
+      box.bottom = bottom;
+      if (below != null) {
+        box.bottomLine = (border: below.line, at: bottom - woBorderWidth(below.line));
+      }
+      final String? colour = frame.shading;
+      if (colour != null) {
+        final _ParagraphFill? last = box.fills.lastOrNull;
+        if (joined && last != null && last.colour == colour && last.bottom >= placed.y - 1) {
+          last.bottom = bottom;
+        } else {
+          box.fills.add(_ParagraphFill(colour, placed.y, bottom));
+        }
+      }
+      before = placed;
+    }
+    return result;
+  }
+
+  // The lines of [border] with the distances of their edges from its inner
+  // edge, outermost first. [outerFirst]: whether the first line given is the
+  // outer one (at the top and on the left).
+  List<(double, double)> _stripes(WoBorder border, {required bool outerFirst}) {
+    List<int> widths = woBorderStripes(border);
+    if (outerFirst) widths = widths.reversed.toList();
+    final double thinnest = _pixels(widths.reduce(min));
+    // several lines need their space on the screen, too
+    final double scale = thinnest < minThickness ? minThickness / thinnest : 1;
+    final List<(double, double)> result = <(double, double)>[];
+    double at = 0;
+    for (int i = 0; i < widths.length; i++) {
+      final double end = at + _pixels(widths[i]) * scale;
+      if (i.isEven) result.add((at, end));
+      at = end;
+    }
+    return result.reversed.toList();
+  }
+
+  void _drawParagraphBorders(_ParagraphBox box, double left, double top) {
+    final WoParagraphBorders borders = box.borders!;
+    final double x1 = left + _pixels(box.left);
+    final double x2 = left + _pixels(box.right);
+    const List<(double, double)> none = <(double, double)>[];
+    final WoBorder? leftBorder = borders.left?.line;
+    final WoBorder? rightBorder = borders.right?.line;
+    final List<(double, double)> l = leftBorder == null ? none : _stripes(leftBorder, outerFirst: true);
+    final List<(double, double)> r = rightBorder == null ? none : _stripes(rightBorder, outerFirst: false);
+    // how far line [i] of a side goes out at a corner: to the same line of
+    // the other side
+    double reach(List<(double, double)> stripes, int i) =>
+        stripes.isEmpty ? 0 : stripes[min(i, stripes.length - 1)].$2;
+
+    void line(WoBorder border, double a, double b, double from, double to, {required bool horizontal}) {
+      final double at = (a + b) / 2;
+      final bool wave = border.style == 'wave' || border.style == 'doubleWave';
+      final double thickness = wave ? _pixels((border.size * 5 + 1) ~/ 2) : (b - a).abs();
+      final String kind = woBorderStripes(border).length > 1 ? 'single' : _borderKind(border);
+      if (horizontal) {
+        _decorationLine(kind, colourOf(border.color), from, to, at, thickness);
+      } else {
+        _verticalLine(kind, colourOf(border.color), at, from, to, thickness);
+      }
+    }
+
+    // a line from side to side with its inner edge at [y]; [out]: -1 at the
+    // top, 1 at the bottom
+    List<(double, double)> across(_BorderLine? edge, int out, {bool corners = true}) {
+      if (edge == null) return none;
+      final List<(double, double)> stripes = _stripes(edge.border, outerFirst: out < 0);
+      final double y = top + _pixels(edge.at);
+      for (int i = 0; i < stripes.length; i++) {
+        final (double a, double b) = stripes[i];
+        line(edge.border, y + out * a, y + out * b, x1 - (corners ? reach(l, i) : 0), x2 + (corners ? reach(r, i) : 0),
+            horizontal: true);
+      }
+      return stripes;
+    }
+
+    final List<(double, double)> t = across(box.topLine, -1);
+    final List<(double, double)> b = across(box.bottomLine, 1);
+    for (final _BorderLine between in box.between) {
+      across(between, -1, corners: false);
+    }
+    final double y1 = top + _pixels(box.topLine?.at ?? box.top);
+    final double y2 = top + _pixels(box.bottomLine?.at ?? box.bottom);
+    for (int i = 0; i < l.length; i++) {
+      line(leftBorder!, x1 - l[i].$1, x1 - l[i].$2, y1 - reach(t, i), y2 + reach(b, i), horizontal: false);
+    }
+    for (int i = 0; i < r.length; i++) {
+      line(rightBorder!, x2 + r[i].$1, x2 + r[i].$2, y1 - reach(t, i), y2 + reach(b, i), horizontal: false);
+    }
+  }
+
+  // How [_decorationLine] and [_verticalLine] call the style of [border].
+  static String _borderKind(WoBorder border) => switch (border.style) {
+        'double' || 'triple' => 'double',
+        'dotted' => 'dotted',
+        'dashed' || 'dashSmallGap' => 'dash',
+        'dotDash' || 'dashDotStroked' => 'dotDash',
+        'dotDotDash' => 'dotDotDash',
+        'wave' || 'doubleWave' => 'wave',
+        _ => 'single',
+      };
 
   // ---- decorations
 
@@ -422,15 +566,7 @@ abstract class WxPagePainter {
       // w:sz is in eighths of a point: 2.5 twips
       final double t = _pixels((b.size * 5 + 1) ~/ 2);
       final WxColour colour = colourOf(b.color);
-      final String kind = switch (b.style) {
-        'double' || 'triple' => 'double',
-        'dotted' => 'dotted',
-        'dashed' || 'dashSmallGap' => 'dash',
-        'dotDash' => 'dotDash',
-        'dotDotDash' => 'dotDotDash',
-        'wave' || 'doubleWave' => 'wave',
-        _ => 'single',
-      };
+      final String kind = _borderKind(b);
       add(b.size, () {
         if (horizontal) {
           _decorationLine(kind, colour, from, to, at, t);
@@ -511,4 +647,33 @@ abstract class WxPagePainter {
   WxColour _shown(int red, int green, int blue) => _pale
       ? WxColour((red + 255) ~/ 2, (green + 255) ~/ 2, (blue + 255) ~/ 2)
       : WxColour(red, green, blue);
+}
+
+// A horizontal border with its inner edge (that to the text below it, at the
+// bottom to the text above it) at [at] twips from the top of the page.
+typedef _BorderLine = ({WoBorder border, int at});
+
+// The background of a paragraph, from [top] to [bottom].
+class _ParagraphFill {
+  _ParagraphFill(this.colour, this.top, this.bottom);
+
+  final String colour;
+  final int top;
+  int bottom;
+}
+
+// The box around one or more paragraphs on a page, in twips: [left] and
+// [right] are the inner edges of the lines at the sides.
+class _ParagraphBox {
+  _ParagraphBox(this.borders, this.left, this.right, this.top) : bottom = top;
+
+  final WoParagraphBorders? borders;
+  final int left;
+  final int right;
+  final int top;
+  int bottom;
+  _BorderLine? topLine;
+  _BorderLine? bottomLine;
+  final List<_BorderLine> between = <_BorderLine>[];
+  final List<_ParagraphFill> fills = <_ParagraphFill>[];
 }

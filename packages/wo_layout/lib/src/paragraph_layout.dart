@@ -5,6 +5,7 @@ import 'package:wo_fonts/wo_fonts.dart';
 import 'package:wo_hyphen/wo_hyphen.dart';
 
 import 'fonts.dart';
+import 'paragraph_frame.dart';
 
 /// A piece of text of one run with its effective formatting, the input of
 /// [woLayoutParagraph].
@@ -125,6 +126,14 @@ class WoLayoutLine {
   /// Distance of the baseline from [top] in twips.
   int baseline = 0;
 
+  /// The space for the border of the paragraph in [height]: above the text
+  /// of the first line, below that of the last one
+  /// ([WoParagraphFrame.above], [WoParagraphFrame.below]).
+  int borderAbove = 0;
+
+  /// See [borderAbove].
+  int borderBelow = 0;
+
   /// Ascent and descent of the highest font on the line (twips), without
   /// line spacing.
   int ascent = 0;
@@ -150,6 +159,10 @@ class WoParagraphLayout {
 
   /// The paragraph formatting used.
   final WoParagraphFormat format;
+
+  /// The borders and the background, null for none.
+  WoParagraphFrame? get frame => _frame;
+  WoParagraphFrame? _frame;
 
   /// Width of the text area (without paragraph indents) in twips.
   final int width;
@@ -241,12 +254,15 @@ class WoHyphenation {
 /// of the last result in the paragraph's text ([WoLayoutBox.start]), whose
 /// length may be another one.
 ///
+/// Borders of the paragraph depend on its neighbours, the paragraphs
+/// [previous] and [next] (null for none), see [WoParagraphFrame].
+///
 /// References to notes show [noteMarks] by their place in the text; without
 /// it the numbers that the document gives them
 /// ([WoDocumentNotes.noteReferencesOf]).
 WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph paragraph, int width,
     {WoHyphenation? hyphenation, bool inTable = false, WoPageNumbers? pageNumbers, Map<int, String>? noteMarks,
-    int from = 0}) {
+    int from = 0, WoParagraph? previous, WoParagraph? next}) {
   noteMarks ??= woNoteMarks(document, paragraph);
   final WoFormats formats = document.formats;
   final List<WoLayoutRun> runs = <WoLayoutRun>[];
@@ -257,10 +273,10 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
       pageNumbers == null ? const <_FieldText>[] : _fieldTexts(paragraph, pageNumbers);
   int offset = 0; // in the text of the paragraph
   int shown = 0; // in the text shown
-  int next = 0; // the next of the fields
+  int nextField = 0; // the next of the fields
 
   void addField() {
-    final _FieldText field = fields[next++];
+    final _FieldText field = fields[nextField++];
     shownAt.add(shown);
     if (field.text.isEmpty) return;
     final WoRun? run = field.run;
@@ -283,13 +299,13 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     }
 
     for (int i = 0; i < text.length; i++, offset++) {
-      while (next < fields.length && fields[next].end <= offset) {
+      while (nextField < fields.length && fields[nextField].end <= offset) {
         flush();
         addField();
       }
       final int c = text.codeUnitAt(i);
       final WoObject? object = c == 0xFFFC && k < list.length ? list[k++] : null;
-      if (next < fields.length && fields[next].begin <= offset) continue;
+      if (nextField < fields.length && fields[nextField].begin <= offset) continue;
       if (object != null) {
         objects[shown] = switch (object.kind) {
           // the line above notes: two inches, or as wide as the text
@@ -303,7 +319,7 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     }
     flush();
   }
-  while (next < fields.length) {
+  while (nextField < fields.length) {
     addField();
   }
   final WoParagraphLayout layout = woLayoutParagraph(
@@ -321,7 +337,26 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     from: from,
   );
   if (fields.isNotEmpty) _placeInParagraph(layout, fields, shownAt);
+  final WoParagraphFrame? frame = layout._frame =
+      WoParagraphFrame.of(document, paragraph, layout.format, width, previous: previous, next: next);
+  if (frame != null && layout.lines.isNotEmpty) _makeSpace(layout, from == 0 ? frame.above : 0, frame.below);
   return layout;
+}
+
+// Adds the space for borders to the first and the last line of [layout].
+void _makeSpace(WoParagraphLayout layout, int above, int below) {
+  if (above > 0) {
+    for (final WoLayoutLine line in layout.lines.skip(1)) {
+      line.top += above;
+    }
+    layout.lines.first
+      ..borderAbove = above
+      ..height += above
+      ..baseline += above;
+  }
+  layout.lines.last
+    ..borderBelow = below
+    ..height += below;
 }
 
 // Gives the boxes of [layout], whose offsets count in the text shown, those
