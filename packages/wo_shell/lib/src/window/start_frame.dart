@@ -8,6 +8,7 @@ import 'package:wx_dart/wx_dart.dart';
 
 import '../art/art.dart';
 import 'app_kinds.dart';
+import 'drop_field.dart';
 import 'welcome_panel.dart';
 import 'window_model.dart';
 
@@ -20,6 +21,9 @@ import 'window_model.dart';
 /// desktop the sidebar is always there; in touch mode (a phone, a tablet, a
 /// window narrower than 700 pixels) the page takes the whole window and the
 /// sidebar is in the drawer, opened with the button of the app bar.
+///
+/// On the desktop a file can be dropped on a field at the bottom of the
+/// sidebar to open it ([WxFileDropField]).
 ///
 /// In wxDart Web with a browser tab per document
 /// ([WoWindowModel.browserTabs]) the user has the choice: New and Open show
@@ -44,9 +48,10 @@ class WxStartFrame extends WxAdaptiveFrame {
       createAppBar('WxOffice').realize();
     }
     // the art of the ribbons of the programs (see WxMainRibbon)
-    _backstage = WxRibbonBackstage.standalone(this, art: WxRibbonMSOArtProvider());
+    _backstage = WxRibbonBackstage.standalone(this, art: _art);
     _backstage.setSidebarWidth(240);
     _build();
+    _addDropField();
     final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
     sizer.add(_backstage, proportion: 1, flag: wxEXPAND);
     setSizer(sizer);
@@ -93,7 +98,9 @@ class WxStartFrame extends WxAdaptiveFrame {
   static const int _newList = 5964;
   static const int _openList = 5965;
 
+  final WxRibbonArtProvider _art = WxRibbonMSOArtProvider();
   late final WxRibbonBackstage _backstage;
+  WxFileDropField? _dropField;
 
   // the icons of the sidebar and the lists, made again for dark mode
   final List<void Function()> _iconMakers = <void Function()>[];
@@ -183,8 +190,41 @@ class WxStartFrame extends WxAdaptiveFrame {
     _iconForeground = wxArtForeground();
   }
 
+  // The field for dropped files, at the bottom of the sidebar.
+  void _addDropField() {
+    if (!WxFileDropField.isSupported) {
+      return;
+    }
+    final WxWindow sidebar = _backstage.getSidebar();
+    _dropField = WxFileDropField(sidebar, art: _art, onFile: _openFile);
+    sidebar.bindSizeEvent((WxSizeEvent event) {
+      _placeDropField();
+      event.skip();
+    });
+    _placeDropField();
+  }
+
+  // Not in touch mode, where no file can be dragged and the sidebar is in
+  // the drawer, nor where it would cover the items in a low window.
+  void _placeDropField() {
+    final WxWindow sidebar = _backstage.getSidebar();
+    final WxSize size = sidebar.getClientSize();
+    final int margin = fromDIP(14);
+    final int height = fromDIP(150);
+    final int itemsEnd = fromDIP(210);
+    final int y = size.height - height - margin;
+    final bool shown = !wxTheApp.isTouch() && y >= itemsEnd && size.width > 2 * margin;
+    _dropField?.show(show: shown);
+    if (shown) {
+      _dropField?.setPositionAndSize(margin, y, size.width - 2 * margin, height);
+    }
+  }
+
   void _onSysColourChanged(WxSysColourChangedEvent event) {
     event.skip();
+    // (also sent when the touch mode changes)
+    _placeDropField();
+    _dropField?.refresh();
     final String foreground = wxArtForeground();
     if (foreground == _iconForeground) {
       return;
@@ -253,6 +293,9 @@ class WxStartFrame extends WxAdaptiveFrame {
   }
 
   void _openFile(WxFileStoreFile file) {
+    if (_busy) {
+      return;
+    }
     for (final WoAppKind kind in woAppKinds) {
       if (kind.opens(file.name)) {
         _start(() => kind.openFile(file));

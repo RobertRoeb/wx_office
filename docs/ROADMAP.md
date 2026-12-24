@@ -7,6 +7,17 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2026-12-24) "Drop file here to open" with a dashed rectangle at the
+  bottom of the sidebar of the start page (`WxFileDropField`): a file dropped
+  there is opened with its program, of several files the first one.
+  - Not in touch mode (the sidebar is in the drawer), not in a window too low
+    for it, and not in wxDart Flutter on the desktop, which gets no files
+    from other programs.
+  - wxDart (for a wxDart PR): `WxFileDataObject.getStoreFiles()` in all ports
+    (Native: `utils.dart`, see `NATIVE_CHANGES.md`); wxDart Flutter in a
+    browser takes dropped files.
+  - Tried in Web with simulated drops (.docx, a file of another kind, dark
+    mode, drawer). Native only analyzed, Flutter in a browser not tried.
 - ☑ (2026-12-24) Two thin grey lines at the four corners of the text area
   show the margins, as in LibreOffice (`_drawMarginMarks`): only in the view,
   not in the PDF; `view.margin_marks` (View, Show) turns them off.
@@ -2710,6 +2721,7 @@ Split into steps on 2026-12-23; the order may change.
       is neither turned nor cropped, and not from Web.
 - ☐ M9.6 Files dropped on the window: images into the text; documents open in a new window, or here if the
   document is new and empty.
+  (The start page has a field for it, 2026-12-24.)
 
 ## M9b
 - Evaluate free floating images, how to attach image to either page or text.

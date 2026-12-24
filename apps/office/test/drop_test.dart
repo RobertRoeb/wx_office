@@ -1,6 +1,8 @@
 // Text and pictures dropped from other windows and programs. Needs the
 // Flutter port (see pdf_export_test.dart).
 
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wo_docx/wo_docx.dart';
@@ -102,5 +104,15 @@ void main() {
     final WoFragment fragment = document.copyFragment((paragraph: p, offset: 0), (paragraph: p, offset: 3));
     expect(await receive(woTextData('one', fragment)), ('', 'one'));
     expect(await receive(WxTextDataObject('again')), ('again', null));
+  });
+
+  test('a dropped file is read through its store', () async {
+    final Directory folder = Directory.systemTemp.createTempSync('wxoffice_drop');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final File file = File('${folder.path}/letter.docx')..writeAsBytesSync(<int>[1, 2, 3]);
+    final WxFileDataObject data = WxFileDataObject()..addFile(file.path);
+    final WxFileStoreFile dropped = data.getStoreFiles().single;
+    expect(dropped.name, 'letter.docx');
+    expect(await dropped.read(), <int>[1, 2, 3]);
   });
 }
