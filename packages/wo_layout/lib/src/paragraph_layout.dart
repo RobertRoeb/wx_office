@@ -749,6 +749,11 @@ class _LineBreaker {
 
   int get _right => _reach ?? _baseRight;
 
+  // The boxes of the list label and what follows it, at the start of the
+  // first line, and the height of the font of a bullet, if known.
+  int _labelBoxes = 0;
+  WoFontHeight? _labelHeight;
+
   void run(List<_Fragment> fragments, {WoListLabel? label}) {
     _x = _left;
     if (label != null) _placeLabel(label);
@@ -810,6 +815,12 @@ class _LineBreaker {
 
   // The label of a list item and what follows it.
   void _placeLabel(WoListLabel label) {
+    _placeLabelBoxes(label);
+    _labelBoxes = _boxes.length;
+    _labelHeight = label.level.isBullet ? woLayoutFontHeight(label.level.font ?? '') : null;
+  }
+
+  void _placeLabelBoxes(WoListLabel label) {
     final WoRunFormat format = label.format;
     final WoFontMetrics spaceMetrics = woLayoutMetrics(format, 0x20);
     if (label.text.isNotEmpty) {
@@ -1167,16 +1178,33 @@ class _LineBreaker {
         if (d > descent) descent = d;
       }
 
-      for (final WoLayoutBox b in line.boxes) {
+      void measureBox(WoLayoutBox b) {
         final bool ascii = b.text.isEmpty || b.text.codeUnitAt(0) < 0x80;
         measure(ascii ? b.format.font : b.format.fontOther, woLayoutLineMetrics(b.format, b.metrics, b.text),
             b.format.fontSize);
         final WoFontHeight? symbols = woLayoutSymbolHeight(b.format, b.text);
         if (symbols != null) measureHeight(symbols, b.format.fontSize);
+      }
+
+      // Of a list label only the ascent counts, and nothing of the tab or
+      // space behind it (measured with labels of 30 pt before text of 11 pt).
+      final int labelBoxes = identical(line, lines.first) ? _labelBoxes : 0;
+      for (final WoLayoutBox b in line.boxes.take(labelBoxes)) {
+        if (b.kind != WoBoxKind.label) continue;
+        if (_labelHeight != null) {
+          measureHeight(_labelHeight!, b.format.fontSize);
+        } else {
+          measureBox(b);
+        }
+      }
+      descent = 0;
+
+      for (final WoLayoutBox b in line.boxes.skip(labelBoxes)) {
+        measureBox(b);
         // an inline drawing stands on the baseline
         if (b.objectHeight > ascent) ascent = b.objectHeight;
       }
-      if (line.boxes.isEmpty) measure(markFormat.font, markMetrics, markFormat.fontSize);
+      if (line.boxes.length <= labelBoxes) measure(markFormat.font, markMetrics, markFormat.fontSize);
       final int natural = ascent + descent;
       final int height = switch (format.lineRule) {
         'exact' => format.lineSpacing,

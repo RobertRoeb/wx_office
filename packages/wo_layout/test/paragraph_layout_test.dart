@@ -314,6 +314,38 @@ void main() {
     expect(of('Ag', 'Aptos').boxes.single.width, of('Ag', 'Arial').boxes.single.width);
   });
 
+  test('of a list label only the ascent counts', () {
+    WoLayoutLine of(WoListKind? kind, String text) {
+      final WoDocument d = WoDocument.blank();
+      if (text.isNotEmpty) d.apply(WoInsertText(d.paragraphs.first, 0, text));
+      final WoTextPoint start = (paragraph: d.paragraphs.first, offset: 0);
+      if (kind != null) d.apply(WoSetList(start, start, kind));
+      final WoParagraph p = d.paragraphs.first;
+      const WoRunFormat calibri = WoRunFormat(font: 'Calibri', fontOther: 'Calibri', fontSize: 22);
+      final WoListLabel? l = d.listLabel(p);
+      return woLayoutParagraph(
+        format: const WoParagraphFormat(),
+        runs: <WoLayoutRun>[if (text.isNotEmpty) (text: text, format: calibri)],
+        markFormat: calibri,
+        width: 9000,
+        label: l == null
+            ? null
+            : (text: l.text, level: l.level, numId: l.numId, number: l.number,
+                format: const WoRunFormat(font: 'Courier New', fontOther: 'Courier New', fontSize: 60)),
+      ).lines.single;
+    }
+
+    final WoLayoutLine plain = of(null, 'Item');
+    for (final String text in <String>['Item', '']) {
+      // the bullet comes from the font Symbol, whatever draws it
+      final WoLayoutLine bullet = of(WoListKind.bullet, text);
+      expect((bullet.ascent, bullet.descent), (603, plain.descent), reason: text);
+      // a number from its own font; its descent (180) does not count
+      final WoLayoutLine number = of(WoListKind.number, text);
+      expect((number.ascent, number.descent), (500, plain.descent), reason: text);
+    }
+  });
+
   test('characters from another font do not change the height of the line', () {
     WoParagraphLayout of(String text, WoRunFormat format) => woLayoutParagraph(
           format: const WoParagraphFormat(),

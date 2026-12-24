@@ -76,10 +76,11 @@ typedef WoFontHeight = ({int ascent, int descent});
 /// one ([woLayoutMetrics]), or null if that one gives the height.
 ///
 /// Known for Aptos, the default font of Word since 2023, with its sans serif
-/// variants, which are all of the same height. It is not a free font; the
-/// height was measured in PDFs that Word wrote (100 pt: a line of 122.1 pt,
-/// the baseline 94 pt below its top). The widths are those of Liberation
-/// Sans.
+/// variants, which are all of the same height, and for the fonts of bullets:
+/// Symbol is higher than most text fonts, so its bullets make a line a little
+/// higher. These are not free fonts; the heights were measured in PDFs that
+/// Word wrote (Aptos with 100 pt: a line of 122.1 pt, the baseline 94 pt
+/// below its top). The widths are those of the font that stands in.
 WoFontHeight? woLayoutFontHeight(String font) => _heights[font.toLowerCase()];
 
 const WoFontHeight _aptos = (ascent: 1925, descent: 575);
@@ -91,6 +92,11 @@ const Map<String, WoFontHeight> _heights = <String, WoFontHeight>{
   'aptos semibold': _aptos,
   'aptos extrabold': _aptos,
   'aptos black': _aptos,
+  'symbol': (ascent: 2058, descent: 450),
+  'wingdings': (ascent: 1836, descent: 436),
+  'wingdings 2': (ascent: 1724, descent: 435),
+  'wingdings 3': (ascent: 1896, descent: 435),
+  'webdings': (ascent: 1640, descent: 408),
 };
 
 WoFontMetrics _metricsOf(String font, WoRunFormat format) =>

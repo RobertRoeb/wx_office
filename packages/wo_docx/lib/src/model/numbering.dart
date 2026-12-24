@@ -61,6 +61,15 @@ class WoListLevel {
 
   /// Whether the level shows a bullet rather than a number.
   bool get isBullet => format == 'bullet';
+
+  /// The font the level names for its number or bullet (`Symbol`), null for
+  /// that of the paragraph. [WoListLabel.format] has another one if the
+  /// bullet was mapped to Unicode.
+  String? get font {
+    final XmlElement? rPr = _rPr;
+    final XmlElement? fonts = rPr == null ? null : _childW(rPr, 'rFonts');
+    return _attrW(fonts, 'ascii') ?? _attrW(fonts, 'hAnsi');
+  }
 }
 
 /// The label of a paragraph in a list ([WoDocument.listLabel]): its text,
@@ -201,9 +210,7 @@ extension on WoDocument {
 // of symbol fonts mapped to Unicode (and whether that was done).
 (String, bool) _labelText(WoListLevel level, String Function(int level) number) {
   if (level.isBullet) {
-    final XmlElement? rPr = level._rPr;
-    final XmlElement? fonts = rPr == null ? null : _childW(rPr, 'rFonts');
-    final String font = (_attrW(fonts, 'ascii') ?? _attrW(fonts, 'hAnsi') ?? '').toLowerCase();
+    final String font = (level.font ?? '').toLowerCase();
     final StringBuffer out = StringBuffer();
     bool mapped = false;
     for (final int c in level.text.runes) {

@@ -75,8 +75,10 @@ documents without losing anything, with identical layout in all three ports.
       (`woLayoutFontHeight`): the font is not free, so only its height is
       used, measured in PDFs of Word. In the corpus lines of text are within a
       few twips of Word's now. The widths are still those of Liberation Sans,
-      so lines may break elsewhere. Still open: bullets in the font Symbol
-      make a line higher in Word (Doc_04: by 14 twips with 12 pt).
+      so lines may break elsewhere.
+    - ☑ The first line of a list item is as high as in Word: of the label only
+      the ascent counts, not the descent, and that of a bullet is the one of
+      its font (Symbol is higher than the text fonts), not of the one drawn.
     - ☑ Combining accents (e + U+0301) stood beside their letter in the
       PDF, or were a box (Carlito and Caladea have none). `woCompose` in
       `wo_fonts` makes é of them where the font has it; a letter and its
