@@ -27,6 +27,8 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoClearHeaderFooter] | removes the content of a header or footer |
 /// | [WoSetEvenAndOddHeaders] | switches headers and footers of their own for even pages |
 /// | [WoInsertField] | inserts a field (page number) |
+/// | [WoAddComment], [WoReplyToComment], [WoSetCommentText] | adds a comment or an answer, changes its text |
+/// | [WoResolveComment], [WoDeleteComment] | marks a comment as resolved, deletes it |
 /// | [WoInsertNote] | inserts a footnote or endnote |
 /// | [WoSetLink] | makes text a link, changes or removes one |
 /// | [WoInsertTable] | inserts a table |
@@ -247,6 +249,11 @@ extension on WoDocument {
         WoInsertField() => _insertField(edit),
         WoSetLink() => _setLink(edit),
         WoInsertNote() => _insertNote(edit),
+        WoAddComment() => _addComment(edit),
+        WoReplyToComment() => _replyToComment(edit),
+        WoSetCommentText() => _setCommentText(edit),
+        WoResolveComment() => _resolveComment(edit),
+        WoDeleteComment() => _deleteComment(edit),
         WoInsertTable() => _insertTable(edit),
         WoEditTable() => _editTable(edit),
         WoSplitCell() => _splitCell(edit),
@@ -339,6 +346,7 @@ extension on WoDocument {
       final XmlElement first = working.first;
       if (working.length == 1) {
         _deleteIn(first, from, to);
+        _removeEmptyComments(first, from);
         return (working, (0, from), (0, from));
       }
       final XmlElement last = working.last;
@@ -359,16 +367,24 @@ extension on WoDocument {
         }
         _insertOrdered(target, sect, 'sectPr', _pPrOrder);
       }
+      // comments that begin or end in between go on with the rest
+      final XmlElement container = first.parent! as XmlElement;
+      final int i1 = container.children.indexOf(first);
+      final int ik = container.children.indexOf(last);
+      for (final XmlNode between in container.children.sublist(i1 + 1, ik)) {
+        for (final XmlElement e in <XmlElement>[if (between is XmlElement) ...<XmlElement>[between, ...between.descendantElements]]) {
+          if (!_isCommentMark(e)) continue;
+          first.children.add(_isW(e, 'commentReference') ? _referenceRun(first, _attrW(e, 'id') ?? '') : e.copy());
+        }
+      }
       for (final XmlNode node in last.children.toList()) {
         if (_isW(node, 'pPr')) continue;
         last.children.remove(node);
         first.children.add(node);
       }
       // everything after the first paragraph up to the last one goes
-      final XmlElement container = first.parent! as XmlElement;
-      final int i1 = container.children.indexOf(first);
-      final int ik = container.children.indexOf(last);
       container.children.removeRange(i1 + 1, ik + 1);
+      _removeEmptyComments(first, from);
       return (<XmlElement>[first], (0, from), (0, from));
     });
   }

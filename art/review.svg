@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Review (32) -->
+  <symbol id="delete" viewBox="0 0 32 32">
+    <path d="M27.5 13v-6.500h-23v14h5v5l6-5h2"/>
+    <path d="M20 17l8 8M28 17l-8 8" stroke="#c0392b" stroke-width="2"/>
+  </symbol>
+  <symbol id="resolve" viewBox="0 0 32 32">
+    <path d="M27.500 14v-7.500h-23v14h5v5l6-5h1"/>
+    <path d="M19 21l4 4l7-8" stroke="#2e8b57" stroke-width="2"/>
+  </symbol>
+  <symbol id="previous" viewBox="0 0 32 32">
+    <path d="M4.500 6.500h23v14h-12l-6 5v-5h-5z"/>
+    <path d="M21 13.500h-10M14 10.500l-3 3l3 3" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="next" viewBox="0 0 32 32">
+    <path d="M4.500 6.500h23v14h-12l-6 5v-5h-5z"/>
+    <path d="M11 13.500h10M18 10.500l3 3l-3 3" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="pane" viewBox="0 0 32 32">
+    <path d="M3.500 5.500h25v21h-25zM18.500 5.500v21"/>
+    <path d="M21 10.500h5M21 13.500h3M21 18.500h5M21 21.500h3" stroke="#3d7dca"/>
+    <path d="M6.500 10.500h9M6.500 14.500h9M6.500 18.500h6"/>
+  </symbol>
+</svg>

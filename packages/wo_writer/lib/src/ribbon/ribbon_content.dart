@@ -473,6 +473,21 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
         WoRibbonGroup(woTrMark('Links'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('insert.link'), WoRibbonButton('link.remove')])),
       ]),
 
+      // -------------------------------------------------------------- Review
+      WoRibbonTab(woTrMark('Review'), <WoRibbonGroup>[
+        _clipboard(),
+        WoRibbonGroup(
+            woTrMark('Comments'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('insert.comment'),
+              WoRibbonButton('review.previous'),
+              WoRibbonButton('review.next'),
+              WoRibbonButton('review.resolve'),
+              WoRibbonButton('review.delete'),
+              WoRibbonButton('review.pane'),
+            ])),
+      ]),
+
       // ---------------------------------------------------------------- View
       WoRibbonTab(woTrMark('View'), <WoRibbonGroup>[
         WoRibbonGroup(

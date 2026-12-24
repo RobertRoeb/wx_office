@@ -20,6 +20,7 @@ import 'export/pdf_export.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
 import 'window/clipboard_data.dart';
+import 'window/comments_panel.dart';
 import 'window/document_session.dart';
 import 'window/find_panel.dart';
 import 'window/link_dialog.dart';
@@ -74,6 +75,11 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
             _edit((WoHistory history, WoViewSelection selection) => edit(history, woSelectionOf(selection))),
         onMessage: showMessage);
     _ribbon.addIconMaker(find.makeIcons);
+    final WxCommentsPanel comments = _comments = WxCommentsPanel(this, _document,
+        edit: (WoTextSelection? Function(WoHistory history, WoTextSelection selection) edit) =>
+            _edit((WoHistory history, WoViewSelection selection) => edit(history, woSelectionOf(selection))),
+        onShown: _onCommentsShown,
+        onState: _onCommentState);
     _progress = WxProgressPanel(this);
     _statusBar = WxOfficeStatusBar(this, commands, state);
     _ribbon.addIconMaker(_statusBar.makeIcons);
@@ -83,7 +89,10 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
 
     final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
     sizer.add(_ribbon.bar, flag: wxEXPAND);
-    sizer.add(_document, proportion: 1, flag: wxEXPAND);
+    final WxBoxSizer middle = WxBoxSizer(wxHORIZONTAL);
+    middle.add(_document, proportion: 1, flag: wxEXPAND);
+    middle.add(comments, flag: wxEXPAND);
+    sizer.addSizer(middle, proportion: 1, flag: wxEXPAND);
     sizer.add(find, flag: wxEXPAND);
     sizer.add(_progress, flag: wxEXPAND);
     sizer.add(_statusBar, flag: wxEXPAND);
@@ -98,6 +107,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     woDocumentWindowOpened(this);
     bindCloseWindowEvent(_onClose);
     layout();
+    comments.setDocument();
+    _showCommentState();
     // the caret is shown at the start of the document
     _document.setFocus();
   }
@@ -117,6 +128,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   late final WxDocumentView _document;
   // (null while the window is made: its parts may send events already)
   WxFindPanel? _find;
+  WxCommentsPanel? _comments;
   late final WxProgressPanel _progress;
   late final WxOfficeStatusBar _statusBar;
 
@@ -137,6 +149,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _session.history.addListener(_onHistoryChanged);
     _document.setDocument(document.document);
     _find?.documentChanged();
+    _comments?.setDocument();
+    _showCommentState();
     showMessage('');
     _showDocumentInfo();
     state.resetFormatting();
@@ -234,6 +248,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     if (state.inLink) add('link.open');
     add('insert.link');
     if (state.inLink) add('link.remove');
+    if (state.inBody) add('insert.comment');
     menu.appendSeparator();
     if (state.inTable) {
       add('table.insert_row_above');
@@ -566,6 +581,41 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _document.setFocus();
   }
 
+  // ---- Comments ----
+
+  void _onCommentsShown() {
+    _showCommentState();
+    _onViewResized();
+    commands.notifyStateChanged();
+  }
+
+  void _onCommentState() {
+    _showCommentState();
+    commands.notifyStateChanged();
+  }
+
+  void _showCommentState() {
+    state.rightPanel = _comments?.isShown() ?? false;
+    state.hasComments = _comments?.hasComments ?? false;
+    state.commentSelected = _comments?.hasSelected ?? false;
+    state.commentResolved = _comments?.isResolved ?? false;
+  }
+
+  @override
+  void addComment() => _comments?.startComment();
+
+  @override
+  void nextComment({bool back = false}) => _comments?.next(back: back);
+
+  @override
+  void resolveComment() => _comments?.toggleResolved();
+
+  @override
+  void deleteComment() => _comments?.deleteSelected();
+
+  @override
+  void toggleComments() => state.rightPanel ? _comments?.closePanel() : _comments?.openPanel();
+
   @override
   void insertNote(WoNoteKind kind) {
     _edit((WoHistory history, WoViewSelection selection) => woInsertNote(history, selection, kind));
@@ -802,6 +852,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       _selectionShown = now;
       _typingFormat = null;
       _find?.selectionChanged();
+      _comments?.selectionChanged();
     }
     _updateFormatState();
   }
@@ -809,6 +860,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
   // The character formatting of the selection (and of the text typed
   // next) in the ribbon.
   void _updateFormatState() {
+    _showCommentState();
     final WoViewSelection? selection = _document.selection;
     if (selection == null) return;
     WoCharacterFormat format = woFormatOf(_session.document, selection);
@@ -935,6 +987,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     showMessage('');
     _document.showChange(selection, page: page);
     _find?.documentChanged();
+    _comments?.documentChanged();
     _infoTimer?.cancel();
     _infoTimer = Timer(const Duration(milliseconds: 400), () {
       _infoTimer = null;
@@ -1171,6 +1224,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
 
   void _onCharHook(WxKeyEvent event) {
     if (_find?.onKey(event) ?? false) return;
+    if (_comments?.onKey(event) ?? false) return;
     final int code = event.getKeyCode();
     final String? key = (code >= 65 && code <= 90) || (code >= 48 && code <= 57)
         ? String.fromCharCode(code)
@@ -1247,6 +1301,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
     _exportCancelled = true;
     _progress.stopTimer();
     _find?.stopTimer();
+    _comments?.stopTimer();
     _document.dropPictures();
     woDocumentWindowClosed(this);
     destroy();

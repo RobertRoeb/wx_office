@@ -2799,7 +2799,7 @@ Noted 2026-12-24, by the user; the number is not an order.
   and change the selection with the finger (e.g. handles at both ends); in
   wxDart Flutter too, where the press gestures are still missing (see M5)
 
-## M13 — Before the MCP server ☐
+## M13 — Before the MCP server ☑ (the command layer is open)
 Order decided on 2026-12-24, by the user.
 - ☑ M13.1 Links and notes (2026-12-24): insert, change, remove and open links;
   insert and edit footnotes and endnotes
@@ -2843,7 +2843,26 @@ Order decided on 2026-12-24, by the user.
     on macOS the files and the lock (`recovery_test.dart`). Not tried: Native
     and Flutter with a real crash, Delete and Later, several documents, the
     paint program, Windows, Linux, mobile.
-- ☐ M13.3 Comments: show, add, answer, resolve, delete
+- ☑ M13.3 Comments: show, add, answer, change, resolve, delete (2026-12-24)
+  - Model (`comment.dart`): `commentThreads`, `WoAddComment`,
+    `WoReplyToComment`, `WoSetCommentText`, `WoResolveComment`,
+    `WoDeleteComment`; answers and "resolved" are in `commentsExtended.xml`,
+    as Word 2013 and later write them. A comment goes with the last character
+    it is about, otherwise it stays with the rest of its text.
+  - Window: tab Review, a pane at the right (`WxCommentsPanel`), the text
+    marked yellow (not in the PDF); it opens by itself for a document with
+    open comments if the window is wide enough. Ctrl/Cmd+Alt+M begins a
+    comment on the selection or the word at the caret, Ctrl/Cmd+Enter sends.
+  - The name of the author is asked for in the pane and remembered
+    (`woUserName`; the first setting wxoffice keeps).
+  - Tested in the browser (add, answer, resolve, delete, undo), the model
+    with saving and reading; Word opens a file from here with footnote,
+    endnote, comment, answer and link without repairing it. Not tried: a file
+    with comments from Word in the window; the pane in Flutter and on a
+    phone.
+  - Gaps: comments are not copied with the text; none in headers and notes;
+    comments of the text of text boxes are listed but not marked; formatting
+    within a comment is not shown and lost when its text is changed
 - Then the MCP server; first the command layer needs: commands that return
   text, outline and formatting; targets by paragraph id and offsets instead
   of the selection; results and errors of commands; open, save and export

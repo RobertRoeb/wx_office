@@ -16,6 +16,9 @@ import '../window/clipboard_data.dart';
 import 'page_painter.dart';
 import 'pictures.dart';
 
+/// The text a comment is about, for [WxDocumentView.showComments].
+typedef WoCommentMark = ({WoTextPoint start, WoTextPoint end, bool isSelected});
+
 /// Shows the pages of a document, one below the other, and draws every
 /// word at the position the layout engine (`wo_layout`) computed in twips.
 ///
@@ -1816,6 +1819,32 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   }
 
   // The places of [showMatches] on page [index], yellow behind the text.
+  /// Marks the text that comments are about, null for none.
+  void showComments(List<WoCommentMark>? marks) {
+    if (marks == null && _comments == null) return;
+    _comments = marks;
+    refresh();
+  }
+
+  List<WoCommentMark>? _comments;
+
+  // The text with comments on page [index]: yellow, the one of the comment
+  // that is selected stronger.
+  void _drawComments(WxGraphicsContext gc, int index, double left, double top) {
+    final List<WoCommentMark>? comments = _comments;
+    final WoTextMap? map = _map;
+    if (comments == null || map == null || _noteKind != null || _storyPart != null) return;
+    for (final bool selected in <bool>[false, true]) {
+      for (final WoCommentMark mark in comments) {
+        if (mark.isSelected != selected || !map.contains(mark.start.paragraph) || !map.contains(mark.end.paragraph)) continue;
+        final WoTextPosition start = map.clamp(WoTextPosition(mark.start.paragraph, mark.start.offset));
+        final WoTextPosition end = map.clamp(WoTextPosition(mark.end.paragraph, mark.end.offset));
+        _fillRects(gc, selected ? WxColour(0xff, 0xd9, 0x66) : WxColour(0xff, 0xf2, 0xcc),
+            map.selectionRects(start, end, index), left, top);
+      }
+    }
+  }
+
   void _drawMatches(WxGraphicsContext gc, int index, double left, double top) {
     final Map<WoParagraph, List<({int start, int end})>>? matches = _matches;
     final WoTextMap? map = _map;
@@ -1847,6 +1876,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // The selection on page [index]: light blue behind the text, grey when
   // the view does not have the focus; orange for a place of [showMatches].
   void _drawSelection(WxGraphicsContext gc, int index, double left, double top) {
+    _drawComments(gc, index, left, top);
     _drawMatches(gc, index, left, top);
     final WoTextMap? map = _map;
     final WoTextPosition? caret = _caret;

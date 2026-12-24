@@ -35,6 +35,13 @@ WxFileStore? woRecoveryStore() {
   return store.isAvailable() && _locks != null ? store : null;
 }
 
+/// The file in [woRecoveryStore] with what wxoffice remembers (hidden in file
+/// dialogs).
+const String woSettingsFile = '/.wxoffice-settings.json';
+
+/// The name of the user on this computer: a browser does not tell.
+String woSystemUserName() => '';
+
 /// The folder in [woRecoveryStore] (hidden in file dialogs).
 const String woRecoveryFolder = '/.wxoffice-recovery';
 

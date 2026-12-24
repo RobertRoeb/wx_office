@@ -303,6 +303,7 @@ class WoDocument {
   WoChange apply(WoEdit edit) {
     final WoChange change = _apply(edit);
     _dropNotes(change);
+    _dropComments(change);
     return change;
   }
 
@@ -322,7 +323,7 @@ class WoDocument {
   }
 
   // Notes a change of the XML around [node] (in the main part, a header or
-  // footer, the settings).
+  // footer, the notes, the comments, the settings).
   void _changed(XmlNode node) {
     _changes++;
     _modified = true;
@@ -335,7 +336,8 @@ class WoDocument {
   String _partOf(XmlNode node) {
     final XmlElement? root = _rootOf(node);
     if (root == null || identical(root, _root)) return mainPart;
-    for (final String part in <String>[...storyParts, ?package.settingsPart]) {
+    final String? extended = package.partOfType(mainPart, _relCommentsExtended);
+    for (final String part in <String>[...storyParts, ?package.settingsPart, ?extended]) {
       if (package.isXmlParsed(part) && identical(package.xmlOf(part).rootElement, root)) return part;
     }
     return mainPart;

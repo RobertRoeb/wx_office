@@ -8,7 +8,7 @@ part of '../../wo_docx.dart';
 /// 2016 and later, the Office theme).
 const List<String> woBuiltInParagraphStyles = <String>[
   'Normal', 'No Spacing', 'Heading 1', 'Heading 2', 'Heading 3', 'Heading 4', 'Heading 5', 'Heading 6', 'Title', 'Subtitle', 'Quote', //
-  'Header', 'Footer', 'Footnote Text', 'Endnote Text', 'TOC Heading', //
+  'Header', 'Footer', 'Footnote Text', 'Endnote Text', 'Annotation Text', 'TOC Heading', //
   'TOC 1', 'TOC 2', 'TOC 3', 'TOC 4', 'TOC 5', 'TOC 6', 'TOC 7', 'TOC 8', 'TOC 9',
 ];
 
@@ -145,7 +145,7 @@ extension on WoDocument {
           '<w:basedOn w:val="${formats.paragraphStyleId('Heading 1') ?? normal}"/><w:next w:val="$normal"/>'
           '<w:uiPriority w:val="39"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>');
     } else if (key != 'Normal') {
-      id = newId(key.replaceAll(' ', ''));
+      id = newId(key == 'Annotation Text' ? 'CommentText' : key.replaceAll(' ', ''));
       add('<w:style w:type="paragraph" w:styleId="$id"><w:name w:val="${_wordName(key)}"/>'
           '<w:basedOn w:val="$normal"/>${const <String>{_headerStyle, _noteStyle}.contains(_builtInStyles[key]) ? '' : '<w:next w:val="$normal"/>'}${_builtInStyles[key]}</w:style>');
     }
@@ -156,7 +156,7 @@ extension on WoDocument {
 }
 
 // The name Word writes for a built-in style ("heading 1" in lower case).
-String _wordName(String name) => name.startsWith('Head') || name.startsWith('Foot') || name.startsWith('Endnote') ? name.toLowerCase() : name;
+String _wordName(String name) => name.startsWith('Head') || name.startsWith('Foot') || name.startsWith('Endnote') || name.startsWith('Annotation') ? name.toLowerCase() : name;
 
 // Fonts of the theme, with the font names of the Office theme for a
 // document without a theme.
@@ -179,6 +179,7 @@ const Map<String, String> _builtInStyles = <String, String>{
   'Footer': _headerStyle,
   'Footnote Text': _noteStyle,
   'Endnote Text': _noteStyle,
+  'Annotation Text': _noteStyle,
   'No Spacing': '<w:uiPriority w:val="1"/><w:qFormat/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>',
   'Heading 1': '<w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>'
       '<w:spacing w:before="240" w:after="0"/><w:outlineLvl w:val="0"/></w:pPr>'

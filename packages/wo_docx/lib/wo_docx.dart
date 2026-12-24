@@ -32,6 +32,7 @@ part 'src/html/html_read.dart';
 part 'src/html/html_write.dart';
 part 'src/model/blank_parts.dart';
 part 'src/model/blocks.dart';
+part 'src/model/comment.dart';
 part 'src/model/document.dart';
 part 'src/model/edit.dart';
 part 'src/model/history.dart';

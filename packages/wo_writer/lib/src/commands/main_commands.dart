@@ -126,6 +126,21 @@ abstract interface class WoMainCommandHost {
   /// Inserts the text on the clipboard without its formatting.
   void pasteText();
 
+  /// Begins a comment on the selected text.
+  void addComment();
+
+  /// Goes to the next or the previous comment.
+  void nextComment({bool back = false});
+
+  /// Marks the selected comment as resolved, or opens it again.
+  void resolveComment();
+
+  /// Deletes the selected comment.
+  void deleteComment();
+
+  /// Shows or hides the pane with the comments.
+  void toggleComments();
+
   /// Inserts a footnote or endnote behind the selection and goes to its text.
   void insertNote(WoNoteKind kind);
 
@@ -819,7 +834,6 @@ class _MainCommandFactory {
                 source == 'file' ? host.insertPictureFromFile() : _notImplemented(woTrMark('Picture'))),
         todoString('insert.shape', woTrMark('Shape'), 'kind', icon: 'insert.shape'),
         todoString('insert.chart', woTrMark('Chart'), 'kind', icon: 'insert.chart'),
-        todo('insert.comment', woTrMark('Comment'), icon: 'insert.comment'),
         WoSimpleCommand(
             id: 'insert.link',
             label: woTrMark('Link'),
@@ -934,6 +948,46 @@ class _MainCommandFactory {
             execute: host.goToNotes,
             isChecked: () => state.inNote,
             isEnabled: () => !state.inHeaderFooter),
+
+        // ---- Comments ----
+        WoSimpleCommand(
+            id: 'insert.comment',
+            label: woTrMark('Comment'),
+            icon: 'insert.comment',
+            shortcut: const WoShortcut('M', primary: true, alt: true),
+            execute: host.addComment,
+            isEnabled: () => state.inBody),
+        WoSimpleCommand(
+            id: 'review.previous',
+            label: woTrMark('Previous comment'),
+            icon: 'review.previous',
+            execute: () => host.nextComment(back: true),
+            isEnabled: () => state.hasComments),
+        WoSimpleCommand(
+            id: 'review.next',
+            label: woTrMark('Next comment'),
+            icon: 'review.next',
+            execute: host.nextComment,
+            isEnabled: () => state.hasComments),
+        WoSimpleCommand(
+            id: 'review.resolve',
+            label: woTrMark('Resolve'),
+            icon: 'review.resolve',
+            execute: host.resolveComment,
+            isChecked: () => state.commentResolved,
+            isEnabled: () => state.commentSelected),
+        WoSimpleCommand(
+            id: 'review.delete',
+            label: woTrMark('Delete comment'),
+            icon: 'review.delete',
+            execute: host.deleteComment,
+            isEnabled: () => state.commentSelected),
+        WoSimpleCommand(
+            id: 'review.pane',
+            label: woTrMark('Show comments'),
+            icon: 'review.pane',
+            execute: host.toggleComments,
+            isChecked: () => state.rightPanel),
 
         // ---- Header and footer ----
         WoSimpleCommand(
@@ -1168,7 +1222,7 @@ class _MainCommandFactory {
         toggle('view.status_bar', woTrMark('Status bar'), () => state.statusBar, (bool v) => state.statusBar = v,
             applyView: true),
         toggle('view.left_panel', woTrMark('Left panel'), () => state.leftPanel, (bool v) => state.leftPanel = v),
-        toggle('view.right_panel', woTrMark('Right panel'), () => state.rightPanel, (bool v) => state.rightPanel = v),
+        toggle('view.right_panel', woTrMark('Right panel'), () => state.rightPanel, (bool _) => host.toggleComments()),
         toggle('view.rulers', woTrMark('Rulers'), () => state.rulers, (bool v) => state.rulers = v),
         toggle('view.margin_marks', woTrMark('Margin marks'), () => state.marginMarks,
             (bool v) => state.marginMarks = v,

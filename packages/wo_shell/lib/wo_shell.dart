@@ -27,5 +27,6 @@ export 'src/window/new_tab.dart';
 export 'src/window/recovery.dart';
 export 'src/window/recovery_place.dart' show woTabCameBack;
 export 'src/window/start_frame.dart';
+export 'src/window/user_name.dart';
 export 'src/window/welcome_panel.dart';
 export 'src/window/window_model.dart';

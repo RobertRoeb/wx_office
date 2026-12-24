@@ -136,6 +136,13 @@ class WoEditorState {
   /// The caret is in the body text.
   bool get inBody => !inHeaderFooter && !inNote;
 
+  // ---- Comments ----
+
+  /// The document has comments; one is selected; that is resolved.
+  bool hasComments = false;
+  bool commentSelected = false;
+  bool commentResolved = false;
+
   // ---- Header and footer ----
 
   /// The caret is in a header or footer.

@@ -27,6 +27,15 @@ WxFileStore? woRecoveryStore() {
   return folder == null ? null : WxLocalFileStore(root: folder, name: 'wxoffice');
 }
 
+/// The file in [woRecoveryStore] with what wxoffice remembers.
+const String woSettingsFile = '/settings.json';
+
+/// The name of the user on this computer, empty if not known.
+String woSystemUserName() {
+  if (Platform.isAndroid || Platform.isIOS) return '';
+  return Platform.environment[Platform.isWindows ? 'USERNAME' : 'USER'] ?? '';
+}
+
 /// The folder in [woRecoveryStore].
 const String woRecoveryFolder = '/recovery';
 

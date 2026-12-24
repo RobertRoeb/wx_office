@@ -76,6 +76,13 @@ Set<(WoNoteKind, String)> _referencesIn(Iterable<XmlNode> nodes) => <(WoNoteKind
 // is not superscript.
 bool _insertBesideNote(XmlElement run, int offset, String text) {
   final int length = _lengthOf(run);
+  if (length == 0 && run.childElements.any((XmlElement e) => _isW(e, 'commentReference'))) {
+    // the mark of a comment, in an empty paragraph
+    final XmlElement added = _newW(run, 'r');
+    run.parent!.children.insert(run.parent!.children.indexOf(run), added);
+    _insertIntoRun(added, 0, text);
+    return true;
+  }
   if (length == 0 || offset != 0 && offset != length) return false;
   bool isMark(XmlNode e) => _referenceKind(e) != null || _isW(e, 'footnoteRef') || _isW(e, 'endnoteRef');
   if (!isMark(run.childElements.lastWhere((XmlElement e) => !_isProperties(e)))) return false;
