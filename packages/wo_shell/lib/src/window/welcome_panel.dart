@@ -26,18 +26,21 @@ class WxWelcomePanel extends WxScrolledWindow {
     _picture = WxStaticBitmap(this, -1, wxWelcomePicture(_width));
     _sizer.add(_picture, flag: wxALIGN_CENTER_HORIZONTAL| wxLEFT | wxRIGHT | wxTOP, border: _border);
     _addText('WxOffice', heading: true);
-    _addText(woTr('This is a proof of concept: keep a copy of your data. '
-                  'This project show-cases the incredible capabilities of wxDart as cross-platform toolkit.'));
+    _addText(woTr('Under development: keep a copy of your data. '
+                  'This project showcases the capabilities of wxDart as a cross-platform toolkit.'));
     if (wxIsWeb()) {
       _addText(woTr('All your data is kept in your browser - nothing gets sent to any server.'));
     }
-    _addText(woTr('The key goal of WxOffice is to handle MS Office files (*.docx) without loss of data.'));
-    _addText(woTr('Writer: new, open and save, print to PDF, '
-        'text formatting, paragraph formatting, page layout, '
-        'lists, tables, headers, footnotes, table of contents, page breaks, '
-        'copy and paste, drag and drop, infinite undo and redo.'));
-    _addText(woTr('Paint: new, open and save PNG images, lines and rectangles in colours and widths.'));
-    _addText(woTr('This is free software, feel free to contribute. Have a look at the projects:'));
+    _addText(woTr('WxOffice reads, edit and saves MS Office files (*.docx) without loss of data '
+                  'as it keeps the original data structure unchanged.'));
+    _addText(woTr('Writer: supports most key features including print to PDF, '
+        'multi-column text, lists, tables, headers, footnotes, table of contents '
+        'links, comments/notes and multi-format clipboard and drag and drop. '
+        'Upcoming features are AI use through MCP, change tracking and peer-'
+        'to-peer collaboration using CRDT.'
+        ));
+    _addText(woTr('Paint: currently a placeholder to test the multi-app architecture.'));
+    _addText(woTr('This is free software, feel free to contribute. Robert Roebling'));
     final WxBoxSizer links = WxBoxSizer(wxHORIZONTAL);
     links.add(WxHyperlinkCtrl(this, -1, woTr('WxOffice on GitHub'), _wxOfficeUrl), flag: wxRIGHT, border: 24);
     links.add(WxHyperlinkCtrl(this, -1, woTr('wxDart on GitHub'), _wxDartUrl));
@@ -48,7 +51,7 @@ class WxWelcomePanel extends WxScrolledWindow {
   /// The widest the text gets.
   static const int maxWidth = 560;
 
-  int _width = 440;
+  final int _width = 440;
   late final WxStaticBitmap _picture;
   final List<(WxStaticText, String)> _texts = <(WxStaticText, String)>[];
   final WxBoxSizer _sizer = WxBoxSizer(wxVERTICAL);
