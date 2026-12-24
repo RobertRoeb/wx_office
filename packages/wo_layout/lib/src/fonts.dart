@@ -36,13 +36,31 @@ WoFontMetrics woLayoutMetrics(WoRunFormat format, int codePoint) {
   return metrics.family == 'Caladea' || metrics.family == 'Carlito' ? first ?? metrics : metrics;
 }
 
-/// The metrics that give text in [format], measured with [metrics], its
+/// The metrics to measure a letter with its combining accents with
+/// ([cluster], e.g. `x` + U+0301): like [woLayoutMetrics], but the font needs
+/// all of it, as one character or as letter and accents, so that the accents
+/// fit their letter. Carlito and Caladea have no combining accents, only
+/// the usual letters with an accent.
+WoFontMetrics woLayoutClusterMetrics(WoRunFormat format, String cluster) {
+  final int letter = cluster.runes.first;
+  bool hasAll(WoFontMetrics m) => m.composed(cluster).runes.every((int c) => _has(m, c));
+  final WoFontMetrics metrics = _metricsOf(letter < 0x80 ? format.font : format.fontOther, format);
+  if (hasAll(metrics)) return metrics;
+  for (final String family in _others[metrics.family.toLowerCase()] ?? const <String>[]) {
+    final WoFontMetrics other = woFontMetrics(family, bold: format.bold, italic: format.italic)!;
+    if (hasAll(other)) return other;
+  }
+  return woLayoutMetrics(format, letter);
+}
+
+/// The metrics that give [text] in [format], measured with [metrics], its
 /// height on the line: [metrics], or those of the font of the run if
 /// [metrics] stand in for characters it lacks. The Microsoft font has them
 /// (Cambria has Greek letters), so they do not make a line higher in Word.
-WoFontMetrics woLayoutLineMetrics(WoRunFormat format, WoFontMetrics metrics) {
-  if (identical(metrics, _metricsOf(format.font, format))) return metrics;
-  return _metricsOf(format.fontOther, format);
+WoFontMetrics woLayoutLineMetrics(WoRunFormat format, WoFontMetrics metrics, [String text = '']) {
+  final WoFontMetrics ascii = _metricsOf(format.font, format);
+  if (identical(metrics, ascii)) return metrics;
+  return text.isNotEmpty && text.codeUnitAt(0) < 0x80 ? ascii : _metricsOf(format.fontOther, format);
 }
 
 WoFontMetrics _metricsOf(String font, WoRunFormat format) =>

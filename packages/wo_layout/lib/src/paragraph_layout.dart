@@ -574,7 +574,7 @@ int _width(String text, WoRunFormat format, WoFontMetrics metrics, int fontSize)
   final int units = metrics.widthOf(text, kerning: format.kerning);
   int twips = metrics.unitsToTwips(units, fontSize);
   if (format.scale != 100) twips = (twips * format.scale + 50) ~/ 100;
-  return twips + format.characterSpacing * text.runes.length;
+  return twips + format.characterSpacing * woVisibleLength(text);
 }
 
 // The metrics for a short text that stays one box (labels, note marks): of
@@ -622,8 +622,16 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, M
       kind = null;
     }
 
-    for (final int c in run.text.runes) {
+    final List<int> runes = run.text.runes.toList();
+    for (int index = 0; index < runes.length; index++) {
+      final int c = runes[index];
       final int length = c > 0xFFFF ? 2 : 1;
+      // A combining accent belongs to the letter before it.
+      if (kind == WoBoxKind.text && woIsCombiningMark(c)) {
+        text.writeCharCode(c);
+        position += length;
+        continue;
+      }
       if (c == 0x09 || c == 0x0A || c == 0x0C || c == 0x0E || c == 0xAD || c == 0xFFFC) {
         flush();
         final String? mark = c == 0xFFFC ? noteMarks[position] : null;
@@ -661,7 +669,13 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, M
         }
       }
       final WoBoxKind k = _isSpace(c) ? WoBoxKind.space : WoBoxKind.text;
-      final WoFontMetrics m = woLayoutMetrics(format, shown);
+      int end = index + 1;
+      while (end < runes.length && woIsCombiningMark(runes[end])) {
+        end++;
+      }
+      final WoFontMetrics m = end == index + 1 || k == WoBoxKind.space
+          ? woLayoutMetrics(format, shown)
+          : woLayoutClusterMetrics(format, String.fromCharCodes(<int>[shown, ...runes.sublist(index + 1, end)]));
       if (kind != k || !identical(metrics, m) || size != shownSize) {
         flush();
         kind = k;
@@ -1142,7 +1156,7 @@ class _LineBreaker {
       }
 
       for (final WoLayoutBox b in line.boxes) {
-        measure(woLayoutLineMetrics(b.format, b.metrics), b.format.fontSize);
+        measure(woLayoutLineMetrics(b.format, b.metrics, b.text), b.format.fontSize);
         // an inline drawing stands on the baseline
         if (b.objectHeight > ascent) ascent = b.objectHeight;
       }

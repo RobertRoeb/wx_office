@@ -58,8 +58,14 @@ documents without losing anything, with identical layout in all three ports.
     - Characters in no bundled font (⇒ ∈ ⊂ ₽, CJK, emoji): the view shows
       them in a font of the system, not always in the right width; the PDF
       shows an empty box or nothing.
-    - Combining accents (e + U+0301) stand a little beside their letter in
-      the PDF; Word shows the composed letter.
+    - ☑ Combining accents (e + U+0301) stood beside their letter in the
+      PDF, or were a box (Carlito and Caladea have none). `woCompose` in
+      `wo_fonts` makes é of them where the font has it; a letter and its
+      accents are measured as one, in one font (`woLayoutClusterMetrics`).
+      Where there is no such character (x́) the PDF output of wxDart places
+      the accent by the outlines (`_WxPDFMarks` in `pdf_truetype.dart`, for
+      a wxDart PR; `drawText` and `drawTextWithOffsets`), the view leaves it
+      to the port: browsers put a few rare ones (δ̂, b̧) beside the letter.
     - Words are hyphenated at other places than in Word (known, see M2.4).
     - Text in two columns counts as different in the batch test when the
       columns are a little higher or lower than in Word (lake_study: 53 %

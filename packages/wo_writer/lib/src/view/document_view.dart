@@ -1915,12 +1915,19 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     int units = 0;
     int index = 0;
     int previous = -1;
-    for (final int rune in text.runes) {
+    final List<int> runes = m.composed(text).runes.toList();
+    for (int i = 0; i < runes.length; i++) {
+      final int rune = runes[i];
+      final int first = i;
+      // combining accents are drawn together with their letter
+      while (i + 1 < runes.length && woIsCombiningMark(runes[i + 1])) {
+        i++;
+      }
       if (format.kerning && previous >= 0) units += m.kerningOf(previous, rune);
       int twips = m.unitsToTwips(units, box.fontSize);
       if (format.scale != 100) twips = (twips * format.scale + 50) ~/ 100;
       twips += format.characterSpacing * index;
-      gc.drawText(String.fromCharCode(rune), x + _pixels(twips), top);
+      gc.drawText(String.fromCharCodes(runes, first, i + 1), x + _pixels(twips), top);
       units += m.advanceOf(rune);
       previous = rune;
       index++;
@@ -1943,7 +1950,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoFontMetrics m = box.metrics;
     int kerning = 0;
     int previous = -1;
-    for (final int rune in box.text.runes) {
+    for (final int rune in m.composed(box.text).runes) {
       if (previous >= 0) kerning += m.kerningOf(previous, rune);
       previous = rune;
     }

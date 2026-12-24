@@ -32,7 +32,8 @@
 /// - [woLayoutMetrics]: the font metrics a character is measured with,
 ///   with a free font of the same kind for fonts without metrics and
 ///   another bundled font for characters a font lacks
-///   ([woLayoutLineMetrics]: the font that gives the height then).
+///   ([woLayoutClusterMetrics]: for a letter with combining accents,
+///   [woLayoutLineMetrics]: the font that gives the height then).
 library;
 
 export 'src/caret.dart';

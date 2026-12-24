@@ -124,13 +124,19 @@ class WoPdfPagePainter extends WxPagePainter {
     final List<double> offsets = <double>[];
     int units = 0;
     int previous = -1;
-    for (final int rune in box.text.runes) {
+    int index = 0;
+    // fonts of the document may have é, but not e and the accent alone;
+    // accents that are left are placed on their letter by wxDart
+    final String text = m.composed(box.text);
+    for (final int rune in text.runes) {
       if (format.kerning && previous >= 0) units += m.kerningOf(previous, rune);
-      offsets.add(units * twipsPerUnit * scale + format.characterSpacing * offsets.length);
+      offsets.add(units * twipsPerUnit * scale + format.characterSpacing * index);
       units += m.advanceOf(rune);
+      if (woIsCombiningMark(rune)) continue;
       previous = rune;
+      index++;
     }
-    _draw(box, box.text, x, baseline, offsets, scale);
+    _draw(box, text, x, baseline, offsets, scale);
   }
 
   // Spaces are written so that words are separate when the text is copied.

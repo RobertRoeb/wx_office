@@ -653,7 +653,7 @@ class WoTextMap {
     final WoFontMetrics m = box.metrics;
     int twips = m.unitsToTwips(m.widthOf(text, kerning: format.kerning), box.fontSize);
     if (format.scale != 100) twips = (twips * format.scale + 50) ~/ 100;
-    twips += format.characterSpacing * text.runes.length;
+    twips += format.characterSpacing * woVisibleLength(text);
     return twips > box.width ? box.width : twips;
   }
 }

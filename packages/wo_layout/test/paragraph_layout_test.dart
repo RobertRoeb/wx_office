@@ -228,6 +228,32 @@ void main() {
     }
   });
 
+  test('a letter and its combining accents', () {
+    WoParagraphLayout of(String text, WoRunFormat format) => woLayoutParagraph(
+          format: const WoParagraphFormat(),
+          runs: <WoLayoutRun>[(text: text, format: format)],
+          markFormat: format,
+          width: 9000,
+        );
+    for (final String font in <String>['Calibri', 'Cambria', 'Times New Roman', 'Arial']) {
+      final WoRunFormat format = WoRunFormat(font: font, fontOther: font, fontSize: 22, characterSpacing: 20);
+      final WoLayoutLine apart = of('Cafe\u0301s Mu\u0308ller l\u030Ca', format).lines.single;
+      final WoLayoutLine whole = of('Cafés', format).lines.single;
+      // one box in the font of the run, as wide as with é
+      expect(apart.boxes.first.text, 'Cafe\u0301s');
+      expect(apart.boxes.first.length, 6);
+      expect(apart.boxes.first.width, whole.boxes.first.width);
+      expect(apart.boxes.first.metrics, same(whole.boxes.first.metrics));
+      expect(apart.boxes.last.width, of('ľa', format).lines.single.boxes.first.width);
+    }
+    // no character for both, and Carlito has no accents: both from a font that has them
+    const WoRunFormat calibri = WoRunFormat(font: 'Calibri', fontOther: 'Calibri', fontSize: 22);
+    final WoLayoutLine other = of('ax\u0301a', calibri).lines.single;
+    expect(<String>[for (final WoLayoutBox b in other.boxes) '${b.metrics.family} ${b.text}'],
+        <String>['Carlito a', 'Liberation Sans x\u0301', 'Carlito a']);
+    expect(other.height, of('a', calibri).lines.single.height);
+  });
+
   test('characters from another font do not change the height of the line', () {
     WoParagraphLayout of(String text, WoRunFormat format) => woLayoutParagraph(
           format: const WoParagraphFormat(),

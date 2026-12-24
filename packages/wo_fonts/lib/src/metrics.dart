@@ -126,8 +126,15 @@ class WoFontMetrics {
   /// the font has no glyph for it. Special spaces and hyphens the font lacks
   /// have the width of the normal ones, with which they are drawn (as
   /// `WxPDFTrueTypeFont` of wxDart does): U+2011 is missing in all bundled
-  /// fonts, U+00A0 in Carlito.
-  int advanceOf(int codePoint) => _advances[codePoint] ?? _advances[shownAs(codePoint)] ?? missingAdvance;
+  /// fonts, U+00A0 in Carlito. Combining accents have no width.
+  int advanceOf(int codePoint) =>
+      _advances[codePoint] ??
+      _advances[shownAs(codePoint)] ??
+      (woIsCombiningMark(codePoint) ? 0 : missingAdvance);
+
+  /// [text] as this font draws it: letters with combining accents as one
+  /// character where the font has it ([woCompose]).
+  String composed(String text) => woCompose(text, hasCharacter);
 
   /// The character to draw for [codePoint]: itself, or the normal space or
   /// hyphen for a special one without a glyph.
@@ -151,13 +158,14 @@ class WoFontMetrics {
     return _kerning[leftClass][rightClass] ?? 0;
   }
 
-  /// The width of [text] in font units: the sum of the advances, plus the
-  /// pair kerning if [kerning] is true.
+  /// The width of [text] (as [composed]) in font units: the sum of the
+  /// advances, plus the pair kerning if [kerning] is true.
   int widthOf(String text, {bool kerning = false}) {
     int width = 0;
     int previous = -1;
-    for (final int rune in text.runes) {
+    for (final int rune in composed(text).runes) {
       width += advanceOf(rune);
+      if (woIsCombiningMark(rune)) continue;
       if (kerning && previous >= 0) width += kerningOf(previous, rune);
       previous = rune;
     }
