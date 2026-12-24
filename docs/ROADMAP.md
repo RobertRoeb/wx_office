@@ -2943,14 +2943,34 @@ Best there before an AI works on important documents.
      its tools: no MCP and nothing to install, the same in all ports and
      browsers. Needs an API key of the user (kept in the browser) or a model on
      the user's computer.
-  2. An MCP server for agents outside (Claude Code, Claude Desktop): a small
-     local program that speaks MCP to the agent and WebSocket to the page,
-     which connects to it on localhost with a code the user confirms. In
-     Native the program can be wxoffice itself. Here the windows matter: the
-     agent gets the one that the user has connected.
+  2. An MCP server for agents outside (Claude Code, Claude Desktop, GitHub
+     Copilot), see the plan below.
   3. WebMCP (`document.modelContext`): the page offers its tools to the agent
      of the browser. As of 2026-12 an origin trial in Chrome with a changing
      interface and hardly an agent that uses it; a thin adapter later.
+- MCP server: plan (2026-12-24, agreed with the user; the first four points
+  after reading the public documentation of ArtCraft's apps, storytold on
+  GitHub, whose WordCraft is a word processor with an MCP server)
+  1. A small helper program speaks MCP over stdio to the agent, which starts
+     it, and passes the calls on to the open wxoffice. wxoffice listens on
+     127.0.0.1 only while the user allows agents, and writes port and token
+     into a connection file that only the user can read, so that nothing has
+     to be entered in the agent. The same helper can later be the bridge to
+     wxoffice in a browser; a page cannot read the file, so there the user
+     confirms a code.
+  2. Few tools: the `doc.` and `file.` commands that the level allows are
+     tools of their own, all others are reached with "find command" and "run
+     command", so that the list does not fill the context of the agent.
+  3. A folder for agents as the default for level 2 (e.g.
+     `Documents/wxoffice/Agents`); the user can choose others, an agent never.
+  4. A picture of a page for the agent, to check its result (a command of
+     level 0 that returns a PNG).
+  - No clicks and keys by agents: they would get around the levels (M13.5).
+    No gateway for several apps: not needed for two programs.
+  - To try first: whether wxDart Native handles network requests at once while
+    wxoffice is in the background (some asynchronous Dart code only goes on
+    with the next message). To add: a command that lists the windows the user
+    has allowed.
 - Cloud storage: Google Drive, OneDrive (REST/OAuth); iCloud via the file system only
 - Complex scripts (Arabic, Indic) with text shaping
 - WASM as the web target
