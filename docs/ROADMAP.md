@@ -2792,9 +2792,22 @@ At the very end, like the collaboration features (M8).
 Noted 2026-12-24, by the user; the number is not an order.
 - Adapt the window to a mobile screen: ribbon, panes, status bar (what is
   there already: touch mode, M0.4, and the fixes for Mobile Chrome in M5)
-- Ribbon tabs on a narrow screen, one of the two (to be decided):
-  - a reduced set of tabs, or
-  - a button with three dots above each other that rotates through the tabs
+- ☑ M12.1 Ribbon tabs on a narrow screen (2026-12-24, brought forward by the
+  user: the tabs were cut off on a phone)
+  - At most three tabs at a time, fewer if a label would be cut off. At the
+    right a button with one dot per group of tabs, that of the current group
+    larger; a tap shows the next group, after the last one the first. The
+    active page stays until a tab is tapped.
+  - Calculated in `onSize`: turned to landscape all tabs are shown if they
+    fit (from 600 px), turned back the group with the active tab.
+  - wxDart (shared ribbon code, all three ports; wxDart PR, not committed by
+    Claude): `WxRibbonBar._layoutTabGroups()`,
+    `WxRibbonArtProvider.drawTabGroupButton()`; only in touch mode. Also
+    fixed in wxDart Web: an exception in the first size event when a handler
+    creates child windows (`_sendSizeEventsRecursive`).
+  - Tested in Web (320, 375 and 740 px wide, turned both ways, the Table tab,
+    desktop width). Flutter and Native are only compiled (Native has no touch
+    mode on the desktop); not tried on a real phone.
 - Touch selection, different from the classical one with the mouse: select
   and change the selection with the finger (e.g. handles at both ends); in
   wxDart Flutter too, where the press gestures are still missing (see M5)
