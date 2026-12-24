@@ -22,6 +22,7 @@ export 'src/ribbon/main_ribbon.dart';
 export 'src/ribbon/ribbon_spec.dart';
 export 'src/view/resources.dart';
 export 'src/window/app_kinds.dart';
+export 'src/window/new_tab.dart';
 export 'src/window/start_frame.dart';
 export 'src/window/welcome_panel.dart';
 export 'src/window/window_model.dart';

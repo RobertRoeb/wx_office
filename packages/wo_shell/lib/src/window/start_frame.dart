@@ -9,6 +9,7 @@ import 'package:wx_dart/wx_dart.dart';
 import '../art/art.dart';
 import 'app_kinds.dart';
 import 'drop_field.dart';
+import 'new_tab.dart';
 import 'welcome_panel.dart';
 import 'window_model.dart';
 
@@ -28,9 +29,10 @@ import 'window_model.dart';
 /// In wxDart Web with a browser tab per document
 /// ([WoWindowModel.browserTabs]) the user has the choice: New and Open show
 /// the document in this window, or in a new tab. Open in a new tab shows
-/// the Open page there, where the file is chosen: a file chosen here could
-/// not be handed over, and the browser may block a tab that does not
-/// follow a click at once.
+/// the Open page there, where the file is chosen: the browser may block a
+/// tab that does not follow a click at once, as after the file chooser. A
+/// dropped file is shown in a new tab ([woOpenFileInNewTab]), or here if the
+/// browser blocks it.
 ///
 /// When a program has shown its window, the start page is hidden; it is
 /// shown again with [showStart] when the last document window has been
@@ -81,6 +83,10 @@ class WxStartFrame extends WxAdaptiveFrame {
     frame.show();
     frame.raise();
   }
+
+  /// Opens [file] at the start of wxoffice; the start page is shown only if
+  /// that fails.
+  static void openAtStart(WxFileStoreFile file) => (_instance ??= WxStartFrame._())._openFile(file);
 
   /// The query `page=open` of a browser tab that starts with the Open page.
   static const String openPageQuery = 'open';
@@ -196,7 +202,7 @@ class WxStartFrame extends WxAdaptiveFrame {
       return;
     }
     final WxWindow sidebar = _backstage.getSidebar();
-    _dropField = WxFileDropField(sidebar, art: _art, onFile: _openFile);
+    _dropField = WxFileDropField(sidebar, art: _art, onFile: _openDropped);
     sidebar.bindSizeEvent((WxSizeEvent event) {
       _placeDropField();
       event.skip();
@@ -247,6 +253,7 @@ class WxStartFrame extends WxAdaptiveFrame {
       await action();
     } on Object catch (e) {
       _busy = false;
+      show(); // hidden after openAtStart
       final WxMessageDialog dialog =
           WxMessageDialog(this, woTr('The file could not be opened.'), caption: 'WxOffice', style: wxOK | wxICON_ERROR);
       dialog.setExtendedMessage('$e');
@@ -290,6 +297,14 @@ class WxStartFrame extends WxAdaptiveFrame {
         _openFile(file);
       }
     });
+  }
+
+  // In a browser in a new tab, if it opens one.
+  Future<void> _openDropped(WxFileStoreFile file) async {
+    if (woOffersTabs && woAppKinds.any((WoAppKind kind) => kind.opens(file.name)) && await woOpenFileInNewTab(file)) {
+      return;
+    }
+    _openFile(file);
   }
 
   void _openFile(WxFileStoreFile file) {

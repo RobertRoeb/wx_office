@@ -7,6 +7,16 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2026-12-24) Web: a file dropped on the field of the start page is shown
+  in a new browser tab (`woOpenFileInNewTab`, `src/window/new_tab_web.dart`
+  in wo_shell); the start page stays.
+  - The new tab starts with `?file=<random key>` and asks for the file on a
+    `BroadcastChannel` of that name; the file does not leave the browser. The
+    key is taken out of the address, so a reload shows the start page.
+  - If the browser blocks the tab, the file is opened in this tab as before.
+  - Tried with simulated drops (.docx, .png, damaged and other files, tab
+    blocked); not with a real file from the desktop, for which the browser
+    decides whether it allows the tab.
 - ☑ (2026-12-24) Table styles: a gallery in the Table tab with 35 styles of
   Word (`woBuiltInTableStyles`: plain ones, Grid Table 1 Light, 4 and 5 Dark
   and List Table 3 in grey and the six accent colours), switches for header

@@ -16,7 +16,8 @@ import 'paint_loader.dart';
 /// tab opened by a program starts with it at once: the query `app=writer`
 /// (with `doc=<number>`, the number of the new document) or `app=paint`
 /// (with `size=<width>x<height>`); `page=open` shows the Open page of the
-/// start page.
+/// start page; `file=<key>` shows the file that another tab hands over
+/// ([woOpenFileInNewTab]).
 class WxOfficeApp extends WxApp {
   @override
   bool onInit() {
@@ -52,6 +53,11 @@ class WxOfficeApp extends WxApp {
       case 'writer':
         WxMainFrame().show();
       default:
+        final WxFileStoreFile? file = _file;
+        if (file != null) {
+          WxStartFrame.openAtStart(file);
+          break;
+        }
         WxStartFrame.showStart(openPage: Uri.base.queryParameters['page'] == WxStartFrame.openPageQuery);
     }
     return true;
@@ -84,7 +90,11 @@ class WxOfficeApp extends WxApp {
 final String? _startApp = Uri.base.queryParameters['app'] ??
     (Uri.base.queryParameters.containsKey('doc') ? 'writer' : null);
 
+// The file this browser tab was opened for.
+WxFileStoreFile? _file;
+
 Future<void> main() async {
+  if (woTabExpectsFile) _file = await woFileForThisTab();
   // the window is made in onInit: the paint program must be there before
   if (_startApp == 'paint') {
     final Completer<void> loaded = Completer<void>();
