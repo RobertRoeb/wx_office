@@ -28,6 +28,11 @@ documents without losing anything, with identical layout in all three ports.
 - ☑ (2026-12-24) wxDart Web (`wxc.js`, for a wxDart PR): the menu of the
   browser came up over a context menu; a menu or list opened from a group of
   the ribbon that is folded up was under the popup of the group.
+- ☑ (2026-12-24) A click with Ctrl held down is a right click on macOS, for a
+  mouse with one button (for a wxDart PR): new in wxDart Web (`wxc.js`, tried
+  in the browser); wxDart Flutter did it on all systems, now only on Apple
+  ones (`window.dart`, only analyzed), so that Ctrl+click follows a link on
+  Windows and Linux. Native: done by wxWidgets.
 - ☑ (2026-12-24) "Drop file here to open" with a dashed rectangle at the
   bottom of the sidebar of the start page (`WxFileDropField`): a file dropped
   there is opened with its program, of several files the first one.
