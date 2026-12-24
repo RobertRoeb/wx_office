@@ -33,7 +33,8 @@
 ///   with a free font of the same kind for fonts without metrics and
 ///   another bundled font for characters a font lacks
 ///   ([woLayoutClusterMetrics]: for a letter with combining accents,
-///   [woLayoutLineMetrics]: the font that gives the height then).
+///   [woLayoutLineMetrics]: the font that gives the height then,
+///   [woLayoutSymbolHeight]: the height of symbols).
 library;
 
 export 'src/caret.dart';
@@ -41,5 +42,6 @@ export 'src/fonts.dart';
 export 'src/page_layout.dart';
 export 'src/paragraph_frame.dart';
 export 'src/paragraph_layout.dart';
+export 'src/symbols.dart';
 export 'src/toc.dart';
 export 'src/units.dart';

@@ -260,6 +260,39 @@ void main() {
     expect(other.height, of('a', calibri).lines.single.height);
   });
 
+  test('symbols make a line as high as in Word', () {
+    WoLayoutLine of(String text, String font, {String rule = 'auto', int spacing = 240}) => woLayoutParagraph(
+          format: WoParagraphFormat(lineRule: rule, lineSpacing: spacing),
+          runs: <WoLayoutRun>[(text: text, format: WoRunFormat(font: font, fontOther: font, fontSize: 22))],
+          markFormat: const WoRunFormat(),
+          width: 9000,
+        ).lines.single;
+    // what is added above and below the baseline
+    (int, int) added(String text, String font) {
+      final WoLayoutLine plain = of('S', font);
+      final WoLayoutLine line = of('S $text', font);
+      return (line.ascent - plain.ascent, line.descent - plain.descent);
+    }
+
+    expect(added('✓', 'Calibri'), (28, 0)); // Segoe UI Symbol
+    expect(added('☑', 'Calibri'), (11, 10)); // emoji
+    expect(added('🚀', 'Arial').$2, 22);
+    expect(added('✓🚀', 'Calibri'), (28, 10));
+    expect(added('⇒∈ℝ𝔸', 'Calibri'), (0, 0)); // Cambria Math
+    expect(added('⇒', 'Courier New').$1, greaterThan(20));
+    // the font has them itself
+    for (final (String font, String own) in <(String, String)>[
+      ('Arial', '♥♪■▲≤→™№'), ('Times New Roman', '♥♪☺'), ('Calibri', '①▪●↔'), ('Cambria', '⌚♠⬆'), ('Aptos', '☐✓'),
+    ]) {
+      expect(added(own, font), (0, 0), reason: font);
+    }
+    expect(added('♥', 'Calibri'), (11, 10));
+    // fonts of symbols, other scripts
+    expect(added('☐', 'MS Gothic'), (0, 0));
+    expect(added('გ中', 'Calibri'), (0, 0));
+    expect(of('✓', 'Calibri', rule: 'exact', spacing: 300).height, 300);
+  });
+
   test('characters from another font do not change the height of the line', () {
     WoParagraphLayout of(String text, WoRunFormat format) => woLayoutParagraph(
           format: const WoParagraphFormat(),

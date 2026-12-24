@@ -63,7 +63,14 @@ documents without losing anything, with identical layout in all three ports.
       wxDart PR). Still open: Chinese, Japanese and Korean (no bundled font;
       a box or nothing in the PDF, a font of the system in the view), emoji
       black and white in the PDF, right to left scripts (not shaped, Arabic
-      left out). Word makes some lines with such symbols a little higher.
+      left out).
+    - ☑ Lines with symbols are as high as in Word, which takes symbols a
+      font lacks from Cambria Math, Segoe UI Symbol or the emoji font
+      (`woLayoutSymbolHeight`, measured in PDFs of Word for Mac with 11 pt:
+      within 6 twips for nearly all symbols in Calibri, Cambria, Arial, Times
+      New Roman and Courier New). Still open: Chinese, Japanese and Korean
+      lines (Word: 1.3 times the height of the font), and the height of fonts
+      without metrics (Aptos: 269 twips in Word, 253 here; MS Gothic: 283).
     - ☑ Combining accents (e + U+0301) stood beside their letter in the
       PDF, or were a box (Carlito and Caladea have none). `woCompose` in
       `wo_fonts` makes é of them where the font has it; a letter and its

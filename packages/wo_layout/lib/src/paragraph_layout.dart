@@ -6,6 +6,7 @@ import 'package:wo_hyphen/wo_hyphen.dart';
 
 import 'fonts.dart';
 import 'paragraph_frame.dart';
+import 'symbols.dart';
 
 /// A piece of text of one run with its effective formatting, the input of
 /// [woLayoutParagraph].
@@ -1157,6 +1158,14 @@ class _LineBreaker {
 
       for (final WoLayoutBox b in line.boxes) {
         measure(woLayoutLineMetrics(b.format, b.metrics, b.text), b.format.fontSize);
+        final WoSymbolHeight? symbols = woLayoutSymbolHeight(b.format, b.text);
+        if (symbols != null) {
+          // twips = units * half points * 10 / 2048
+          final int a = (symbols.ascent * b.format.fontSize * 10 + 1024) ~/ 2048;
+          final int d = (symbols.descent * b.format.fontSize * 10 + 1024) ~/ 2048;
+          if (a > ascent) ascent = a;
+          if (d > descent) descent = d;
+        }
         // an inline drawing stands on the baseline
         if (b.objectHeight > ascent) ascent = b.objectHeight;
       }

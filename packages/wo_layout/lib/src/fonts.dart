@@ -19,8 +19,8 @@ import 'package:wo_fonts/wo_fonts.dart';
 /// bundled font that has it: Caladea has neither Greek nor Cyrillic letters,
 /// which Cambria has, so they come from Liberation Serif. They are about a
 /// tenth narrower than in Cambria. Symbols that none of them has come from
-/// DejaVu Sans ([woFallbackMetrics]). The height of the line stays that of the
-/// font itself, see [woLayoutLineMetrics].
+/// DejaVu Sans ([woFallbackMetrics]). The height of the line does not depend on
+/// these, see [woLayoutLineMetrics] and [woLayoutSymbolHeight].
 WoFontMetrics woLayoutMetrics(WoRunFormat format, int codePoint) {
   final WoFontMetrics metrics = _metricsOf(codePoint < 0x80 ? format.font : format.fontOther, format);
   if (codePoint < 0x80 || _has(metrics, codePoint)) return metrics;
@@ -61,7 +61,8 @@ WoFontMetrics woLayoutClusterMetrics(WoRunFormat format, String cluster) {
 /// The metrics that give [text] in [format], measured with [metrics], its
 /// height on the line: [metrics], or those of the font of the run if
 /// [metrics] stand in for characters it lacks. The Microsoft font has them
-/// (Cambria has Greek letters), so they do not make a line higher in Word.
+/// (Cambria has Greek letters), so they do not make a line higher in Word;
+/// for symbols it lacks as well see [woLayoutSymbolHeight].
 WoFontMetrics woLayoutLineMetrics(WoRunFormat format, WoFontMetrics metrics, [String text = '']) {
   final WoFontMetrics ascii = _metricsOf(format.font, format);
   if (identical(metrics, ascii)) return metrics;
