@@ -2840,9 +2840,10 @@ Order decided on 2026-12-24, by the user.
     `WxFileStoreDialog` shows no hidden files, `WxStandardPaths.getTempDir`
     and `getConfigDir` in Web, too (empty).
   - Tested: in the browser (tab closed without a question, start page, Open);
-    on macOS the files and the lock (`recovery_test.dart`). Not tried: Native
-    and Flutter with a real crash, Delete and Later, several documents, the
-    paint program, Windows, Linux, mobile.
+    on macOS the files and the lock (`recovery_test.dart`), Native with a
+    process killed while a document was open (Open and Delete). Not tried:
+    Flutter in the window, Later, several documents, the paint program,
+    Windows, Linux, mobile.
 - ☑ M13.3 Comments: show, add, answer, change, resolve, delete (2026-12-24)
   - Model (`comment.dart`): `commentThreads`, `WoAddComment`,
     `WoReplyToComment`, `WoSetCommentText`, `WoResolveComment`,
@@ -2855,7 +2856,8 @@ Order decided on 2026-12-24, by the user.
     comment on the selection or the word at the caret, Ctrl/Cmd+Enter sends.
   - The name of the author is asked for in the pane and remembered
     (`woUserName`; the first setting wxoffice keeps).
-  - Tested in the browser (add, answer, resolve, delete, undo), the model
+  - Tested in the browser (add, answer, resolve, delete, undo) and in Native
+    on macOS (show, answer, resolve), the model
     with saving and reading; Word opens a file from here with footnote,
     endnote, comment, answer and link without repairing it. Not tried: a file
     with comments from Word in the window; the pane in Flutter and on a
