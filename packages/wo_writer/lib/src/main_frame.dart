@@ -1517,6 +1517,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       }
     }
     showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
+    if (!_destroyed) await woNoticeBrowserStorage(this, file.store);
     return true;
   }
 
@@ -1576,6 +1577,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost {
       }
       await file.write(await output.result);
       if (!_destroyed) showMessage(woTr('Exported {name}', args: <String, String>{'name': name}));
+      if (!_destroyed) await woNoticeBrowserStorage(this, file.store);
     } on Object catch (e) {
       if (_destroyed) return;
       showMessage('');

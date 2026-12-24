@@ -417,6 +417,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     }
     session.history.markSaved(savePoint);
     showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
+    await woNoticeBrowserStorage(this, file.store);
     return true;
   }
 

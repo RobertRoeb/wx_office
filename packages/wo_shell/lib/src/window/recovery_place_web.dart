@@ -10,6 +10,9 @@ import 'package:wx_dart/wx_dart.dart';
 @JS('navigator')
 external JSObject get _navigator;
 
+@JS('matchMedia')
+external JSObject _matchMedia(String query);
+
 @JS('performance')
 external JSObject get _performance;
 
@@ -41,6 +44,15 @@ const String woSettingsFile = '/.wxoffice-settings.json';
 
 /// The name of the user on this computer: a browser does not tell.
 String woSystemUserName() => '';
+
+/// Whether this browser deletes what a web site has stored when the user has
+/// not visited it for a week: Safari and, on iPhone and iPad, all browsers
+/// (they are built on it), but not for a web site installed as an app.
+bool get woBrowserForgets {
+  final String vendor = (_navigator['vendor'] as JSString?)?.toDart ?? '';
+  return vendor.startsWith('Apple') &&
+      !((_matchMedia('(display-mode: standalone)')['matches'] as JSBoolean?)?.toDart ?? false);
+}
 
 /// The folder in [woRecoveryStore] (hidden in file dialogs).
 const String woRecoveryFolder = '/.wxoffice-recovery';

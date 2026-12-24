@@ -2844,6 +2844,10 @@ Order decided on 2026-12-24, by the user.
     process killed while a document was open (Open and Delete). Not tried:
     Flutter in the window, Later, several documents, the paint program,
     Windows, Linux, mobile.
+  - Safari deletes what a web site has stored after about a week without a
+    visit: the first time a file is saved in "This browser" there, a notice
+    says so and advises a copy (`woNoticeBrowserStorage`, 2026-12-24). Tested in
+    Chromium that calls itself Safari; not tried in Safari itself.
 - ☑ M13.3 Comments: show, add, answer, change, resolve, delete (2026-12-24)
   - Model (`comment.dart`): `commentThreads`, `WoAddComment`,
     `WoReplyToComment`, `WoSetCommentText`, `WoResolveComment`,

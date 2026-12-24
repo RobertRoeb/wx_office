@@ -1,11 +1,9 @@
 // The name of the user, for what they write into documents (comments).
 
-import 'dart:convert';
-
 import 'package:wo_core/wo_core.dart';
-import 'package:wx_dart/wx_dart.dart';
 
 import 'recovery_place.dart';
+import 'settings.dart';
 
 String? _name;
 bool _read = false;
@@ -23,12 +21,7 @@ String get woUserName {
 Future<void> woLoadUserName() async {
   if (_read) return;
   _read = true;
-  try {
-    final Object? all = jsonDecode(utf8.decode(await woRecoveryStore()!.read(woSettingsFile)));
-    if (all case {'userName': final String name}) _name ??= name;
-  } on Object {
-    // nothing was set
-  }
+  if (await woReadSetting('userName') case final String name) _name ??= name;
 }
 
 /// Sets the name of the user, also for later runs.
@@ -36,20 +29,7 @@ Future<void> woSetUserName(String name) async {
   final String trimmed = name.trim();
   if (trimmed.isEmpty || trimmed == woUserName) return;
   _name = trimmed;
-  final WxFileStore? store = woRecoveryStore();
-  if (store == null) return;
-  Map<String, Object?> all = <String, Object?>{};
-  try {
-    all = jsonDecode(utf8.decode(await store.read(woSettingsFile))) as Map<String, Object?>;
-  } on Object {
-    // the first setting
-  }
-  all['userName'] = trimmed;
-  try {
-    await store.write(woSettingsFile, utf8.encode(jsonEncode(all)));
-  } on Object {
-    // for this run only
-  }
+  await woWriteSetting('userName', trimmed);
 }
 
 /// The initials of [name]: "Ada Lovelace" gives AL.

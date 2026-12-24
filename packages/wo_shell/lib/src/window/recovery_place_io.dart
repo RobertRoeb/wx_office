@@ -36,6 +36,10 @@ String woSystemUserName() {
   return Platform.environment[Platform.isWindows ? 'USERNAME' : 'USER'] ?? '';
 }
 
+/// Whether the browser deletes what was stored after a week without a visit:
+/// there is none.
+bool get woBrowserForgets => false;
+
 /// The folder in [woRecoveryStore].
 const String woRecoveryFolder = '/recovery';
 
