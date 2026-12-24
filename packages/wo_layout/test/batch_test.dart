@@ -14,7 +14,7 @@ void main() {
   test('the same lines, in other characters for ligatures and bullets', () {
     final Map<String, Object?> r = compareLines(
       <VisualLine>[(page: 1, text: '• offer first'), (page: 2, text: 'end')],
-      <VisualLine>[(page: 1, text: '\uf0b7 ofer \ufb01rst'), (page: 2, text: 'end')],
+      <VisualLine>[(page: 1, text: '\uf0b7 o\ufb00er \ufb01rst'), (page: 2, text: 'end')],
     );
     expect(r['lines'], 1.0);
     expect(r['words'], 1.0);

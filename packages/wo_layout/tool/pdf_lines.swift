@@ -24,20 +24,19 @@ for index in 0..<document.pageCount {
     // Characters with their bounds, one selection each (page.string and
     // characterBounds(at:) do not always use the same indices); whitespace
     // only separates words.
-    var chars: [(c: Character, bounds: CGRect)] = []
+    var chars: [(c: String, bounds: CGRect)] = []
     for i in 0..<page.numberOfCharacters {
         guard let selection = page.selection(for: NSRange(location: i, length: 1)),
-              let string = selection.string, let c = string.first else { continue }
+              let c = selection.string, !c.isEmpty else { continue }
         let bounds = selection.bounds(for: page)
-        if c.isWhitespace || c.isNewline || bounds.isEmpty || bounds.width <= 0 { continue }
-        // A line end can select the last character again. The letters of a
-        // ligature (fi, ti) have the same bounds, too, but differ (of ff
-        // only one is left).
-        if let last = chars.last, last.bounds == bounds, last.c == c { continue }
+        if c.allSatisfy({ $0.isWhitespace }) || bounds.isEmpty || bounds.width <= 0 { continue }
+        // A line end can select the last character again, and every letter
+        // of a ligature (fi, ti) selects the whole ligature.
+        if let last = chars.last, last.bounds == bounds { continue }
         chars.append((c, bounds))
     }
     // Group by line: a character belongs to a line whose vertical range overlaps its middle.
-    var lines: [(top: CGFloat, bottom: CGFloat, chars: [(c: Character, bounds: CGRect)])] = []
+    var lines: [(top: CGFloat, bottom: CGFloat, chars: [(c: String, bounds: CGRect)])] = []
     for ch in chars {
         let mid = ch.bounds.midY
         if let k = lines.firstIndex(where: { mid <= $0.top && mid >= $0.bottom }) {
@@ -56,7 +55,7 @@ for index in 0..<document.pageCount {
             // A gap of more than 0.8 pt is a space (a space in justified
             // text is at least 3/4 of its width, about 2 pt in 11 pt text).
             if let r = lastRight, ch.bounds.minX - r > 0.8 { out += " " }
-            out.append(ch.c)
+            out += ch.c
             lastRight = ch.bounds.maxX
         }
         print("\(index + 1)\t\(Int(((box.maxY - line.top) * 20).rounded()))\t\(out)")

@@ -321,16 +321,14 @@ class _Row {
 }
 
 // Only letters and digits count: bullets, leaders and quotation marks come
-// out of a PDF in many ways. Of double letters one counts: pdf_lines.swift
-// loses one of a ligature (ff).
+// out of a PDF in many ways.
 String _letters(String text) => text
     .replaceAll('\ufb00', 'ff')
     .replaceAll('\ufb01', 'fi')
     .replaceAll('\ufb02', 'fl')
     .replaceAll('\ufb03', 'ffi')
     .replaceAll('\ufb04', 'ffl')
-    .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '')
-    .replaceAllMapped(RegExp(r'(\p{L})\1+', unicode: true), (Match m) => m[1]!);
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
 
 /// Compares our lines with those of the other program: `lines` and `words`
 /// are the share (0 to 1) of its lines and words that we have on the same

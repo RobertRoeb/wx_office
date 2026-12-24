@@ -16,7 +16,11 @@ documents without losing anything, with identical layout in all three ports.
   - Lines are compared by their letters and digits per page, not by their
     position: vertical offsets and pictures are not checked.
   - Tested with LibreOffice 24.8 on the 10 corpus files and the document of
-    `word_compare.dart`. **`--with word` (`word_export.applescript`) has
+    `word_compare.dart`. Two differ, neither against Word: LO_07 (LibreOffice
+    takes Liberation Serif for Aptos in it, we Liberation Sans; same lines
+    with the same font) and 4 of 225 lines of `word_compare.dart` (justified
+    Calibri: ligatures of LibreOffice, and its own fitting of the last word).
+    **`--with word` (`word_export.applescript`) has
     never been run**: to be tried first with `test/corpus`.
   - Open: real documents from everyday use (30 to 50, from the user); they
     may stay outside the repository.
