@@ -97,6 +97,7 @@ bundle (`macos/Runner/MainFlutterWindow.swift`).
 - Primary target is wxDart Web; the same code must build with wxDart Flutter and wxDart Native.
 - No JavaScript in the application. If wxDart lacks something, extend wxDart (all three ports, identical API) and note it for a wxDart PR.
 - A command that opens a dialog or needs the user is marked `use: WoCommandUse.user`; one that only does so for some values calls `_refuseDialog()`, and messages why nothing was done go through `_refuse()`: programs get them as errors.
+- A command that opens, writes or lists files has `access: WoAccess.files`, one that changes nothing `WoAccess.read`; files of programs go through `woIsAllowed` (levels of access, ROADMAP M13.5).
 - Document changes only through commands/operations of the model (undo/redo, collaboration and MCP depend on it). Never edit XML from the UI.
 - Unknown DOCX content is preserved untouched; only edited `w:t`, `w:rPr`, `w:pPr` nodes change.
 - Layout computes in integer twips with the shared metrics; convert to pixels only when drawing.

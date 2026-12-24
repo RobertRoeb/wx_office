@@ -97,10 +97,14 @@ class WoCommandRegistry {
   ///
   /// Other than [executeById] it refuses parameters the command does not know,
   /// and commands that ask the user or have no function yet
-  /// ([WoCommand.use]).
-  Future<WoCommandResult> call(String id, [Map<String, Object?> json = const <String, Object?>{}]) async {
+  /// ([WoCommand.use]), and those that [grant] does not allow.
+  Future<WoCommandResult> call(String id, Map<String, Object?> json, {required WoGrant grant}) async {
     final WoCommand<Object>? command = _commands[id];
     if (command == null) return WoCommandResult.failed(WoCommandError.unknownCommand, 'there is no command "$id"');
+    if (!grant.access.includes(command.access)) {
+      return WoCommandResult.failed(WoCommandError.notAllowed,
+          '$id needs the access "${command.access.name}", the user has allowed "${grant.access.name}"');
+    }
     switch (command.use) {
       case WoCommandUse.automatic:
         break;
@@ -114,7 +118,7 @@ class WoCommandRegistry {
       final FutureOr<Map<String, Object?>> running;
       _calling = true;
       try {
-        running = command._runJson(json);
+        running = command._runJson(json, grant);
       } finally {
         _calling = false;
       }
@@ -135,9 +139,9 @@ class WoCommandRegistry {
   /// [WoCommandException].
   bool get isCalling => _calling;
 
-  /// The commands that programs can use, for the MCP server.
-  Iterable<WoCommand<Object>> get automaticCommands =>
-      _commands.values.where((WoCommand<Object> c) => c.use == WoCommandUse.automatic);
+  /// The commands that a program with [access] can use, for the MCP server.
+  Iterable<WoCommand<Object>> commandsFor(WoAccess access) => _commands.values
+      .where((WoCommand<Object> c) => c.use == WoCommandUse.automatic && access.includes(c.access));
 
   void _executed(WoCommand<Object> command, Map<String, Object?> params) {
     for (final WoCommandListener listener in List<WoCommandListener>.of(_executeListeners)) {

@@ -2905,8 +2905,23 @@ Order decided on 2026-12-24, by the user.
     table styles or cell formatting by id (they work after `doc.select`); no
     merged cells when a table is inserted; no list of the windows and none of
     the files in a store
-  - For the MCP server: which folders and which windows a client may use, and
-    whether the user confirms; how a client reaches wxoffice in a browser
+- ☑ M13.5 Levels of access for programs (2026-12-24, decided by the user)
+  - Level 0 `read`: reads the open document. Level 1 `edit` (what a program
+    gets if nothing else is chosen): changes it, too; the user sees it, can
+    undo it and saves it or not, so no change is confirmed one by one. Level 2
+    `files`: opens, creates, saves and exports, only in the folders the user
+    has chosen (`..` and links out of them are refused); a document may
+    always be saved into its own file.
+  - `WoGrant` (level and folders) is given with every
+    `WoCommandRegistry.call`; `WoCommand.access` is the level a command
+    needs; `commandsFor(level)` is the tool list. What is not allowed is
+    refused (`not_allowed`), not only left out of the list. `file.folders`
+    tells the folders; where the document lies is told from level 2 on.
+  - Tested in a real window in Flutter (`program_commands_test.dart`); not
+    tried in the browser or in Native.
+  - Open: the user interface to choose level and folders comes with the
+    connection. It must say that a cloud model gets the text of the document
+    (the start page says that nothing is sent to a server).
 
 ## M14 — Tracked changes ☐
 A large project of its own (2026-12-24, by the user), after the comments:
@@ -2921,7 +2936,21 @@ Best there before an AI works on important documents.
   several windows on the desktop: one window per frame, with title, size
   and position (until then: pages in one window)
 - Translations (gettext-like, in wxoffice; see Decisions)
-- MCP server on the command layer (see M13.4)
+- An agent beside wxoffice (goal of the user, 2026-12-24: in the browser
+  wxoffice at the left, an agent at the right). All ways use the command layer
+  (M13.4) and the levels (M13.5). Proposed, not decided:
+  1. A chat pane in wxoffice that calls a model itself, with the commands as
+     its tools: no MCP and nothing to install, the same in all ports and
+     browsers. Needs an API key of the user (kept in the browser) or a model on
+     the user's computer.
+  2. An MCP server for agents outside (Claude Code, Claude Desktop): a small
+     local program that speaks MCP to the agent and WebSocket to the page,
+     which connects to it on localhost with a code the user confirms. In
+     Native the program can be wxoffice itself. Here the windows matter: the
+     agent gets the one that the user has connected.
+  3. WebMCP (`document.modelContext`): the page offers its tools to the agent
+     of the browser. As of 2026-12 an origin trial in Chrome with a changing
+     interface and hardly an agent that uses it; a thin adapter later.
 - Cloud storage: Google Drive, OneDrive (REST/OAuth); iCloud via the file system only
 - Complex scripts (Arabic, Indic) with text shaping
 - WASM as the web target

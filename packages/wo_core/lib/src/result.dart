@@ -20,6 +20,9 @@ enum WoCommandError {
   /// The command has no function yet.
   notImplemented('not_implemented'),
 
+  /// The user has not allowed the program to do this ([WoGrant]).
+  notAllowed('not_allowed'),
+
   /// What the parameters name (a paragraph, a comment, a file) is not there.
   notFound('not_found'),
 
@@ -96,13 +99,13 @@ enum WoCommandUse {
 ///   id: 'doc.count',
 ///   label: 'Count',
 ///   specs: const <WoParamSpec>[WoParamSpec('text', WoParamType.string)],
-///   isReadOnly: true,
+///   access: WoAccess.read,
 ///   run: (WoParamReader p) => <String, Object?>{'count': count(p.string('text'))},
 /// ));
-/// final WoCommandResult result = await registry.call('doc.count', <String, Object?>{'text': 'a'});
+/// final WoCommandResult result = await registry.call('doc.count', <String, Object?>{'text': 'a'}, grant: WoGrant.read);
 /// ```
 class WoDataCommand extends WoCommand<WoParamReader> {
-  /// Creates the command. [isReadOnly]: it changes nothing.
+  /// Creates the command.
   WoDataCommand({
     required super.id,
     required super.label,
@@ -110,17 +113,15 @@ class WoDataCommand extends WoCommand<WoParamReader> {
     required FutureOr<Map<String, Object?>> Function(WoParamReader params) run,
     super.description,
     super.isEnabled,
-    this.isReadOnly = false,
+    super.access,
   })  : _run = run,
         super(codec: _WoReaderCodec(specs), execute: (WoParamReader params) => run(params));
 
   final FutureOr<Map<String, Object?>> Function(WoParamReader params) _run;
 
   @override
-  final bool isReadOnly;
-
-  @override
-  FutureOr<Map<String, Object?>> _runJson(Map<String, Object?> json) => _run(codec.decode(WoParamReader(id, json)));
+  FutureOr<Map<String, Object?>> _runJson(Map<String, Object?> json, WoGrant grant) =>
+      _run(codec.decode(WoParamReader(id, json, grant: grant)));
 }
 
 class _WoReaderCodec extends WoParamCodec<WoParamReader> {

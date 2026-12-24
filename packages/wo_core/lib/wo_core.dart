@@ -30,6 +30,7 @@ export 'src/strings.dart';
 
 import 'src/strings.dart';
 
+part 'src/access.dart';
 part 'src/command.dart';
 part 'src/params.dart';
 part 'src/registry.dart';

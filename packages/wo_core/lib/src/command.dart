@@ -53,6 +53,7 @@ class WoCommand<P extends Object> {
     this.shortcut,
     this.icon,
     this.use = WoCommandUse.automatic,
+    this.access = WoAccess.edit,
     bool Function()? isEnabled,
     bool Function()? isChecked,
   })  : _execute = execute,
@@ -91,8 +92,11 @@ class WoCommand<P extends Object> {
   /// Whether programs can use the command.
   final WoCommandUse use;
 
-  /// Whether the command is known to change nothing.
-  bool get isReadOnly => false;
+  /// The level a program needs for the command.
+  final WoAccess access;
+
+  /// Whether the command changes nothing.
+  bool get isReadOnly => access == WoAccess.read;
 
   final void Function(P params) _execute;
   final bool Function()? _isEnabled;
@@ -120,8 +124,8 @@ class WoCommand<P extends Object> {
   }
 
   /// Executes the command for [WoCommandRegistry.call] and returns its data.
-  FutureOr<Map<String, Object?>> _runJson(Map<String, Object?> json) {
-    final WoParamReader reader = WoParamReader(id, json);
+  FutureOr<Map<String, Object?>> _runJson(Map<String, Object?> json, WoGrant grant) {
+    final WoParamReader reader = WoParamReader(id, json, grant: grant);
     codec.check(reader);
     _execute(codec.decode(reader));
     return const <String, Object?>{};

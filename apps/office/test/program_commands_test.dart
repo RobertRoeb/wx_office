@@ -41,8 +41,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
+    final Directory outside = Directory.systemTemp.createTempSync('wo_outside_');
+    addTearDown(() => outside.deleteSync(recursive: true));
+    final WoGrant all = WoGrant(WoAccess.files, folders: <WoFolder>[(place: 'computer', path: folder.path)]);
+    WoGrant grant = all;
+
     Future<WoCommandResult> run(String id, [Json json = const <String, Object?>{}]) =>
-        frame.commands.call(id, json);
+        frame.commands.call(id, json, grant: grant);
     Future<Json> call(String id, [Json json = const <String, Object?>{}]) async {
       final WoCommandResult result = await run(id, json);
       expect(result.isOk, isTrue, reason: '$id: ${result.message}');
@@ -96,6 +101,42 @@ void main() {
     expect((await run('file.open_path', <String, Object?>{'path': '${folder.path}/c.docx'})).error, WoCommandError.notFound);
     expect((await run('file.open_path', <String, Object?>{'path': '${folder.path}/b.docx'})).error, WoCommandError.failed);
     await call('file.save_to', <String, Object?>{'path': '${folder.path}/b.docx', 'overwrite': true});
+
+    // only in the folder, also through links and ..
+    File('${outside.path}/o.docx').writeAsBytesSync(document().save());
+    Link('${folder.path}/link').createSync(outside.path);
+    Link('${folder.path}/l.docx').createSync('${outside.path}/o.docx');
+    for (final String at in <String>[
+      '${outside.path}/o.docx',
+      '${folder.path}/link/o.docx',
+      '${folder.path}/l.docx',
+      '${folder.path}/../${outside.path.split('/').last}/o.docx',
+      '${folder.path}x/o.docx',
+      '${folder.path}/link/new/o.docx',
+    ]) {
+      for (final String command in <String>['file.open_path', 'file.save_to', 'file.export_pdf_to']) {
+        // (l.docx.pdf would be a new file in the folder)
+        if (command == 'file.export_pdf_to' && at.endsWith('/l.docx')) continue;
+        expect((await run(command, <String, Object?>{'path': at, if (command != 'file.open_path') 'overwrite': true})).error,
+            WoCommandError.notAllowed, reason: '$command $at');
+      }
+    }
+    expect(outside.listSync(), hasLength(1));
+    expect(((await call('file.folders'))['folders']! as List<Object?>).single,
+        <String, Object?>{'place': 'computer', 'path': folder.path});
+
+    // the levels below do nothing with files, and do not see where they are
+    expect((await call('doc.info')).containsKey('location'), isTrue);
+    grant = WoGrant.edit;
+    expect((await call('doc.info')).containsKey('location'), isFalse);
+    for (final WoCommand<Object> c in frame.commands.commandsFor(WoAccess.files)) {
+      if (c.id.startsWith('file.')) expect((await run(c.id)).error, WoCommandError.notAllowed, reason: c.id);
+    }
+    grant = WoGrant.read;
+    expect((await run('format.bold')).error, WoCommandError.notAllowed);
+    expect(frame.commands.commandsFor(WoAccess.read).every((WoCommand<Object> c) => c.id.startsWith('doc.')), isTrue);
+    await call('doc.read');
+    grant = all;
 
     await call('file.export_pdf_to', <String, Object?>{'path': '${folder.path}/a.pdf'});
     expect(File('${folder.path}/a.pdf').readAsStringSync(encoding: latin1).startsWith('%PDF'), isTrue);

@@ -181,7 +181,10 @@ class _WoNoParamsCodec extends WoParamCodec<WoNoParams> {
 class WoParamReader {
   /// Creates a reader of [json] for the command [commandId] (used in error
   /// messages).
-  WoParamReader(this.commandId, this.json);
+  WoParamReader(this.commandId, this.json, {this.grant});
+
+  /// What the program that calls the command may do; null if it is no program.
+  final WoGrant? grant;
 
   /// The command whose parameters are read.
   final String commandId;

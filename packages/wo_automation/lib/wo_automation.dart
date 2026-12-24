@@ -7,9 +7,9 @@
 /// ```dart
 /// final WoCommandRegistry registry = WoCommandRegistry()
 ///   ..addAll(woDocumentCommands(WoHistoryHost(WoHistory(document))));
-/// final WoCommandResult found = await registry.call('doc.find', <String, Object?>{'text': 'lake'});
+/// final WoCommandResult found = await registry.call('doc.find', <String, Object?>{'text': 'lake'}, grant: WoGrant.edit);
 /// await registry.call('doc.insert_paragraphs',
-///     <String, Object?>{'after': '1A2B3C4D', 'text': 'Results', 'style': 'Heading 1'});
+///     <String, Object?>{'after': '1A2B3C4D', 'text': 'Results', 'style': 'Heading 1'}, grant: WoGrant.edit);
 /// ```
 ///
 /// | Term | Meaning |
@@ -19,6 +19,7 @@
 /// | version | a number for the state of the document; an edit that is given an old one is refused (`conflict`) |
 /// | lengths | in points |
 ///
+/// The commands that read need [WoAccess.read], the others [WoAccess.edit].
 /// Every edit is one step for Undo, or changes nothing if it fails.
 library;
 

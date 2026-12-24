@@ -22,13 +22,13 @@ void main() {
   setUp(() => open(WoDocument.blank(random: Random(1))));
 
   Future<Json> call(String id, [Json json = const <String, Object?>{}]) async {
-    final WoCommandResult result = await registry.call(id, json);
+    final WoCommandResult result = await registry.call(id, json, grant: WoGrant.edit);
     expect(result.isOk, isTrue, reason: '$id: ${result.message}');
     return result.data;
   }
 
   Future<WoCommandError?> error(String id, [Json json = const <String, Object?>{}]) async =>
-      (await registry.call(id, json)).error;
+      (await registry.call(id, json, grant: WoGrant.edit)).error;
 
   String id(int i) => document.paragraphs.elementAt(i).paraId!;
   List<Json> list(Object? value) => (value! as List<Object?>).cast<Json>();
@@ -259,7 +259,7 @@ void main() {
           7 => ('doc.set_list', <String, Object?>{'paragraph': first, 'endParagraph': last, 'kind': 'bullet', 'level': 3}),
           _ => ('doc.insert_table', <String, Object?>{'after': first, 'cells': <Object?>[<Object?>['a', 'b']]}),
         };
-        final WoCommandResult result = await registry.call(command.$1, command.$2);
+        final WoCommandResult result = await registry.call(command.$1, command.$2, grant: WoGrant.edit);
         // refused by the model, or by nothing else
         if (result.isOk) {
           done++;

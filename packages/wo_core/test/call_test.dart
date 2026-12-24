@@ -12,7 +12,7 @@ void main() {
           id: 'doc.repeat',
           label: 'Repeat',
           description: 'Repeats a text',
-          isReadOnly: true,
+          access: WoAccess.read,
           specs: const <WoParamSpec>[
             WoParamSpec('text', WoParamType.string, values: <String>['a', 'b']),
             WoParamSpec('times', WoParamType.integer, required: false, minimum: 1, maximum: 9),
@@ -36,9 +36,9 @@ void main() {
   });
 
   Future<Object?> call(String id, [Map<String, Object?> json = const <String, Object?>{}]) async =>
-      (await registry.call(id, json)).toJson();
+      (await registry.call(id, json, grant: WoGrant.edit)).toJson();
   Future<WoCommandError?> error(String id, [Map<String, Object?> json = const <String, Object?>{}]) async =>
-      (await registry.call(id, json)).error;
+      (await registry.call(id, json, grant: WoGrant.edit)).error;
 
   test('data comes back, also of a command that waits', () async {
     expect(await call('doc.repeat', <String, Object?>{'text': 'a'}), <String, Object?>{'text': 'aa'});
@@ -83,12 +83,34 @@ void main() {
   });
 
   test('the description of a command', () {
-    expect(registry.automaticCommands.map((WoCommand<Object> c) => c.id), isNot(contains('file.ask')));
+    expect(registry.commandsFor(WoAccess.edit).map((WoCommand<Object> c) => c.id), isNot(contains('file.ask')));
     final Map<String, Object?> json = registry.find('doc.repeat')!.toJson();
     expect(json['readOnly'], isTrue);
     final Map<String, Object?> schema = json['parameters']! as Map<String, Object?>;
     expect(schema['required'], <String>['text']);
     expect((schema['properties']! as Map<String, Object?>)['times'],
         <String, Object?>{'type': 'integer', 'minimum': 1, 'maximum': 9});
+  });
+
+  test('a program does what the user has allowed', () async {
+    registry.add(WoDataCommand(
+        id: 'file.write',
+        label: 'Write',
+        access: WoAccess.files,
+        specs: const <WoParamSpec>[],
+        run: (WoParamReader p) => <String, Object?>{'folders': p.grant!.folders.length}));
+    const Map<String, Object?> none = <String, Object?>{};
+    Future<WoCommandError?> as(WoGrant grant, String id, [Map<String, Object?> json = none]) async =>
+        (await registry.call(id, json, grant: grant)).error;
+    expect(await as(WoGrant.read, 'doc.repeat', <String, Object?>{'text': 'a'}), isNull);
+    expect(await as(WoGrant.read, 'edit.nothing'), WoCommandError.notAllowed);
+    expect(await as(WoGrant.edit, 'edit.nothing'), isNull);
+    expect(await as(WoGrant.edit, 'file.write'), WoCommandError.notAllowed);
+    expect(await as(const WoGrant(WoAccess.files), 'file.write'), isNull);
+    expect(executed, <String>['nothing']);
+    List<String> ids(WoAccess access) => <String>[for (final WoCommand<Object> c in registry.commandsFor(access)) c.id];
+    expect(ids(WoAccess.read), <String>['doc.repeat']);
+    expect(ids(WoAccess.edit), isNot(contains('file.write')));
+    expect(ids(WoAccess.files), containsAll(<String>['doc.repeat', 'edit.nothing', 'file.write']));
   });
 }

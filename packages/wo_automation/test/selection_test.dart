@@ -26,7 +26,7 @@ void main() {
   late WoCommandRegistry registry;
 
   Future<void> call(String id, [Map<String, Object?> json = const <String, Object?>{}]) async {
-    final WoCommandResult result = await registry.call(id, json);
+    final WoCommandResult result = await registry.call(id, json, grant: WoGrant.edit);
     expect(result.isOk, isTrue, reason: '$id: ${result.message}');
   }
 
@@ -74,9 +74,9 @@ void main() {
   });
 
   test('is told', () async {
-    final Map<String, Object?> data = (await registry.call('doc.selection')).data;
+    final Map<String, Object?> data = (await registry.call('doc.selection', <String, Object?>{}, grant: WoGrant.edit)).data;
     expect(data['anchor'], <String, Object?>{'paragraph': id(1), 'offset': 4});
     expect(data['caret'], <String, Object?>{'paragraph': id(1), 'offset': 7});
-    expect((await registry.call('doc.redo')).error, WoCommandError.notEnabled);
+    expect((await registry.call('doc.redo', <String, Object?>{}, grant: WoGrant.edit)).error, WoCommandError.notEnabled);
   });
 }

@@ -12,7 +12,7 @@ class _ReadCommands extends _DocumentCommands {
           label: id,
           description: description,
           specs: specs,
-          isReadOnly: true,
+          access: WoAccess.read,
           run: (WoParamReader p) {
             _ensureIds();
             return <String, Object?>{...run(p), 'version': history.version};
@@ -24,7 +24,7 @@ class _ReadCommands extends _DocumentCommands {
       description: 'The text itself (body, if left out), the headers and footers, or the footnotes and endnotes');
 
   List<WoCommand<Object>> create() => <WoCommand<Object>>[
-        _read('doc.info', 'Name, size, page and state of the document', const <WoParamSpec>[], (_) => _info()),
+        _read('doc.info', 'Name, size, page and state of the document', const <WoParamSpec>[], _info),
         _read('doc.outline', 'The headings of the document with their levels', const <WoParamSpec>[],
             (_) => <String, Object?>{
                   'headings': <Object?>[
@@ -67,11 +67,13 @@ class _ReadCommands extends _DocumentCommands {
                 }),
       ];
 
-  Map<String, Object?> _info() {
+  Map<String, Object?> _info(WoParamReader p) {
     final WoSectionProperties page = document.sections.first.properties;
     double? length(int? twips) => twips == null ? null : _points(twips);
     return <String, Object?>{
-      ...host.documentInfo,
+      for (final MapEntry<String, Object?> e in host.documentInfo.entries)
+        // (the folders of the user are only for programs that work with files)
+        if (e.key != 'location' || (p.grant?.access.includes(WoAccess.files) ?? true)) e.key: e.value,
       'paragraphs': document.paragraphs.length,
       'sections': document.sections.length,
       'comments': document.commentThreads.length,

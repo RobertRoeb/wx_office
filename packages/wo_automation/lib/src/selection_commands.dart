@@ -13,7 +13,7 @@ class _SelectionCommands extends _DocumentCommands {
             label: 'doc.selection',
             description: 'What the user has selected, or where the caret is (both ends the same)',
             specs: const <WoParamSpec>[],
-            isReadOnly: true,
+            access: WoAccess.read,
             run: (WoParamReader p) {
               _ensureIds();
               final WoTextSelection? s = _window.selection;

@@ -6,6 +6,8 @@ import 'dart:async';
 import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
 
+import 'real_path.dart';
+
 /// What [woFileCommands] need from the window.
 abstract interface class WoProgramFileHost {
   /// Reads [file] and shows it: in this window if it shows an untouched new
@@ -33,7 +35,7 @@ abstract interface class WoProgramFileHost {
 /// storage. Throws a [WoCommandException] if there is none.
 WxFileStoreFile woFileAt(String path, {String? place}) {
   if (path.trim().isEmpty) throw const WoCommandException('the path is empty');
-  final String at = place ?? (wxIsWeb() ? 'browser' : 'computer');
+  final String at = place ?? woPlaces().first;
   if (!woPlaces().contains(at)) {
     throw WoCommandException('there is no place "$at" here (there are ${woPlaces().join(', ')})', WoCommandError.notFound);
   }
@@ -57,12 +59,44 @@ List<String> woPlaces() => <String>[
         if (store.isAvailable()) store.getName(),
     ];
 
+/// Whether the file [path] in [place] (see [woFileAt]) is in one of the
+/// folders of [grant], also when symbolic links are followed. Paths with `..`
+/// never are.
+bool woIsAllowed(WoGrant grant, String path, {String? place}) {
+  final String at = place ?? woPlaces().first;
+  List<String>? parts(String path) {
+    final List<String> result = <String>[
+      for (final String part in (at == 'computer' ? woRealPath(path) : path).split(RegExp(wxIsWeb() ? '/' : r'[\\/]')))
+        if (part.isNotEmpty && part != '.') part,
+    ];
+    return result.contains('..') ? null : result;
+  }
+
+  // (before the links are followed, which would resolve them)
+  if (path.split(RegExp(r'[\\/]')).contains('..')) return false;
+  final List<String>? file = parts(path);
+  if (file == null) return false;
+  for (final WoFolder folder in grant.folders) {
+    if (folder.place != at) continue;
+    final List<String>? inside = parts(folder.path);
+    if (inside == null || file.length <= inside.length) continue;
+    bool same = true;
+    for (int i = 0; i < inside.length; i++) {
+      same = same && inside[i] == file[i];
+    }
+    if (same) return true;
+  }
+  return false;
+}
+
 /// Whether both are the same file.
 bool woIsSameFile(WxFileStoreFile a, WxFileStoreFile b) =>
     a.path == b.path && a.store.runtimeType == b.store.runtimeType && a.store.getName() == b.store.getName();
 
 /// The commands on files for programs: `file.open_path`, `file.create`,
-/// `file.save_to` and `file.export_pdf_to`.
+/// `file.save_to`, `file.export_pdf_to` and `file.folders`. They need
+/// [WoAccess.files], and files are read and written only in the folders of the
+/// [WoGrant].
 List<WoCommand<Object>> woFileCommands(WoProgramFileHost host) {
   const WoParamSpec path = WoParamSpec('path', WoParamType.string, description: 'Absolute path of the file');
   const WoParamSpec place = WoParamSpec('place', WoParamType.string,
@@ -70,13 +104,20 @@ List<WoCommand<Object>> woFileCommands(WoProgramFileHost host) {
   const WoParamSpec overwrite = WoParamSpec('overwrite', WoParamType.boolean,
       required: false, description: 'Whether another file of this name may be replaced; no if left out');
 
+  void checkFolder(WoParamReader p, String path) {
+    final WoGrant? grant = p.grant;
+    if (grant == null || woIsAllowed(grant, path, place: p.optionalString('place'))) return;
+    throw WoCommandException('the user has not allowed "$path", see file.folders', WoCommandError.notAllowed);
+  }
+
   Future<WxFileStoreFile> target(WoParamReader p, String extension) async {
     final String name = p.string('path');
-    final WxFileStoreFile file =
-        woFileAt(name.toLowerCase().endsWith(extension) ? name : '$name$extension', place: p.optionalString('place'));
+    final String path = name.toLowerCase().endsWith(extension) ? name : '$name$extension';
+    final WxFileStoreFile file = woFileAt(path, place: p.optionalString('place'));
     final WxFileStoreFile? current = host.currentFile;
-    if (p.optionalBoolean('overwrite') ?? false) return file;
     if (current != null && woIsSameFile(file, current)) return file;
+    checkFolder(p, path);
+    if (p.optionalBoolean('overwrite') ?? false) return file;
     if (await file.store.exists(file.path)) {
       throw WoCommandException('${file.path} exists already: give "overwrite" to replace it', WoCommandError.failed);
     }
@@ -88,12 +129,26 @@ List<WoCommand<Object>> woFileCommands(WoProgramFileHost host) {
 
   return <WoCommand<Object>>[
     WoDataCommand(
+        id: 'file.folders',
+        label: 'file.folders',
+        access: WoAccess.files,
+        description: 'The folders in which the user allows to open, save and export files',
+        specs: const <WoParamSpec>[],
+        run: (WoParamReader p) => <String, Object?>{
+              'folders': <Object?>[
+                for (final WoFolder f in p.grant?.folders ?? const <WoFolder>[])
+                  <String, Object?>{'place': f.place, 'path': f.path},
+              ],
+            }),
+    WoDataCommand(
         id: 'file.open_path',
         label: woTrMark('Open'),
+        access: WoAccess.files,
         description: 'Opens a .docx file. "sameWindow" tells whether this window shows it now, or a new one',
         specs: const <WoParamSpec>[path, place],
         run: (WoParamReader p) async {
           final WxFileStoreFile file = woFileAt(p.string('path'), place: p.optionalString('place'));
+          checkFolder(p, p.string('path'));
           if (!await file.store.exists(file.path)) {
             throw WoCommandException('there is no file ${file.path}', WoCommandError.notFound);
           }
@@ -102,12 +157,14 @@ List<WoCommand<Object>> woFileCommands(WoProgramFileHost host) {
     WoDataCommand(
         id: 'file.create',
         label: woTrMark('New document'),
+        access: WoAccess.files,
         description: 'Shows a new empty document; "sameWindow" as with file.open_path',
         specs: const <WoParamSpec>[],
         run: (WoParamReader p) => <String, Object?>{'sameWindow': host.createForProgram()}),
     WoDataCommand(
         id: 'file.save_to',
         label: woTrMark('Save'),
+        access: WoAccess.files,
         description: 'Saves the document as .docx: into its own file, or with a path into that one, which is its '
             'file from then on',
         specs: const <WoParamSpec>[
@@ -127,6 +184,7 @@ List<WoCommand<Object>> woFileCommands(WoProgramFileHost host) {
     WoDataCommand(
         id: 'file.export_pdf_to',
         label: woTrMark('Export as PDF'),
+        access: WoAccess.files,
         description: 'Writes the document as a PDF file',
         specs: const <WoParamSpec>[path, place, overwrite],
         run: (WoParamReader p) async {
