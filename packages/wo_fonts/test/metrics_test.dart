@@ -21,6 +21,18 @@ void main() {
       expect(woFontMetrics('Comic Sans MS'), isNull);
     });
 
+    test('fallback for characters no other font has', () {
+      for (final bool bold in <bool>[false, true]) {
+        final WoFontMetrics m = woFallbackMetrics(bold: bold);
+        expect((m.family, m.bold, m.italic), ('DejaVu Sans', bold, false));
+        expect('⇒∈⊂₽∀☐✓'.runes.every(m.hasCharacter), isTrue);
+        expect(m.hasCharacter(0x41), isFalse); // no letters
+        expect(m.hasCharacter(0x628), isFalse); // Arabic is not shaped
+      }
+      // so a document font of that name is not measured with it
+      expect(woFontMetrics('DejaVu Sans'), isNull);
+    });
+
     test('Microsoft fonts map to their substitutes', () {
       expect(woFontMetrics('Calibri')!.family, 'Carlito');
       expect(woFontMetrics('Cambria', bold: true)!.family, 'Caladea');
@@ -34,7 +46,7 @@ void main() {
       expect(sans.advanceOf(0x41), 1366); // A
       expect(sans.advanceOf(0x20), 569); // space
       expect(sans.hasCharacter(0x4E00), isFalse);
-      expect(sans.advanceOf(0x4E00), sans.missingAdvance);
+      expect(sans.advanceOf(0x4E00), sans.unitsPerEm);
       final WoFontMetrics mono = woFontMetrics('Courier New', italic: true)!;
       for (final int c in 'iW mÄ€'.runes) {
         expect(mono.advanceOf(c), 1229);

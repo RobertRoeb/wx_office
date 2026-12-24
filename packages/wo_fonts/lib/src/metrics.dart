@@ -126,11 +126,23 @@ class WoFontMetrics {
   /// the font has no glyph for it. Special spaces and hyphens the font lacks
   /// have the width of the normal ones, with which they are drawn (as
   /// `WxPDFTrueTypeFont` of wxDart does): U+2011 is missing in all bundled
-  /// fonts, U+00A0 in Carlito. Combining accents have no width.
+  /// fonts, U+00A0 in Carlito. Combining accents have no width,
+  /// Chinese, Japanese and Korean characters that of the font size.
   int advanceOf(int codePoint) =>
       _advances[codePoint] ??
       _advances[shownAs(codePoint)] ??
-      (woIsCombiningMark(codePoint) ? 0 : missingAdvance);
+      (woIsCombiningMark(codePoint) ? 0 : (_isFullWidth(codePoint) ? unitsPerEm : missingAdvance));
+
+  // Chinese, Japanese and Korean characters: as wide as high in all fonts.
+  static bool _isFullWidth(int c) =>
+      (c >= 0x1100 && c <= 0x115F) ||
+      (c >= 0x2E80 && c <= 0xA4CF && c != 0x303F) ||
+      (c >= 0xAC00 && c <= 0xD7A3) ||
+      (c >= 0xF900 && c <= 0xFAFF) ||
+      (c >= 0xFE30 && c <= 0xFE6F) ||
+      (c >= 0xFF00 && c <= 0xFF60) ||
+      (c >= 0xFFE0 && c <= 0xFFE6) ||
+      (c >= 0x20000 && c <= 0x3FFFD);
 
   /// [text] as this font draws it: letters with combining accents as one
   /// character where the font has it ([woCompose]).
@@ -192,8 +204,8 @@ class WoFontMetrics {
   /// form that [decode] reads. Used by `tool/extract_metrics.dart`.
   ///
   /// Only characters for which [include] returns true are taken (all if
-  /// null).
-  static Uint8List encode(WoTrueTypeFont font, {bool Function(int codePoint)? include}) {
+  /// null), and the pair kerning only if [kerning] is true.
+  static Uint8List encode(WoTrueTypeFont font, {bool Function(int codePoint)? include, bool kerning = true}) {
     final Map<int, int> characters = <int, int>{
       for (final MapEntry<int, int> e in font.characterMap.entries)
         if (include == null || include(e.key)) e.key: e.value,
@@ -237,7 +249,8 @@ class WoFontMetrics {
     }
 
     // Kerning by character, grouped into classes of equal rows/columns.
-    final Map<(int, int), int> glyphPairs = font.kerningPairs(characters.values.toSet());
+    final Map<(int, int), int> glyphPairs =
+        kerning ? font.kerningPairs(characters.values.toSet()) : <(int, int), int>{};
     final Map<int, List<int>> charsOfGlyph = <int, List<int>>{};
     for (final int c in codes) {
       charsOfGlyph.putIfAbsent(characters[c]!, () => <int>[]).add(c);

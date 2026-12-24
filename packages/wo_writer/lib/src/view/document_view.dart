@@ -1900,7 +1900,14 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     // (text drawn with a graphics context is not enlarged on touch
     // devices, unlike the text of controls).
     final double size = box.fontSize * 10 * _zoom / _twipsPerPixel;
-    final (WxFont font, double ascent) = _font(dc, box.metrics, size, format.bold, format.italic);
+    WoFontMetrics face = box.metrics;
+    bool italic = format.italic;
+    if (identical(face, woFallbackMetrics(bold: format.bold))) {
+      // upright as in the PDF; emoji in colour, from the system
+      italic = false;
+      if (box.text.runes.any((int c) => c >= 0x1F300)) face = woFontMetrics('Arial', bold: format.bold)!;
+    }
+    final (WxFont font, double ascent) = _font(dc, face, size, format.bold, italic);
     gc.setFont(font, colour);
     // drawText takes the top of the text; the layout gives the baseline.
     final double top = baseline - ascent;

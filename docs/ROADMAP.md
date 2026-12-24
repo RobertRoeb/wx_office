@@ -55,9 +55,15 @@ documents without losing anything, with identical layout in all three ports.
       the line keeps the height of the font itself, as measured in Word
       (`woLayoutLineMetrics`). They are about a tenth narrower than in
       Cambria, so lines with much Greek may break later than in Word.
-    - Characters in no bundled font (⇒ ∈ ⊂ ₽, CJK, emoji): the view shows
-      them in a font of the system, not always in the right width; the PDF
-      shows an empty box or nothing.
+    - ☑ Characters in none of these fonts (⇒ ∈ ⊂ ₽ ☐ ✓, Georgian,
+      Armenian, …) were an empty box or nothing in the PDF: they come from
+      DejaVu Sans (regular and bold, 1.4 MB, loaded when needed;
+      `woFallbackMetrics`, 14 KB of metrics). wxDart has fallback fonts for
+      all its PDFs (`WxPDFFont.fallbacks`, `registerFallbackFont()`, for a
+      wxDart PR). Still open: Chinese, Japanese and Korean (no bundled font;
+      a box or nothing in the PDF, a font of the system in the view), emoji
+      black and white in the PDF, right to left scripts (not shaped, Arabic
+      left out). Word makes some lines with such symbols a little higher.
     - ☑ Combining accents (e + U+0301) stood beside their letter in the
       PDF, or were a box (Carlito and Caladea have none). `woCompose` in
       `wo_fonts` makes é of them where the font has it; a letter and its

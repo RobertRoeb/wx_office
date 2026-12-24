@@ -18,7 +18,8 @@ import 'package:wo_fonts/wo_fonts.dart';
 /// A character that this font lacks is measured (and drawn) with another
 /// bundled font that has it: Caladea has neither Greek nor Cyrillic letters,
 /// which Cambria has, so they come from Liberation Serif. They are about a
-/// tenth narrower than in Cambria. The height of the line stays that of the
+/// tenth narrower than in Cambria. Symbols that none of them has come from
+/// DejaVu Sans ([woFallbackMetrics]). The height of the line stays that of the
 /// font itself, see [woLayoutLineMetrics].
 WoFontMetrics woLayoutMetrics(WoRunFormat format, int codePoint) {
   final WoFontMetrics metrics = _metricsOf(codePoint < 0x80 ? format.font : format.fontOther, format);
@@ -30,6 +31,8 @@ WoFontMetrics woLayoutMetrics(WoRunFormat format, int codePoint) {
     if (_has(other, codePoint)) return other;
     first ??= other;
   }
+  final WoFontMetrics symbols = woFallbackMetrics(bold: format.bold);
+  if (_has(symbols, codePoint)) return symbols;
   // No bundled font has it, the viewer draws it with a font of the system:
   // the boxes that Caladea and Carlito have for missing characters are too
   // narrow (0.22 and 0.5 em), those of the Liberation fonts are not.
@@ -50,6 +53,8 @@ WoFontMetrics woLayoutClusterMetrics(WoRunFormat format, String cluster) {
     final WoFontMetrics other = woFontMetrics(family, bold: format.bold, italic: format.italic)!;
     if (hasAll(other)) return other;
   }
+  final WoFontMetrics symbols = woFallbackMetrics(bold: format.bold);
+  if (hasAll(symbols)) return symbols;
   return woLayoutMetrics(format, letter);
 }
 

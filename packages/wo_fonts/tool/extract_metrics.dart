@@ -3,7 +3,8 @@
 //   dart run tool/extract_metrics.dart [FONT_DIR]
 //
 // FONT_DIR holds the .ttf files of Liberation Sans/Serif/Mono, Carlito and
-// Caladea (default: the fonts of LibreOffice on macOS). Writes
+// Caladea and DejaVu Sans, of which only the characters are taken that the
+// others lack (default: the fonts of LibreOffice on macOS). Writes
 // lib/src/metrics.g.dart.
 
 import 'dart:convert';
@@ -20,6 +21,27 @@ const List<String> _families = <String>[
 
 const List<String> _styles = <String>['Regular', 'Bold', 'Italic', 'BoldItalic'];
 
+bool _isMark(int c) => c >= 0x300 && c <= 0x36F;
+
+// Not shaped nor reversed yet: missing characters are better than wrong text.
+bool _isRightToLeft(int c) =>
+    (c >= 0x590 && c <= 0x8FF) ||
+    (c >= 0xFB1D && c <= 0xFDFF) ||
+    (c >= 0xFE70 && c <= 0xFEFE) ||
+    (c >= 0x10800 && c <= 0x10FFF) ||
+    (c >= 0x1E800 && c <= 0x1EFFF);
+
+bool _isPrivate(int c) => (c >= 0xE000 && c <= 0xF8FF) || c >= 0xF0000;
+
+void _write(StringBuffer out, String key, Uint8List table) {
+  out.writeln("  '$key':");
+  final String b64 = base64.encode(table);
+  for (int i = 0; i < b64.length; i += 72) {
+    final int end = i + 72 < b64.length ? i + 72 : b64.length;
+    out.writeln("      '${b64.substring(i, end)}'${end == b64.length ? ',' : ''}");
+  }
+}
+
 void main(List<String> args) {
   final String dir = args.isEmpty ? _defaultDir : args.first;
   final StringBuffer out = StringBuffer()
@@ -28,12 +50,13 @@ void main(List<String> args) {
     ..writeln('// Advance widths, pair kerning and vertical metrics of the fonts below,')
     ..writeln('// in the binary form of WoFontMetrics.encode(), base64 encoded.')
     ..writeln('// Liberation and Carlito: SIL Open Font License 1.1; Caladea: Apache')
-    ..writeln('// License 2.0. These are measurements, not the fonts themselves.')
+    ..writeln('// License 2.0; DejaVu Sans: Bitstream Vera and Arev licences. These are measurements, not the fonts themselves.')
     ..writeln()
     ..writeln("part of '../wo_fonts.dart';")
     ..writeln()
     ..writeln('const Map<String, String> _woMetricTables = <String, String>{');
   int total = 0;
+  final Set<int> known = <int>{};
   for (final String family in _families) {
     for (final String style in _styles) {
       final File file = File('$dir/$family-$style.ttf');
@@ -63,14 +86,25 @@ void main(List<String> args) {
       });
       total += table.length;
       final String key = woMetricKey(font.familyName, bold: font.isBold, italic: font.isItalic);
-      out.writeln("  '$key':");
-      final String b64 = base64.encode(table);
-      for (int i = 0; i < b64.length; i += 72) {
-        final int end = i + 72 < b64.length ? i + 72 : b64.length;
-        out.writeln("      '${b64.substring(i, end)}'${end == b64.length ? ',' : ''}");
-      }
+      _write(out, key, table);
+      known.addAll(font.characterMap.keys);
       stdout.writeln('$key: ${font.characterMap.length} characters, $kerned kerned pairs, ${table.length} bytes');
     }
+  }
+  out
+    ..writeln('};')
+    ..writeln()
+    ..writeln('// Characters that none of the fonts above has, by style.')
+    ..writeln('const Map<String, String> _woFallbackTables = <String, String>{');
+  for (final (String key, String name) in <(String, String)>[('', 'DejaVuSans'), ('b', 'DejaVuSans-Bold')]) {
+    final Uint8List table = WoFontMetrics.encode(
+      WoTrueTypeFont.parse(File('$dir/$name.ttf').readAsBytesSync()),
+      include: (int c) => _isMark(c) || (c >= 0x80 && !known.contains(c) && !_isRightToLeft(c) && !_isPrivate(c)),
+      kerning: false,
+    );
+    total += table.length;
+    _write(out, key, table);
+    stdout.writeln('$name: ${WoFontMetrics.decode(table).characterCount} characters, ${table.length} bytes');
   }
   out.writeln('};');
   File('lib/src/metrics.g.dart').writeAsStringSync(out.toString());

@@ -221,10 +221,16 @@ void main() {
     expect(woLayoutMetrics(calibri, 0x3B1).family, 'Carlito');
     expect(woLayoutMetrics(calibri, 0x2032).family, 'Liberation Sans');
     expect(woLayoutMetrics(calibri, 0x301).advanceOf(0x301), 0);
+    // symbols that only DejaVu Sans has
+    for (final int c in '⇒∈⊂₽☐✓ა'.runes) {
+      expect((woLayoutMetrics(cambria, c).family, woLayoutMetrics(cambria, c).hasCharacter(c)), ('DejaVu Sans', true));
+    }
+    expect(woLayoutMetrics(const WoRunFormat(font: 'Arial', fontOther: 'Arial', bold: true), 0x21D2),
+        same(woFallbackMetrics(bold: true)));
     // in no bundled font: a font of the system draws it, in enough room
     for (final WoRunFormat format in <WoRunFormat>[cambria, calibri]) {
-      final WoFontMetrics none = woLayoutMetrics(format, 0x21D2);
-      expect(none.advanceOf(0x21D2) / none.unitsPerEm, greaterThan(0.7));
+      final WoFontMetrics none = woLayoutMetrics(format, 0x4E2D);
+      expect(none.advanceOf(0x4E2D) / none.unitsPerEm, greaterThan(0.7));
     }
   });
 

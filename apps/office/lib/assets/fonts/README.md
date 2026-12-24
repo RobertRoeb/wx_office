@@ -11,7 +11,13 @@ that most .docx files use, so that lines and pages break as in Word:
 | `Carlito-*.ttf` | Calibri | SIL Open Font License 1.1, `OFL.txt` |
 | `Caladea-*.ttf` | Cambria | Apache License 2.0, `Apache-2.0.txt` |
 
-Each in Regular, Bold, Italic and BoldItalic. Taken unchanged from
+Each in Regular, Bold, Italic and BoldItalic. In addition:
+
+| Files | Used for | Licence |
+| ----- | -------- | ------- |
+| `DejaVuSans.ttf`, `DejaVuSans-Bold.ttf` | symbols and letters that none of the fonts above has (⇒ ∈ ₽ ☐ ✓, Georgian, Armenian, …) | Bitstream Vera and Arev licences, `DejaVu-LICENSE.txt` |
+
+All taken unchanged from
 LibreOffice 24.8.4.2 (`LibreOffice.app/Contents/Resources/fonts/truetype`),
 the same files from which `packages/wo_fonts` measured its metrics
 (`tool/extract_metrics.dart`); when the fonts are updated, the metrics must

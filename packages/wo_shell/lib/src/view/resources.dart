@@ -32,6 +32,9 @@ class WxBundledResources {
     'caladea': 'Caladea',
   };
 
+  // For characters that none of them has, see `woFallbackMetrics` in wo_fonts.
+  static const String _symbols = 'dejavu sans';
+
   // Font files that can be used.
   static final Set<String> _loadedFonts = <String>{};
 
@@ -40,6 +43,8 @@ class WxBundledResources {
   /// file for that family. [family] is the family of the metrics the layout
   /// used ([WoFontMetrics.family]), not the font named in the document.
   static String? fontFile(String family, {bool bold = false, bool italic = false}) {
+    // no italic style
+    if (family.toLowerCase() == _symbols) return bold ? 'fonts/DejaVuSans-Bold.ttf' : 'fonts/DejaVuSans.ttf';
     final String? name = _fontFiles[family.toLowerCase()];
     if (name == null) return null;
     final String style = bold

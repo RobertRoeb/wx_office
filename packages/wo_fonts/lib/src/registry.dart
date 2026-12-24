@@ -36,3 +36,13 @@ WoFontMetrics? woFontMetrics(String family, {bool bold = false, bool italic = fa
   _woDecodedMetrics[key] = metrics;
   return metrics;
 }
+
+/// The metrics of DejaVu Sans for the characters that none of the fonts of
+/// [woMetricFamilies] has: symbols (⇒ ∈ ₽ ☐ ✓), Georgian, Armenian, … It has
+/// no letters of other scripts ([WoFontMetrics.hasCharacter] is false for
+/// them), so [woFontMetrics] does not know the family; and no italic style.
+///
+/// Right to left scripts are left out, as they are not shaped yet. Chinese,
+/// Japanese and Korean are in no bundled font.
+WoFontMetrics woFallbackMetrics({bool bold = false}) => _woDecodedMetrics.putIfAbsent(
+    'fallback|${bold ? 'b' : ''}', () => WoFontMetrics.decode(base64.decode(_woFallbackTables[bold ? 'b' : '']!)));
