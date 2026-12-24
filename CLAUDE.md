@@ -59,7 +59,7 @@ cd packages/wo_layout && dart run tool/golden.dart       # regenerate test/golde
 cd packages/wo_layout && dart run tool/word_compare.dart make /tmp/c.docx   # test document; export it as PDF from Word, then:
 #   swift tool/pdf_lines.swift c.pdf > c.txt && dart run tool/word_compare.dart compare /tmp/c.docx c.txt
 cd packages/wo_docx && dart run wo_docx:roundtrip --out /tmp/rt ../../test/corpus   # round trip check (modes copy, xml, edit, type)
-cd packages/wo_layout && dart run tool/batch.dart --with word DIR   # batch test: every .docx in DIR saved, laid out and compared with Word (quit Word first) or --with libreoffice; build/batch/report.md
+cd packages/wo_layout && dart run tool/batch.dart --with word DIR   # batch test: every .docx in DIR saved, laid out and compared with Word (close all documents in Word first) or --with libreoffice; build/batch/report.md
 cd packages/wo_shell && dart analyze   # likewise wo_writer, wo_paint and apps/office
 
 # choose the port: sources in ../wx_dart if there, otherwise (or with --pub) pub.dev

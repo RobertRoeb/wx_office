@@ -20,8 +20,11 @@ documents without losing anything, with identical layout in all three ports.
     takes Liberation Serif for Aptos in it, we Liberation Sans; same lines
     with the same font) and 4 of 225 lines of `word_compare.dart` (justified
     Calibri: ligatures of LibreOffice, and its own fitting of the last word).
-    **`--with word` (`word_export.applescript`) has
-    never been run**: to be tried first with `test/corpus`.
+  - With Word for Mac (2026-12-24): all 10 corpus files and the document of
+    `word_compare.dart` have the same pages, and the files saved by wxoffice
+    open with the same text. Same lines in all but Doc_03 (one line break
+    in Aptos text, 2 of 12 lines). Damaged files, protected files and dialogs of Word
+    are not tried.
   - Open: real documents from everyday use (30 to 50, from the user); they
     may stay outside the repository.
 - ☑ (2026-12-23) Correctly move/insert/remove trailing or leading space

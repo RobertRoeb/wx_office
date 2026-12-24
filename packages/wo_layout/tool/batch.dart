@@ -14,7 +14,7 @@
 //
 // --with none (the default) does only the first two. The originals are only
 // read: Word and LibreOffice get copies, which are deleted afterwards.
-// With --with word, Word must not be running, so that no open document is
+// With --with word, Word must have no document open, so that none is
 // touched; macOS only (word_export.applescript, pdf_lines.swift).
 //
 // Writes report.md and report.json to DIR (default build/batch, not in git).
@@ -400,12 +400,13 @@ typedef _Export = ({String text, List<VisualLine> lines, int pages});
 
 /// Word or LibreOffice: opens a document, gives its text and its lines.
 class _Engine {
-  _Engine._(this.name, this._work, this._pdfLines, this._temp);
+  _Engine._(this.name, this._work, this._pdfLines, this._temp, this._quitWord);
 
   final String name;
   final Directory _work; // copies for the program
   final Directory _temp; // of this tool
   final String _pdfLines;
+  final bool _quitWord; // not if the user started it
   int _count = 0;
   bool _givenUp = false;
   final List<String> _profiles = <String>[]; // of LibreOffice, not in use
@@ -416,8 +417,17 @@ class _Engine {
     if (!Platform.isMacOS) _stop('--with $name works on macOS only');
     final Directory temp = Directory.systemTemp.createTempSync('wxoffice_batch');
     Directory work = temp;
+    bool quitWord = true;
     if (name == 'word') {
-      if (_wordRuns()) _stop('Word is running: quit it first, so that no open document is touched');
+      if (_wordRuns()) {
+        final ProcessResult count = Process.runSync('osascript', <String>[
+          '-e',
+          'with timeout of 20 seconds\ntell application "Microsoft Word" to return count of documents\nend timeout',
+        ]);
+        if (count.exitCode != 0) _stop('Word does not answer: ${count.stderr}');
+        if ((count.stdout as String).trim() != '0') _stop('Word has documents open: close them first, so that none is touched');
+        quitWord = false;
+      }
       // Word opens files in its own folder without asking for access.
       final Directory home =
           Directory('${Platform.environment['HOME']}/Library/Containers/com.microsoft.Word/Data/Documents');
@@ -429,7 +439,7 @@ class _Engine {
     final String pdfLines = '${temp.path}/pdf_lines';
     final ProcessResult compiled = Process.runSync(
         'swiftc', <String>['-O', Platform.script.resolve('pdf_lines.swift').toFilePath(), '-o', pdfLines]);
-    final _Engine engine = _Engine._(name == 'word' ? 'Word' : 'LibreOffice', work, pdfLines, temp);
+    final _Engine engine = _Engine._(name == 'word' ? 'Word' : 'LibreOffice', work, pdfLines, temp, quitWord);
     if (compiled.exitCode != 0) {
       await engine.stop();
       _stop('swiftc: ${compiled.stderr}');
@@ -511,7 +521,7 @@ class _Engine {
   /// Quits Word (started by this tool) if it has no document open, and
   /// deletes the copies.
   Future<void> stop() async {
-    if (name == 'Word' && !_givenUp && _wordRuns()) {
+    if (name == 'Word' && _quitWord && !_givenUp && _wordRuns()) {
       Process.runSync('osascript', <String>[
         '-e',
         'tell application "Microsoft Word" to if (count of documents) is 0 then quit saving no',

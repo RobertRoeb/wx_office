@@ -15,6 +15,8 @@ on run argv
 			open (POSIX file docPath)
 			if (count of documents) is not countBefore + 1 then error "Word did not open the document"
 			set d to active document
+			-- never touch a document that someone else opened meanwhile
+			if docPath does not end with ("/" & (name of d)) then error "another document is in front"
 			try
 				set t to content of text object of d
 				if pdfPath is not "-" then save as d file name pdfPath file format format PDF
