@@ -228,13 +228,7 @@ def rich(s, rpr=''):
         if token.startswith(('^{', '_{')):
             pr += f'<w:vertAlign w:val="{"superscript" if token[0] == "^" else "subscript"}"/>'
             token = token[2:-1]
-        # Greek in Times New Roman: the free fonts for Calibri and Cambria that
-        # wxoffice measures do not have all of these letters
-        for part in re.split('([δρτ∂]+)', token):
-            if not part: continue
-            r = font('Times New Roman') + re.sub('<w:rFonts[^>]*/>', '', pr) if part[0] in 'δρτ∂' else pr
-            r = re.sub('^((?:<w:[bi]/>)+)(<w:rFonts[^>]*/>)', r'\2\1', r)
-            out += f'<w:r>{"<w:rPr>" + r + "</w:rPr>" if r else ""}<w:t xml:space="preserve">{escape(part)}</w:t></w:r>'
+        out += f'<w:r>{"<w:rPr>" + pr + "</w:rPr>" if pr else ""}<w:t xml:space="preserve">{escape(token)}</w:t></w:r>'
     return out
 
 def p(content='', style='', ppr='', rpr='', raw=False):

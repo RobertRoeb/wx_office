@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_fonts/wo_fonts.dart';
 import 'package:wo_layout/wo_layout.dart';
 
 // Arial (Liberation Sans) 10 pt: A = 1366, space = 569 units of 2048.
@@ -202,6 +203,50 @@ void main() {
         'Liberation Serif');
     expect(woLayoutMetrics(const WoRunFormat(font: 'Calibri', fontOther: 'Cambria'), 0xE4).family, 'Caladea');
     expect(woLayoutMetrics(const WoRunFormat(font: 'Calibri', fontOther: 'Cambria'), 0x41).family, 'Carlito');
+  });
+
+  test('characters a font lacks come from another bundled font', () {
+    const WoRunFormat cambria = WoRunFormat(font: 'Cambria', fontOther: 'Cambria', fontSize: 22);
+    // Caladea has neither Greek nor Cyrillic
+    for (final int c in 'αωΩάжЯ'.runes) {
+      for (final bool bold in <bool>[false, true]) {
+        final WoFontMetrics m = woLayoutMetrics(WoRunFormat(font: 'Cambria', fontOther: 'Cambria', bold: bold), c);
+        expect((m.family, m.bold, m.hasCharacter(c)), ('Liberation Serif', bold, true));
+      }
+    }
+    expect(woLayoutMetrics(cambria, 0xE4).family, 'Caladea');
+    expect(woLayoutMetrics(cambria, 0x2011).family, 'Caladea'); // drawn as a hyphen
+    // Carlito has Greek, but no combining accents and no prime
+    const WoRunFormat calibri = WoRunFormat(font: 'Calibri', fontOther: 'Calibri', fontSize: 22);
+    expect(woLayoutMetrics(calibri, 0x3B1).family, 'Carlito');
+    expect(woLayoutMetrics(calibri, 0x2032).family, 'Liberation Sans');
+    expect(woLayoutMetrics(calibri, 0x301).advanceOf(0x301), 0);
+    // in no bundled font: a font of the system draws it, in enough room
+    for (final WoRunFormat format in <WoRunFormat>[cambria, calibri]) {
+      final WoFontMetrics none = woLayoutMetrics(format, 0x21D2);
+      expect(none.advanceOf(0x21D2) / none.unitsPerEm, greaterThan(0.7));
+    }
+  });
+
+  test('characters from another font do not change the height of the line', () {
+    WoParagraphLayout of(String text, WoRunFormat format) => woLayoutParagraph(
+          format: const WoParagraphFormat(),
+          runs: <WoLayoutRun>[(text: text, format: format)],
+          markFormat: format,
+          width: 9000,
+        );
+    const WoRunFormat cambria = WoRunFormat(font: 'Cambria', fontOther: 'Cambria', fontSize: 22);
+    final WoLayoutLine latin = of('delta', cambria).lines.single;
+    final WoLayoutLine greek = of('δέλτα', cambria).lines.single;
+    expect((greek.height, greek.baseline), (latin.height, latin.baseline));
+    expect(greek.boxes.single.metrics.family, 'Liberation Serif');
+    final WoFontMetrics serif = woFontMetrics('Times New Roman')!;
+    expect(greek.boxes.single.width, serif.unitsToTwips(serif.widthOf('δέλτα'), 22));
+    // Latin and Greek in one word: two boxes next to each other
+    final List<WoLayoutBox> mixed = of('5μm', cambria).lines.single.boxes;
+    expect(<String>[for (final WoLayoutBox b in mixed) '${b.metrics.family} ${b.text}'],
+        <String>['Caladea 5', 'Liberation Serif μ', 'Caladea m']);
+    expect(mixed[2].x, mixed[1].x + mixed[1].width);
   });
 
   test('describe; a tab whose stop is beyond the right edge starts a new line', () {

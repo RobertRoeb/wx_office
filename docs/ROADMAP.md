@@ -48,8 +48,18 @@ documents without losing anything, with identical layout in all three ports.
     are not tried.
   - `samples/` (2026-12-24): a scientific paper and a brochure for
     screenshots. As many pages as in Word; looked at in Web. Gaps found with them:
-    - Greek letters in Calibri and Cambria overlap the next letter; the
-      paper has them in Times New Roman.
+    - ☑ Greek letters in Cambria overlapped in the view and were missing
+      in the PDF, Cyrillic ones too: Caladea has neither (Carlito has Greek,
+      with the widths of Calibri). `woLayoutMetrics` now takes characters a
+      font lacks from another bundled font (Liberation Serif for Caladea);
+      the line keeps the height of the font itself, as measured in Word
+      (`woLayoutLineMetrics`). They are about a tenth narrower than in
+      Cambria, so lines with much Greek may break later than in Word.
+    - Characters in no bundled font (⇒ ∈ ⊂ ₽, CJK, emoji): the view shows
+      them in a font of the system, not always in the right width; the PDF
+      shows an empty box or nothing.
+    - Combining accents (e + U+0301) stand a little beside their letter in
+      the PDF; Word shows the composed letter.
     - Words are hyphenated at other places than in Word (known, see M2.4).
     - Text in two columns counts as different in the batch test when the
       columns are a little higher or lower than in Word (lake_study: 53 %

@@ -30,7 +30,9 @@
 /// - [woInsertTableOfContents], [woUpdateTablesOfContents]: tables of contents
 ///   with the page numbers of the laid out pages.
 /// - [woLayoutMetrics]: the font metrics a character is measured with,
-///   with a free font of the same kind for fonts without metrics.
+///   with a free font of the same kind for fonts without metrics and
+///   another bundled font for characters a font lacks
+///   ([woLayoutLineMetrics]: the font that gives the height then).
 library;
 
 export 'src/caret.dart';

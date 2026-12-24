@@ -577,6 +577,17 @@ int _width(String text, WoRunFormat format, WoFontMetrics metrics, int fontSize)
   return twips + format.characterSpacing * text.runes.length;
 }
 
+// The metrics for a short text that stays one box (labels, note marks): of
+// its first character, or of the first one that needs another font.
+WoFontMetrics _metricsOfAll(WoRunFormat format, String text) {
+  if (text.isEmpty) return woLayoutMetrics(format, 0x20);
+  for (final int c in text.runes) {
+    final WoFontMetrics m = woLayoutMetrics(format, c);
+    if (!identical(m, woLayoutLineMetrics(format, m))) return m;
+  }
+  return woLayoutMetrics(format, text.runes.first);
+}
+
 bool _isSpace(int c) => c == 0x20 || c == 0x3000;
 
 bool _breaksAfter(int c) => c == 0x2D || c == 0x2013 || c == 0x2014;
@@ -617,7 +628,7 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, M
         flush();
         final String? mark = c == 0xFFFC ? noteMarks[position] : null;
         if (mark != null) {
-          final WoFontMetrics m = woLayoutMetrics(format, mark.isEmpty ? 0x20 : mark.runes.first);
+          final WoFontMetrics m = _metricsOfAll(format, mark);
           result.add(_Fragment(WoBoxKind.text, mark, position, length, format, m, _sizeOf(format), _shiftOf(format)));
           position += length;
           start = position;
@@ -787,7 +798,7 @@ class _LineBreaker {
     final WoRunFormat format = label.format;
     final WoFontMetrics spaceMetrics = woLayoutMetrics(format, 0x20);
     if (label.text.isNotEmpty) {
-      final WoFontMetrics metrics = woLayoutMetrics(format, label.text.runes.first);
+      final WoFontMetrics metrics = _metricsOfAll(format, label.text);
       final int size = _sizeOf(format);
       final int width = _width(label.text, format, metrics, size);
       final int x = switch (label.level.alignment) {
@@ -1131,7 +1142,7 @@ class _LineBreaker {
       }
 
       for (final WoLayoutBox b in line.boxes) {
-        measure(b.metrics, b.format.fontSize);
+        measure(woLayoutLineMetrics(b.format, b.metrics), b.format.fontSize);
         // an inline drawing stands on the baseline
         if (b.objectHeight > ascent) ascent = b.objectHeight;
       }
