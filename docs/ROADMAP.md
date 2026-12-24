@@ -2811,7 +2811,9 @@ At the very end, like the collaboration features (M8).
   fallback (Liberation Sans for Aptos), the same in all ports, even where
   line and page breaks then differ from Word. No Aptos metrics in the
   package, no per word stretching. Using an installed Aptos where there
-  is one is left to M11 (local fonts).
+  is one is left to M11 (local fonts). Changed on 2026-12-24 by the user:
+  the height of the lines (two numbers measured in PDFs of Word) is that of
+  Aptos; the widths, and so the line breaks, stay those of the fallback.
 - Packaging (2026-12-23): scripts in `packaging/` (Inno Setup, pkgbuild,
   dpkg-deb, rpmbuild), all with wxDart Native. Only the macOS package was
   built for real; Windows and Linux are still to be tried on those systems.
