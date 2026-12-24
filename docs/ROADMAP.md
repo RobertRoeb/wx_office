@@ -2799,6 +2799,22 @@ Noted 2026-12-24, by the user; the number is not an order.
   and change the selection with the finger (e.g. handles at both ends); in
   wxDart Flutter too, where the press gestures are still missing (see M5)
 
+## M13 — Before the MCP server ☐
+Order decided on 2026-12-24, by the user.
+- ☐ M13.1 Links and notes: insert, change, remove and open links; insert and
+  edit footnotes and endnotes (until now only shown, M8.4)
+- ☐ M13.2 Automatic backup of changed documents, and recovery after a crash
+- ☐ M13.3 Comments: show, add, answer, resolve, delete
+- Then the MCP server; first the command layer needs: commands that return
+  text, outline and formatting; targets by paragraph id and offsets instead
+  of the selection; results and errors of commands; open, save and export
+  with a path instead of a dialog
+
+## M14 — Tracked changes ☐
+A large project of its own (2026-12-24, by the user), after the comments:
+show insertions and deletions, record them while editing, accept and reject.
+Best there before an AI works on important documents.
+
 ## Later
 - wxDart (noted 2026-12-22, by the user): on a tablet (a large touch
   device) all touch rules apply, but dialogs should be classic centred
@@ -2807,7 +2823,7 @@ Noted 2026-12-24, by the user; the number is not an order.
   several windows on the desktop: one window per frame, with title, size
   and position (until then: pages in one window)
 - Translations (gettext-like, in wxoffice; see Decisions)
-- MCP server on the command layer (can start right after M4)
+- MCP server on the command layer (after M13)
 - Cloud storage: Google Drive, OneDrive (REST/OAuth); iCloud via the file system only
 - Complex scripts (Arabic, Indic) with text shaping
 - WASM as the web target
