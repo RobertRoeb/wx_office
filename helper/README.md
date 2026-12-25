@@ -15,11 +15,12 @@ agent  --stdio (MCP)-->  wxoffice-mcp  --127.0.0.1-->  wxoffice (wxDart Native)
    they may do. This is for one window and ends when it is closed; what they
    may do is remembered.
 2. Once: the agent must know this program. The same dialog does it for Claude
-   Desktop, Claude Code and GitHub Copilot with a button; it runs this program:
+   Desktop, Claude Code, ChatGPT, GitHub Copilot, Goose and Jan with a button; it
+   runs this program:
 
 ```sh
 wxoffice-mcp --status                      # which agents are here and know wxoffice
-wxoffice-mcp --install claude-desktop      # or claude-code, copilot
+wxoffice-mcp --install claude-desktop      # or claude-code, chatgpt, copilot, goose, jan
 wxoffice-mcp --uninstall claude-desktop
 ```
 
@@ -27,13 +28,16 @@ wxoffice-mcp --uninstall claude-desktop
    MCP server (stdio); the dialog shows its path, on macOS
    `wxoffice.app/Contents/MacOS/wxoffice-mcp`.
 
-### Setting up agents (`setup.cpp`)
+### Setting up agents (`setup.cpp`, the formats: `settings.cpp`)
 
 | Agent | How |
 | --- | --- |
 | `claude-desktop` | `claude_desktop_config.json` in macOS `~/Library/Application Support/Claude`, Windows `%APPDATA%\Claude`, Linux `~/.config/Claude` |
 | `claude-code` | `claude mcp add --scope user`, since Claude Code changes its settings all the time. If `claude` is not found, `--status` has the command to type. |
 | `copilot` | `mcp-config.json` in `~/.copilot` (or `COPILOT_HOME`): for Copilot in VS Code and in the terminal |
+| `chatgpt` | `config.toml` in `~/.codex` (or `CODEX_HOME`): the ChatGPT app for the desktop and Codex share it. ChatGPT in a browser cannot start a program. |
+| `goose` | `config.yaml` in `~/.config/goose`, Windows `%APPDATA%\Block\goose\config` |
+| `jan` | `mcp_config.json` in the data folder of Jan (`Jan/data`, or where the user has moved it) |
 
 - The answer is JSON: `state` is `none`, `ready` or `other` (another program is
   entered, e.g. since wxoffice was moved; `--install` enters this one). After an
@@ -41,7 +45,9 @@ wxoffice-mcp --uninstall claude-desktop
 - The settings are of others and may hold passwords. Only the entry `wxoffice` is
   changed, all other characters stay; the file before is kept as
   `….before-wxoffice` with the same rights; the new one takes its place at once.
-  A file that is not plain JSON (comments) is not touched.
+  A file that is not understood for certain (JSON with comments, servers written in
+  another form of TOML or YAML) is not touched.
+- Goose and Jan must have been started once: they make their settings then.
 - It only makes the agent know wxoffice. What it may do is for the user to
   allow in wxoffice; there is no command for that here, since an agent could
   use it.

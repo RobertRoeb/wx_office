@@ -196,7 +196,8 @@ bool HelperApp::OnInit()
         std::cerr << "wxoffice-mcp connects an AI agent with wxoffice. It is started by the agent\n"
                      "as an MCP server (stdio), see File > AI agents in wxoffice.\n\n"
                      "  --status            shows which agents are here and know wxoffice\n"
-                     "  --install AGENT     lets AGENT know wxoffice: claude-desktop, claude-code, copilot\n"
+                     "  --install AGENT     lets AGENT know wxoffice: claude-desktop, claude-code,\n"
+                     "                      chatgpt, copilot, goose, jan\n"
                      "  --uninstall AGENT   takes that back\n";
         return false;
     }

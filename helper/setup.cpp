@@ -3,9 +3,10 @@
 // The settings belong to other programs and may hold other servers, passwords
 // and whatever else. So nothing but the entry "wxoffice" is touched: the file
 // is not written anew from what was understood of it, all other characters stay
-// as they are. A file that is not plain JSON is left alone.
+// as they are. A file that is not understood is left alone.
 
 #include "setup.h"
+#include "settings.h"
 
 #include <wx/wx.h>
 #include <wx/ffile.h>
@@ -31,312 +32,6 @@
 
 namespace fs = std::filesystem;
 
-// Why something was not done: a code for wxoffice, and words for people.
-struct SetupError
-{
-    std::string code;
-    std::string message;
-};
-
-// ----------------------------------------------------------------------------
-// JSON: where the members of an object are in the text
-// ----------------------------------------------------------------------------
-
-struct JsonMember
-{
-    std::string name;
-    size_t start, value, end;       // of the name, of the value, after the value
-};
-
-class JsonText
-{
-public:
-    explicit JsonText( const std::string &text ) : m_text( text )
-    {
-        // (a byte order mark)
-        m_start = text.compare( 0, 3, "\xEF\xBB\xBF" ) == 0 ? 3 : 0;
-        m_start = Space( m_start );
-        if (m_start == text.size()) return;
-        const size_t end = Value( m_start, 0, nullptr );
-        if (Space( end ) != text.size()) Fail();
-    }
-
-    bool IsEmpty() const { return m_start == m_text.size(); }
-    size_t GetStart() const { return m_start; }
-
-    // The members of the object at position i.
-    std::vector<JsonMember> Members( size_t i ) const
-    {
-        std::vector<JsonMember> result;
-        if (At( i ) != '{') Fail();
-        Value( i, 0, &result );
-        return result;
-    }
-
-    // The string at position i, empty if there is none.
-    std::string String( size_t i ) const
-    {
-        std::string result;
-        if (At( i ) == '"') Text( i, &result );
-        return result;
-    }
-
-    char At( size_t i ) const { return i < m_text.size() ? m_text[i] : '\0'; }
-
-private:
-    [[noreturn]] static void Fail()
-    {
-        throw SetupError{ "not_understood", "the settings are not plain JSON" };
-    }
-
-    size_t Space( size_t i ) const
-    {
-        while (i < m_text.size() && (m_text[i] == ' ' || m_text[i] == '\t' || m_text[i] == '\r' || m_text[i] == '\n')) i++;
-        return i;
-    }
-
-    static void AddUtf8( std::string &s, unsigned c )
-    {
-        if (c < 0x80) s += char( c );
-        else if (c < 0x800) { s += char( 0xC0 | c >> 6 ); s += char( 0x80 | (c & 63) ); }
-        else if (c < 0x10000) { s += char( 0xE0 | c >> 12 ); s += char( 0x80 | (c >> 6 & 63) ); s += char( 0x80 | (c & 63) ); }
-        else { s += char( 0xF0 | c >> 18 ); s += char( 0x80 | (c >> 12 & 63) ); s += char( 0x80 | (c >> 6 & 63) ); s += char( 0x80 | (c & 63) ); }
-    }
-
-    unsigned Hex( size_t i ) const
-    {
-        unsigned result = 0;
-        for (size_t k = i; k < i + 4; k++)
-        {
-            const char c = At( k );
-            if (c >= '0' && c <= '9') result = result * 16 + (c - '0');
-            else if (c >= 'a' && c <= 'f') result = result * 16 + (c - 'a' + 10);
-            else if (c >= 'A' && c <= 'F') result = result * 16 + (c - 'A' + 10);
-            else Fail();
-        }
-        return result;
-    }
-
-    // The string at i, returns the position after it.
-    size_t Text( size_t i, std::string *result ) const
-    {
-        if (At( i ) != '"') Fail();
-        for (i++; At( i ) != '"'; i++)
-        {
-            const char c = At( i );
-            if (static_cast<unsigned char>( c ) < 0x20) Fail();      // (the end, too)
-            if (c != '\\')
-            {
-                if (result) *result += c;
-                continue;
-            }
-            const char e = At( ++i );
-            if (e == 'u')
-            {
-                unsigned code = Hex( i + 1 );
-                i += 4;
-                if (code >= 0xD800 && code < 0xDC00 && At( i + 1 ) == '\\' && At( i + 2 ) == 'u')
-                {
-                    code = 0x10000 + ((code - 0xD800) << 10) + (Hex( i + 3 ) & 0x3FF);
-                    i += 6;
-                }
-                if (result) AddUtf8( *result, code );
-                continue;
-            }
-            static const std::string from = "\"\\/bfnrt", to = "\"\\/\b\f\n\r\t";
-            const size_t k = e ? from.find( e ) : std::string::npos;
-            if (k == std::string::npos) Fail();
-            if (result) *result += to[k];
-        }
-        return i + 1;
-    }
-
-    // The value at i, returns the position after it. The members of the
-    // outermost object go to members.
-    size_t Value( size_t i, int depth, std::vector<JsonMember> *members ) const
-    {
-        if (depth > 200) Fail();
-        const char c = At( i );
-        if (c == '"') return Text( i, nullptr );
-        if (c == '{' || c == '[')
-        {
-            const char close = c == '{' ? '}' : ']';
-            i = Space( i + 1 );
-            if (At( i ) == close) return i + 1;
-            while (true)
-            {
-                JsonMember member = { std::string(), i, i, i };
-                if (c == '{')
-                {
-                    i = Space( Text( i, &member.name ) );
-                    if (At( i ) != ':') Fail();
-                    member.value = Space( i + 1 );
-                }
-                member.end = Value( member.value, depth + 1, nullptr );
-                if (members) members->push_back( member );
-                i = Space( member.end );
-                if (At( i ) == close) return i + 1;
-                if (At( i ) != ',') Fail();
-                i = Space( i + 1 );
-            }
-        }
-        for (const char *word : { "true", "false", "null" })
-            if (m_text.compare( i, strlen( word ), word ) == 0) return i + strlen( word );
-        // (numbers are not looked at closely)
-        size_t end = m_text.find_first_not_of( "+-.0123456789eE", i );
-        if (end == std::string::npos) end = m_text.size();
-        if (end == i) Fail();
-        return end;
-    }
-
-    const std::string &m_text;
-    size_t m_start;
-};
-
-static std::string Quoted( const std::string &text )
-{
-    std::string result = "\"";
-    for (const char c : text)
-    {
-        char buffer[8];
-        if (c == '"' || c == '\\') { result += '\\'; result += c; }
-        else if (static_cast<unsigned char>( c ) < 0x20)
-        {
-            snprintf( buffer, sizeof(buffer), "\\u%04x", c );
-            result += buffer;
-        }
-        else result += c;
-    }
-    return result + "\"";
-}
-
-// The member of this name, null if there is none. Which one of two counts is
-// not known.
-static const JsonMember *Find( const std::vector<JsonMember> &members, const std::string &name )
-{
-    const JsonMember *result = nullptr;
-    for (const JsonMember &member : members)
-    {
-        if (member.name != name) continue;
-        if (result) throw SetupError{ "not_understood", "the settings have \"" + name + "\" twice" };
-        result = &member;
-    }
-    return result;
-}
-
-// Adds a member at the end of the object at position i, laid out like the
-// member before it. The value is a list of lines, the first without indent.
-static std::string AddMember( const std::string &text, size_t i, const std::string &name, const std::vector<std::string> &value )
-{
-    const std::vector<JsonMember> members = JsonText( text ).Members( i );
-    const std::string line = text.find( "\r\n" ) != std::string::npos ? "\r\n" : "\n";
-    auto indentAt = [&text]( size_t position )
-    {
-        size_t start = text.rfind( '\n', position );
-        start = start == std::string::npos ? 0 : start + 1;
-        const size_t end = text.find_first_not_of( " \t", start );
-        return text.substr( start, end - start );
-    };
-    std::string indent = indentAt( i );
-    std::string unit = "  ";
-    if (!members.empty())
-    {
-        const std::string own = indentAt( members.back().start );
-        if (own.size() > indent.size()) unit = own.substr( indent.size() );
-    }
-    const std::string end = line + indent;
-    indent += unit;
-
-    std::string added = line + indent + Quoted( name ) + ": ";
-    for (size_t k = 0; k < value.size(); k++)
-        added += (k ? line + indent : std::string()) + value[k];
-    if (members.empty())
-    {
-        const size_t close = text.find( '}', i );
-        return text.substr( 0, i + 1 ) + added + end + text.substr( close );
-    }
-    const size_t last = members.back().end;
-    // (the closing brace may be in the line of the last member)
-    const size_t close = text.find( '}', last );
-    const bool sameLine = text.find( '\n', last ) > close;
-    return text.substr( 0, last ) + "," + added + (sameLine ? end + text.substr( close ) : text.substr( last ));
-}
-
-static const char *const SERVERS = "mcpServers";
-static const char *const NAME = "wxoffice";
-
-// Where the entry of wxoffice is; false if there is none.
-static bool FindEntry( const std::string &text, JsonMember &entry )
-{
-    const JsonText json( text );
-    if (json.IsEmpty()) return false;
-    const std::vector<JsonMember> root = json.Members( json.GetStart() );
-    const JsonMember *servers = Find( root, SERVERS );
-    if (!servers) return false;
-    const std::vector<JsonMember> members = json.Members( servers->value );
-    const JsonMember *found = Find( members, NAME );
-    if (found) entry = *found;
-    return found != nullptr;
-}
-
-// The program that the entry of wxoffice starts, empty if there is no entry.
-static std::string EntryProgram( const std::string &text )
-{
-    JsonMember entry;
-    if (!FindEntry( text, entry )) return std::string();
-    const JsonText json( text );
-    if (json.At( entry.value ) != '{') return "?";
-    const std::vector<JsonMember> members = json.Members( entry.value );
-    const JsonMember *command = Find( members, "command" );
-    const std::string program = command ? json.String( command->value ) : std::string();
-    return program.empty() ? "?" : program;
-}
-
-static std::string WithEntry( std::string text, const std::string &program, bool copilot )
-{
-    std::vector<std::string> value = { "{", "  \"command\": " + Quoted( program ), "}" };
-    if (copilot)
-        value = { "{", "  \"type\": \"stdio\",", "  \"command\": " + Quoted( program ) + ",", "  \"args\": [],",
-                  "  \"tools\": [\"*\"]", "}" };
-    if (JsonText( text ).IsEmpty()) text = "{}\n";
-
-    JsonMember entry;
-    if (FindEntry( text, entry ))
-    {
-        // what the user has added to the entry stays
-        const JsonText json( text );
-        if (json.At( entry.value ) == '{')
-        {
-            const std::vector<JsonMember> members = json.Members( entry.value );
-            if (const JsonMember *command = Find( members, "command" ))
-                return text.substr( 0, command->value ) + Quoted( program ) + text.substr( command->end );
-        }
-        // (another kind of server under this name)
-        throw SetupError{ "other_entry", "the settings have another server with the name wxoffice" };
-    }
-    size_t start = JsonText( text ).GetStart();
-    std::vector<JsonMember> root = JsonText( text ).Members( start );
-    if (!Find( root, SERVERS ))
-    {
-        text = AddMember( text, start, SERVERS, { "{}" } );
-        root = JsonText( text ).Members( start );
-    }
-    return AddMember( text, Find( root, SERVERS )->value, NAME, value );
-}
-
-static std::string WithoutEntry( const std::string &text )
-{
-    JsonMember entry;
-    if (!FindEntry( text, entry )) return text;
-    // with the comma before it, or if it is the first one that after it
-    const std::string space = " \t\r\n";
-    const size_t before = text.find_last_not_of( space, entry.start - 1 );
-    const size_t after = text.find_first_not_of( space, entry.end );
-    if (text[before] == ',') return text.substr( 0, before ) + text.substr( entry.end );
-    if (text[after] == ',')
-        return text.substr( 0, entry.start ) + text.substr( text.find_first_not_of( space, after + 1 ) );
-    return text.substr( 0, before + 1 ) + text.substr( after );
-}
 
 // ----------------------------------------------------------------------------
 // Files
@@ -416,7 +111,6 @@ static void WriteNew( const fs::path &path, const std::string &text, const fs::p
 static void WriteSettings( fs::path path, const std::string &before, const std::string &after )
 {
     if (before == after) return;
-    JsonText check( after );
     fs::create_directories( path.parent_path() );
     // (a link, e.g. to a folder with all settings of the user, stays one)
     if (fs::exists( path )) path = fs::canonical( path );
@@ -441,12 +135,18 @@ struct Agent
 {
     const char *id;
     const char *name;
+    const Settings &(*settings)();
+    // the settings are only there after its first start, which must not miss them
+    bool needsStart;
 };
 
 static const Agent AGENTS[] = {
-    { "claude-desktop", "Claude Desktop" },
-    { "claude-code", "Claude Code" },
-    { "copilot", "GitHub Copilot" },
+    { "claude-desktop", "Claude Desktop", JsonServers, false },
+    { "claude-code", "Claude Code", JsonServers, false },
+    { "chatgpt", "ChatGPT", TomlServers, false },
+    { "copilot", "GitHub Copilot", CopilotServers, false },
+    { "goose", "Goose", GooseExtensions, true },
+    { "jan", "Jan", JanServers, true },
 };
 
 static wxString Variable( const wxString &name )
@@ -467,22 +167,63 @@ static fs::path Home()
     return ToPath( home );
 }
 
+// Where programs keep their data for the user.
+static fs::path DataHome()
+{
+#if defined(__WINDOWS__)
+    return ToPath( Variable( "APPDATA" ) );
+#elif defined(__APPLE__)
+    return Home() / "Library" / "Application Support";
+#else
+    const wxString data = Variable( "XDG_DATA_HOME" );
+    return data.StartsWith( "/" ) ? ToPath( data ) : Home() / ".local" / "share";
+#endif
+}
+
+// Where programs keep their settings, on Linux.
+static fs::path ConfigHome()
+{
+    const wxString config = Variable( "XDG_CONFIG_HOME" );
+    return config.StartsWith( "/" ) ? ToPath( config ) : Home() / ".config";
+}
+
+// The folder in a variable, else the other one.
+static fs::path FolderIn( const wxString &name, const fs::path &other )
+{
+    const wxString folder = Variable( name );
+    return folder.empty() ? other : ToPath( folder );
+}
+
 static fs::path SettingsPath( const std::string &id )
 {
     if (id == "claude-desktop")
     {
-#if defined(__WINDOWS__)
-        return ToPath( Variable( "APPDATA" ) ) / "Claude" / "claude_desktop_config.json";
-#elif defined(__APPLE__)
-        return Home() / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json";
+#if defined(__WINDOWS__) || defined(__APPLE__)
+        return DataHome() / "Claude" / "claude_desktop_config.json";
 #else
-        const wxString config = Variable( "XDG_CONFIG_HOME" );
-        return (config.StartsWith( "/" ) ? ToPath( config ) : Home() / ".config") / "Claude" / "claude_desktop_config.json";
+        return ConfigHome() / "Claude" / "claude_desktop_config.json";
 #endif
     }
     if (id == "claude-code") return Home() / ".claude.json";
-    const wxString copilot = Variable( "COPILOT_HOME" );
-    return (copilot.empty() ? Home() / ".copilot" : ToPath( copilot )) / "mcp-config.json";
+    // the program ChatGPT for the desktop shares them with Codex
+    if (id == "chatgpt") return FolderIn( "CODEX_HOME", Home() / ".codex" ) / "config.toml";
+    if (id == "goose")
+    {
+#ifdef __WINDOWS__
+        return DataHome() / "Block" / "goose" / "config" / "config.yaml";
+#else
+        return ConfigHome() / "goose" / "config.yaml";
+#endif
+    }
+    if (id == "jan")
+    {
+        // (the user can have moved the folder)
+        fs::path data = DataHome() / "Jan" / "data";
+        const std::string moved = JsonString( ReadSettings( DataHome() / "Jan" / "settings.json" ), "data_folder" );
+        if (!moved.empty()) data = ToPath( wxString::FromUTF8( moved ) );
+        return FolderIn( "JAN_DATA_FOLDER", data ) / "mcp_config.json";
+    }
+    return FolderIn( "COPILOT_HOME", Home() / ".copilot" ) / "mcp-config.json";
 }
 
 // The program with this name, empty if it is not found. A program started from
@@ -517,6 +258,12 @@ static bool IsFound( const std::string &id )
     const fs::path settings = SettingsPath( id );
     if (id == "claude-desktop") return fs::exists( settings.parent_path() );
     if (id == "claude-code") return fs::exists( settings ) || !FindProgram( "claude" ).empty();
+    if (id == "chatgpt")
+        return fs::exists( settings.parent_path() ) || fs::exists( "/Applications/ChatGPT.app" ) || !FindProgram( "codex" ).empty();
+    if (id == "goose")
+        return fs::exists( settings.parent_path() ) || fs::exists( "/Applications/Goose.app" ) || !FindProgram( "goose" ).empty();
+    if (id == "jan")
+        return fs::exists( settings.parent_path() ) || fs::exists( "/Applications/Jan.app" );
     // the settings of Copilot are for its program in the terminal and for VS Code
     return fs::exists( settings.parent_path() ) || fs::exists( Home() / ".vscode" ) || !FindProgram( "copilot" ).empty();
 }
@@ -559,7 +306,7 @@ static std::string Status( const Agent &agent )
         // what to type if it cannot be done from here
         if (id == "claude-code" && FindProgram( "claude" ).empty())
             result += ",\"command\":" + Quoted( Utf8( "claude " + ClaudeAdd() ) );
-        const std::string program = EntryProgram( ReadSettings( path ) );
+        const std::string program = agent.settings().Program( ReadSettings( path ) );
         const char *state = program.empty() ? "none" : program == Utf8( OwnProgram() ) ? "ready" : "other";
         result += ",\"state\":" + Quoted( state );
         if (!program.empty()) result += ",\"program\":" + Quoted( program );
@@ -571,8 +318,10 @@ static std::string Status( const Agent &agent )
     return result + "}";
 }
 
-static void Change( const std::string &id, bool install )
+static void Change( const Agent &agent, bool install )
 {
+    const std::string id = agent.id;
+    const Settings &settings = agent.settings();
     const std::string program = Utf8( OwnProgram() );
     // a disk image, or where macOS runs a program that was not installed
     if (install && (program.compare( 0, 9, "/Volumes/" ) == 0 || program.find( "/AppTranslocation/" ) != std::string::npos))
@@ -580,7 +329,7 @@ static void Change( const std::string &id, bool install )
 
     const fs::path path = SettingsPath( id );
     const std::string before = ReadSettings( path );
-    const std::string entered = EntryProgram( before );
+    const std::string entered = settings.Program( before );
     if (install ? entered == program : entered.empty()) return;
     if (install && !IsFound( id )) throw SetupError{ "not_found", "this agent is not on this computer" };
     if (id == "claude-code")
@@ -594,7 +343,12 @@ static void Change( const std::string &id, bool install )
     }
     if (!install && entered == "?")
         throw SetupError{ "other_entry", "the settings have another server with the name wxoffice" };
-    WriteSettings( path, before, install ? WithEntry( before, program, id == "copilot" ) : WithoutEntry( before ) );
+    if (install && agent.needsStart && !fs::exists( path ))
+        throw SetupError{ "not_started", "start this agent once before" };
+    const std::string after = install ? settings.With( before, program ) : settings.Without( before );
+    if (settings.Program( after ) != (install ? program : std::string()))
+        throw SetupError{ "not_understood", "the settings are not understood" };
+    WriteSettings( path, before, after );
 }
 
 // ----------------------------------------------------------------------------
@@ -627,8 +381,8 @@ int RunSetup( const wxArrayString &arguments )
         {
             for (const Agent &one : AGENTS)
                 if (arguments[1] == one.id) agent = &one;
-            if (!agent) throw SetupError{ "unknown", "known agents: claude-desktop, claude-code, copilot" };
-            Change( agent->id, arguments[0] == "--install" );
+            if (!agent) throw SetupError{ "unknown", "known agents: claude-desktop, claude-code, chatgpt, copilot, goose, jan" };
+            Change( *agent, arguments[0] == "--install" );
             result = Status( *agent );
         }
     }

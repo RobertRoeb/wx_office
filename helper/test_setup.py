@@ -3,7 +3,7 @@
 
 Usage: python3 helper/test_setup.py helper/build/wxoffice-mcp
 """
-import json, os, stat, subprocess, sys, tempfile
+import json, os, shutil, stat, subprocess, sys, tempfile
 
 HELPER = os.path.realpath(sys.argv[1])
 home = os.path.realpath(tempfile.mkdtemp(prefix='wxoffice_setup_'))
@@ -162,8 +162,128 @@ write(claude, '#!/bin/sh\nexec sleep 60\n', 0o755)
 p = subprocess.run([HELPER, '--install', 'claude-code'], env=ENV, capture_output=True, timeout=30)
 assert (p.returncode, p.stdout) == (3, b'')
 
+# ---- ChatGPT (TOML), Goose (YAML) and Jan ----
+CHATGPT = os.path.join(home, '.codex/config.toml')
+GOOSE = os.path.join(home, '.config/goose/config.yaml')
+JAN = os.path.join(home, 'Library/Application Support' if MAC else '.local/share', 'Jan/data/mcp_config.json')
+
+
+def toml(text):
+    import tomllib
+    return tomllib.loads(text)
+
+
+def yaml(text):     # (Python has no YAML of its own; Ruby has)
+    if not shutil.which('ruby'):
+        return None
+    p = subprocess.run(['ruby', '-ryaml', '-rjson', '-e', 'STDIN.set_encoding("UTF-8"); print((YAML.load(STDIN.read) || {}).to_json)'],
+                       input=text, capture_output=True, text=True, check=True)
+    return json.loads(p.stdout)
+
+
+def cycle(agent, path, text, parse, table, expected):
+    """Sets up and takes back: the rest means the same, and is the same if back is None."""
+    write(path, text)
+    old = parse(text)
+    assert status()[agent]['state'] == 'none', text
+    assert run('--install', agent)['state'] == 'ready'
+    after = read(path)
+    new = parse(after)
+    if new is not None:
+        assert new[table].pop('wxoffice') == expected, after
+        assert {k: v for k, v in new.items() if v or k != table} == {k: v for k, v in old.items() if v or k != table}, after
+    # nothing is lost: the old lines are all there, in their order
+    lines = iter(after.splitlines())
+    assert all(l in lines for l in text.splitlines() if not l.startswith('extensions:')), after
+    run('--install', agent)
+    assert read(path) == after
+    # moved
+    write(path, after.replace(HELPER, '/old place/it'))
+    s = status()[agent]
+    assert (s['state'], s['program']) == ('other', '/old place/it'), s
+    run('--install', agent)
+    assert read(path) == after
+    assert run('--uninstall', agent)['state'] == 'none'
+    back = parse(read(path))
+    if back is not None:
+        assert {k: v for k, v in back.items() if v or k != table} == {k: v for k, v in old.items() if v or k != table}, read(path)
+    return read(path)
+
+
+assert not status()['chatgpt']['found'] or MAC
+TOML = [
+    '',
+    'model = "x"',
+    '# mine\nmodel = "x" # why [not]\n\n[mcp_servers.a]\ncommand = "npx"\nargs = [\n  "-y", # [mcp_servers.wxoffice]\n  "b",\n]\n\n[mcp_servers.a.env]\nK = "v"\n',
+    'text = """\n[mcp_servers.wxoffice]\ncommand = "no"\n"""\nraw = \'\'\'\n[x\n\'\'\'\none = "a # \\" [b"\n[[list]]\nn = 1\n[[list]]\nn = 2\n',
+    '[projects."/a/b ] c"]\r\ntrust_level = "trusted"\r\n',
+    '[mcp_servers]\nx = { command = "y" }\n\n[tui]\ntheme = "z"\n\n\n',
+    '[other.wxoffice]\ncommand = "z"\n',
+]
+for text in TOML:
+    left = cycle('chatgpt', CHATGPT, text, toml, 'mcp_servers', {'command': HELPER})
+    assert left.rstrip() == text.rstrip()
+# in the middle, with tables of its own, written in another way
+text = 'a = 1\n\n[ "mcp_servers" . wxoffice ]\ncommand = \'/old\'\nenabled = true\n\n[mcp_servers.wxoffice.tools.doc_find]\napproval_mode = "approve"\n\n# for b\n[b]\nc = 2\n'
+write(CHATGPT, text)
+assert status()['chatgpt']['program'] == '/old'
+run('--install', 'chatgpt')
+assert read(CHATGPT) == text.replace("'/old'", f'"{HELPER}"')
+run('--uninstall', 'chatgpt')
+assert read(CHATGPT) == 'a = 1\n\n# for b\n[b]\nc = 2\n'
+for text in ('mcp_servers = { x = { command = "y" } }\n', 'mcp_servers.x.command = "y"\n', '[mcp_servers]\nwxoffice = { command = "y" }\n',
+             '[[mcp_servers]]\na = 1\n', 'a = """\n', 'a = [1,\n', 'nonsense\n', '[a\nb = 1\n', 'a = "x\n',
+             '[mcp_servers.wxoffice]\ncommand = "a"\n[mcp_servers.wxoffice]\ncommand = "b"\n',
+             '[mcp_servers.wxoffice]\nurl = "http://x"\n'):
+    write(CHATGPT, text)
+    assert run('--install', 'chatgpt', ok=False)['error'] in ('not_understood', 'other_entry'), text
+    assert read(CHATGPT) == text
+
+write(GOOSE, '')
+os.remove(GOOSE)
+assert run('--install', 'goose', ok=False)['error'] == 'not_started'
+ENTRY = {'enabled': True, 'type': 'stdio', 'name': 'wxoffice', 'description': 'Work in the document that is open in wxoffice',
+         'cmd': HELPER, 'args': [], 'timeout': 300}
+YAML = [
+    '',
+    'active_provider: ollama\n',
+    'extensions: {}\nGOOSE_MODE: auto\n',
+    '---\nextensions:\n  developer:\n    enabled: true\n    args:\n    - -y\n    - "a: b"\n    description: |\n      extensions:\n        wxoffice: no\n    type: builtin\n  # mine\n  wxoffice2:\n    cmd: x\nslash_commands:\n- name: a\n  text: b\n',
+    'providers:\n  ollama:\n    model: x # why\nextensions:\n    memory:\n        enabled: false',
+    'other:\n  wxoffice:\n    cmd: /no\nextensions:\r\n  a:\r\n    cmd: b\r\n',
+]
+for text in YAML:
+    left = cycle('goose', GOOSE, text, yaml, 'extensions', ENTRY)
+    if 'extensions:\n ' in text and text.endswith('\n'):
+        assert left == text
+# as Goose writes it itself, in the middle
+text = 'extensions:\n  a:\n    cmd: b\n  wxoffice:\n    enabled: true\n    cmd: /old place/it\n    envs:\n      cmd: no\n\n  # for c\n  c:\n    cmd: d\nz: 1\n'
+write(GOOSE, text)
+assert status()['goose']['program'] == '/old place/it'
+run('--install', 'goose')
+assert read(GOOSE) == text.replace('/old place/it', f'"{HELPER}"')
+run('--uninstall', 'goose')
+assert yaml(read(GOOSE)) in (None, {'extensions': {'a': {'cmd': 'b'}, 'c': {'cmd': 'd'}}, 'z': 1})
+for text in ('{"extensions": {}}\n', 'extensions: {a: {cmd: b}}\n', 'extensions: &x\n  a: {}\n', '"extensions":\n  a: {}\n',
+             'extensions:\n  a: {}\nextensions:\n  b: {}\n', 'extensions:\n\ta: {}\n', 'extensions:\n  wxoffice: {cmd: a}\n',
+             'extensions:\n  wxoffice:\n    uri: http://x\n', 'extensions:\n    a: {}\n  b: {}\n', 'a: 1\n---\nb: 2\n', '- a\nextensions\n',
+             'extensions:\n  wxoffice:\n    cmd: a\n  wxoffice:\n    cmd: b\n'):
+    write(GOOSE, text)
+    assert run('--install', 'goose', ok=False)['error'] in ('not_understood', 'other_entry'), text
+    assert read(GOOSE) == text
+
+assert run('--install', 'jan', ok=False)['error'] in ('not_found', 'not_started')
+write(JAN, '{\n  "mcpServers": {\n    "fetch": {"command": "uvx", "active": false}\n  },\n  "mcpSettings": {}\n}')
+run('--install', 'jan')
+assert json.loads(read(JAN))['mcpServers']['wxoffice'] == {'command': HELPER, 'args': [], 'env': {}, 'active': True}
+moved = os.path.join(home, 'Jan ä')
+write(os.path.join(moved, 'mcp_config.json'), '{"mcpServers": {}}')
+write(os.path.join(os.path.dirname(os.path.dirname(JAN)), 'settings.json'), json.dumps({'data_folder': moved}))
+assert status()['jan']['state'] == 'none'
+run('--install', 'jan')
+assert 'wxoffice' in read(os.path.join(moved, 'mcp_config.json'))
+
 # a place with spaces and signs; and one that will be gone
-import shutil
 for folder, ok in (('My "Apps" & ä', True), ('AppTranslocation/x', False)):
     place = os.path.join(home, folder)
     os.makedirs(place)

@@ -3016,6 +3016,16 @@ Order decided on 2026-12-24, by the user.
   - Tested: `helper/test_setup.py` (made up home folder: files of all kinds, links,
     rights, a made up `claude`), the dialog in Native on macOS with a made up home
     folder. Not tried: the real agents, Windows, Linux.
+  - Goose, Jan (both Apache 2.0, the model is the choice of the user, also a local
+    one) and ChatGPT added the same day. The ChatGPT app for the desktop starts
+    local MCP servers and shares `~/.codex/config.toml` with Codex
+    (documentation of OpenAI, 2026-12); in a browser it only takes servers on the
+    net. The dialog has a line for each agent on this computer and names the
+    others. Formats from the documentation and the sources of the agents;
+    checked with other readers of TOML and YAML in `test_setup.py`.
+  - Idea for later: a small `WoAgent` in the chat pane that calls a model of the
+    user's choice through the interface of OpenAI, which Jan and others offer
+    locally, too.
 
 ## M14 — Tracked changes ☐
 A large project of its own (2026-12-24, by the user), after the comments:
