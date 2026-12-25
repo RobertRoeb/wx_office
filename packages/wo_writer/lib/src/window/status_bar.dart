@@ -9,6 +9,7 @@ import 'package:wo_core/wo_core.dart';
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
+import '../agents/agent_link.dart';
 import '../commands/editor_state.dart';
 import '../commands/main_commands.dart';
 
@@ -23,10 +24,10 @@ class WxOfficeStatusBar extends WxPanel {
     _page.bindButtonEvent((_) => registry.executeById('view.ask_for_page'), 5917);
     _words = WxStaticText(this, -1, '');
     _language = WxStaticText(this, -1, woTr('English (United States)'));
-    // only while agents may work in this window
+    // where agents are possible: what they may do, a click changes it
     _agents = WxButton(this, 5918, '', style: wxBORDER_NONE | wxBU_EXACTFIT);
     _agents.setToolTip(woTr('AI agents'));
-    _agents.bindButtonEvent((_) => registry.executeById('file.agents'), 5918);
+    _agents.bindButtonEvent((_) => _showAgentMenu(), 5918);
     _agents.show(show: false);
     _message = WxStaticText(this, -1, '');
     _zoom = WxStaticText(this, -1, '', size: const WxSize(48, -1), style: wxALIGN_CENTER_HORIZONTAL);
@@ -213,16 +214,37 @@ class WxOfficeStatusBar extends WxPanel {
     }
   }
 
-  /// Shows what agents may do in this window, nothing if null.
+  static const int _agentMenuId = 5920;
+
+  // What agents may do can be chosen; files need folders, so they are in the dialog.
+  void _showAgentMenu() {
+    final WxMenu menu = WxMenu();
+    int id = _agentMenuId;
+    for (final String name in <String>['file.agents_off', 'file.agents_read', 'file.agents_edit']) {
+      final WoCommand<Object> command = registry.find(name)!;
+      final int item = id++;
+      menu.appendCheckItem(item, woTr(command.label)).check(command.isChecked);
+      menu.bindMenuEvent((_) => registry.executeById(name), item);
+    }
+    menu.appendSeparator();
+    menu.appendItem(id, woTr('Files, folders and setup ...'));
+    menu.bindMenuEvent((_) => registry.executeById('file.agents'), id);
+    // (at the button, also if it was pressed with a key)
+    final WxPoint place = _agents.getPosition();
+    popupMenu(menu, pos: WxPoint(place.x, place.y + _agents.getSize().y));
+  }
+
+  /// Shows what agents may do in this window, null if they may not work in it.
   void showAgents(WoAccess? access) {
     _agents.setLabel(switch (access) {
-      null => '',
+      null => woTr('AI agents: off'),
       WoAccess.read => woTr('AI agents: read'),
       WoAccess.edit => woTr('AI agents: read and change'),
       WoAccess.files => woTr('AI agents: documents and files'),
     });
     _agents.invalidateBestSize();
-    _agents.show(show: access != null);
+    _agents.show(show: woAgentLink.isPossible);
+    _arrange(getSize().x);
     layout();
   }
 

@@ -145,16 +145,21 @@ void woShowAgentsDialog(WxFrame window, WoAgentWindow agentWindow, {required voi
       link.disallow(agentWindow);
       return;
     }
-    unawaited(() async {
-      try {
-        // (the level first: never more than was chosen)
-        await link.setAccess(access, folders: folders);
-        await link.allow(agentWindow);
-      } on Object catch (e) {
-        onError(woTr('AI agents cannot connect: {error}', args: <String, String>{'error': '$e'}));
-      }
-    }());
+    unawaited(woLetAgentsWork(agentWindow, access, folders: folders, onError: onError));
   });
+}
+
+/// Lets agents do what [access] says in [window], with files in [folders];
+/// [onError] is called with a message if agents cannot connect.
+Future<void> woLetAgentsWork(WoAgentWindow window, WoAccess access,
+    {required List<String> folders, required void Function(String message) onError}) async {
+  try {
+    // (the level first: never more than was chosen)
+    await woAgentLink.setAccess(access, folders: folders);
+    await woAgentLink.allow(window);
+  } on Object catch (e) {
+    onError(woTr('AI agents cannot connect: {error}', args: <String, String>{'error': '$e'}));
+  }
 }
 
 void _copy(String text) {

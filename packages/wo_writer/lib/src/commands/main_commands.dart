@@ -25,6 +25,12 @@ abstract interface class WoMainCommandHost {
   /// Asks what AI agents may do in this window.
   void showAgents();
 
+  /// What agents may do in this window, null if they may not work in it.
+  WoAccess? get agentAccess;
+
+  /// Sets [agentAccess].
+  void setAgentAccess(WoAccess? access);
+
   /// Shows a new empty document: in a new window, a new browser tab or in
   /// place of the current one, depending on the window model. With
   /// [inWindow] always in place of the current one.
@@ -568,6 +574,19 @@ class _MainCommandFactory {
             icon: 'file.agents',
             execute: host.showAgents,
             isEnabled: () => woAgentLink.isPossible),
+        // (for the user alone: an agent must not give itself more rights)
+        for (final (String id, String label, WoAccess? access) in <(String, String, WoAccess?)>[
+          ('file.agents_off', woTrMark('No AI agents in this window'), null),
+          ('file.agents_read', woTrMark('Let AI agents read this document'), WoAccess.read),
+          ('file.agents_edit', woTrMark('Let AI agents read and change this document'), WoAccess.edit),
+        ])
+          WoSimpleCommand(
+              id: id,
+              use: WoCommandUse.user,
+              label: label,
+              execute: () => host.setAgentAccess(access),
+              isChecked: () => host.agentAccess == access,
+              isEnabled: () => woAgentLink.isPossible),
         WoSimpleCommand(
             id: 'file.close',
             use: WoCommandUse.user,

@@ -3023,6 +3023,11 @@ Order decided on 2026-12-24, by the user.
     net. The dialog has a line for each agent on this computer and names the
     others. Formats from the documentation and the sources of the agents;
     checked with other readers of TOML and YAML in `test_setup.py`.
+  - The button in the status bar is always there where agents are possible
+    (idea agreed with the user): "AI agents: off", and a menu to let them read, or
+    read and change, or to end it. Files need folders and stay in the dialog. The
+    commands behind it (`file.agents_off`, `_read`, `_edit`) are for the user alone;
+    an agent that calls them is refused (`agent_access_test.dart`).
   - Idea for later: a small `WoAgent` in the chat pane that calls a model of the
     user's choice through the interface of OpenAI, which Jan and others offer
     locally, too.

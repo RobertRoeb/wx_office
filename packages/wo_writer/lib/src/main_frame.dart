@@ -124,6 +124,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     woDocumentWindowOpened(this);
     bindCloseWindowEvent(_onClose);
     woAgentLink.addListener(_showAgentState);
+    _showAgentState();
     layout();
     comments.setDocument();
     _showCommentState();
@@ -1114,6 +1115,19 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     }));
   }
 
+  @override
+  WoAccess? get agentAccess => woAgentLink.isAllowed(this) ? woAgentLink.access : null;
+
+  @override
+  void setAgentAccess(WoAccess? access) {
+    if (access == null) return woAgentLink.disallow(this);
+    // (loaded first: the folders the user has chosen stay)
+    unawaited(woAgentLink.load().then((_) {
+      if (isBeingDeleted()) return null;
+      return woLetAgentsWork(this, access, folders: woAgentLink.folders, onError: showMessage);
+    }));
+  }
+
   static const int _agentStopId = 5940;
   static const int _agentChatId = 5941;
 
@@ -1191,7 +1205,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     showInfoBar(_agent.chat.messages.last.text, actionId: _agentChatId, action: woTr('Chat'));
   }
 
-  void _showAgentState() => _statusBar.showAgents(woAgentLink.isAllowed(this) ? woAgentLink.access : null);
+  void _showAgentState() => _statusBar.showAgents(agentAccess);
 
   Future<Uint8List?> _pictureOfPage(int page, double zoom) async {
     final WxBitmap? picture = await _document.pagePicture(page - 1, zoom: zoom);
