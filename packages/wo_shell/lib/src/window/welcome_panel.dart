@@ -25,21 +25,23 @@ class WxWelcomePanel extends WxScrolledWindow {
   WxWelcomePanel(WxWindow parent) : super(parent, -1, style: wxBORDER_NONE|wxVSCROLL) {
     _picture = WxStaticBitmap(this, -1, wxWelcomePicture(_width));
     _sizer.add(_picture, flag: wxALIGN_CENTER_HORIZONTAL| wxLEFT | wxRIGHT | wxTOP, border: _border);
-    _addText('WxOffice', heading: true);
-    _addText(woTr('Under development: keep a copy of your data. '
-                  'This project showcases the capabilities of wxDart as a cross-platform toolkit.'));
-    if (wxIsWeb()) {
-      _addText(woTr('All your data is kept in your browser - nothing gets sent to any server.'));
+    _addText('WxOffice (project Dartagnan)', heading: true);
+    _addText(woTr('WxOffice Writer is a word processor that creates, reads, edits and saves MS Office files (*.docx) '
+                  'without loss of data. More apps to come.'));
+    _addText(woTr('This project showcases the capabilities of wxDart as a cross-platform toolkit. '
+                  'The online and desktop versions are written from the same source code.'));
+    if (wxIsWeb() && !wxTheApp.isTouch()) {
+      _addText(woTr("All your data is kept in your browser - nothing gets sent to any server. "
+      "When you close a file without saving or discarding, a backup copy is kept in your browsers's "
+      "storage (until the browser deletes it) to prevent accidental data loss."
+      ));
     }
-    _addText(woTr('WxOffice reads, edit and saves MS Office files (*.docx) without loss of data '
-                  'as it keeps the original data structure unchanged.'));
-    _addText(woTr('Writer: supports most key features including print to PDF, '
-        'multi-column text, lists, tables, headers, footnotes, table of contents '
-        'links, comments/notes and multi-format clipboard and drag and drop. '
-        'Upcoming features are AI use through MCP, change tracking and peer-'
-        'to-peer collaboration using CRDT.'
-        ));
-    _addText(woTr('Paint: currently a placeholder to test the multi-app architecture.'));
+    if (wxTheApp.isTouch()) {
+     _addText(woTr('Go to the hamburger menu in the top left corder to create or open a document.'));
+    }
+    _addText(woTr('Work in progress: keep a copy of your data. '
+        'Upcoming features are AI agent use (using Model Context Protocol, MCP), change tracking and peer-'
+        'to-peer collaboration (using Conflict-free Replicated Data Type, CRDT).' ));
     _addText(woTr('This is free software, feel free to contribute. Robert Roebling'));
     final WxBoxSizer links = WxBoxSizer(wxHORIZONTAL);
     links.add(WxHyperlinkCtrl(this, -1, woTr('WxOffice on GitHub'), _wxOfficeUrl), flag: wxRIGHT, border: 24);
@@ -51,7 +53,7 @@ class WxWelcomePanel extends WxScrolledWindow {
   /// The widest the text gets.
   static const int maxWidth = 560;
 
-  final int _width = 440;
+  final int _width = wxTheApp.isTouch() ? 300 : 500;
   late final WxStaticBitmap _picture;
   final List<(WxStaticText, String)> _texts = <(WxStaticText, String)>[];
   final WxBoxSizer _sizer = WxBoxSizer(wxVERTICAL);
