@@ -1,0 +1,10 @@
+name: helper_mcp
+description: wxoffice-mcp in Dart, connects AI agents with wxoffice (see README.md).
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  lints: ^6.0.0

@@ -234,7 +234,8 @@ assert read(CHATGPT) == 'a = 1\n\n# for b\n[b]\nc = 2\n'
 for text in ('mcp_servers = { x = { command = "y" } }\n', 'mcp_servers.x.command = "y"\n', '[mcp_servers]\nwxoffice = { command = "y" }\n',
              '[[mcp_servers]]\na = 1\n', 'a = """\n', 'a = [1,\n', 'nonsense\n', '[a\nb = 1\n', 'a = "x\n',
              '[mcp_servers.wxoffice]\ncommand = "a"\n[mcp_servers.wxoffice]\ncommand = "b"\n',
-             '[mcp_servers.wxoffice]\nurl = "http://x"\n'):
+             '[mcp_servers.wxoffice]\nurl = "http://x"\n',
+             '[mcp_servers.wxoffice]\n[mcp_servers.wxoffice.env]\nA = "b"\n\n[z]\ncommand = "c"\n'):
     write(CHATGPT, text)
     assert run('--install', 'chatgpt', ok=False)['error'] in ('not_understood', 'other_entry'), text
     assert read(CHATGPT) == text

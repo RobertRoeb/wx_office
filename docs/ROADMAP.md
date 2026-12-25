@@ -3028,6 +3028,10 @@ Order decided on 2026-12-24, by the user.
     read and change, or to end it. Files need folders and stay in the dialog. The
     commands behind it (`file.agents_off`, `_read`, `_edit`) are for the user alone;
     an agent that calls them is refused (`agent_access_test.dart`).
+  - `helper_mcp/`: the same program in pure Dart, to compare (idea of the user).
+    It passes the same tests with about a third less code and starts faster; the
+    figures and what signing for macOS needs are in its README. wxoffice still
+    uses the C++ one; which one stays is for the user to decide.
   - Idea for later: a small `WoAgent` in the chat pane that calls a model of the
     user's choice through the interface of OpenAI, which Jan and others offer
     locally, too.

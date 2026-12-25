@@ -17,6 +17,7 @@ wxDart itself, in all three ports.
 - `packages/wo_core/` — command layer (`WoCommand`, `WoCommandRegistry`, `WoShortcut`) and `woTr()` (pure Dart, no UI)
 - `packages/wo_automation/` — the commands for programs (MCP server, scripts): read and change a document by paragraph ids and offsets, `woDocumentCommands`; `WoAgent`, `WoAgentChat` and the stand-in `WoDemoAgent` of the chat (`WoAgentSession`, `WxAgentPanel` and on phones `WxAgentFrame` of `wo_writer`) (pure Dart, no UI). Files by path are in `wo_writer` (`commands/program_commands.dart`)
 - `helper/` — `wxoffice-mcp` (C++, wxWidgets), which AI agents start as their MCP server; it connects to the `WoAgentLink` of `wo_writer` (`agents/`), whose tools are `WoMcpTools` of `wo_automation`. Build and test: `helper/README.md`
+- `helper_mcp/` — the same program in pure Dart, to compare; not used by wxoffice. A change of the behaviour goes into both, the tests in `helper/` are for both: `helper_mcp/README.md`
 - `packages/wo_docx/` — document model, DOCX reading/writing (pure Dart, no UI)
 - `packages/wo_fonts/` — shared font metrics and the tool that extracts them
 - `packages/wo_hyphen/` — hyphenation (Liang) and the pattern files of hyph-utf8 in `data/` (pure Dart)
