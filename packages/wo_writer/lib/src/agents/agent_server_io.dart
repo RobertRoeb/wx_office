@@ -15,6 +15,20 @@ String get woAgentHelper {
   return '${program.parent.path}${Platform.pathSeparator}wxoffice-mcp${Platform.isWindows ? '.exe' : ''}';
 }
 
+/// Runs the helper program with [arguments] and returns what it prints, null if
+/// it is not there.
+///
+/// It is waited for: in wxDart Native nothing asynchronous goes on while a
+/// modal dialog is shown. It takes some milliseconds and ends by itself after 20
+/// seconds at the latest.
+String? woRunAgentHelper(List<String> arguments) {
+  try {
+    return Process.runSync(woAgentHelper, arguments, stdoutEncoding: utf8).stdout as String;
+  } on ProcessException {
+    return null;
+  }
+}
+
 /// The folder for the files of agents if the user has chosen none:
 /// `Documents/wxoffice/Agents`.
 String? woDefaultAgentFolder() {

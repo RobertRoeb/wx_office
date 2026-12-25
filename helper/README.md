@@ -14,18 +14,38 @@ agent  --stdio (MCP)-->  wxoffice-mcp  --127.0.0.1-->  wxoffice (wxDart Native)
 1. In wxoffice: File > AI agents, "Let AI agents work in this window", and what
    they may do. This is for one window and ends when it is closed; what they
    may do is remembered.
-2. Once, in the agent: this program as an MCP server (stdio). The dialog shows
-   its path, on macOS `wxoffice.app/Contents/MacOS/wxoffice-mcp`. In Claude Code:
+2. Once: the agent must know this program. The same dialog does it for Claude
+   Desktop, Claude Code and GitHub Copilot with a button; it runs this program:
 
 ```sh
-claude mcp add wxoffice -- /Applications/WxOffice.app/Contents/MacOS/wxoffice-mcp
+wxoffice-mcp --status                      # which agents are here and know wxoffice
+wxoffice-mcp --install claude-desktop      # or claude-code, copilot
+wxoffice-mcp --uninstall claude-desktop
 ```
 
-or, for agents with a configuration file:
+   Then the agent must be started again. Any other agent takes this program as an
+   MCP server (stdio); the dialog shows its path, on macOS
+   `wxoffice.app/Contents/MacOS/wxoffice-mcp`.
 
-```json
-{"mcpServers": {"wxoffice": {"command": "/Applications/WxOffice.app/Contents/MacOS/wxoffice-mcp"}}}
-```
+### Setting up agents (`setup.cpp`)
+
+| Agent | How |
+| --- | --- |
+| `claude-desktop` | `claude_desktop_config.json` in macOS `~/Library/Application Support/Claude`, Windows `%APPDATA%\Claude`, Linux `~/.config/Claude` |
+| `claude-code` | `claude mcp add --scope user`, since Claude Code changes its settings all the time. If `claude` is not found, `--status` has the command to type. |
+| `copilot` | `mcp-config.json` in `~/.copilot` (or `COPILOT_HOME`): for Copilot in VS Code and in the terminal |
+
+- The answer is JSON: `state` is `none`, `ready` or `other` (another program is
+  entered, e.g. since wxoffice was moved; `--install` enters this one). After an
+  error it is `{"error": code, "message": …}` and the exit code 1.
+- The settings are of others and may hold passwords. Only the entry `wxoffice` is
+  changed, all other characters stay; the file before is kept as
+  `….before-wxoffice` with the same rights; the new one takes its place at once.
+  A file that is not plain JSON (comments) is not touched.
+- It only makes the agent know wxoffice. What it may do is for the user to
+  allow in wxoffice; there is no command for that here, since an agent could
+  use it.
+- It is never done by itself, only when the user presses the button.
 
 ## Build
 
@@ -33,6 +53,7 @@ or, for agents with a configuration file:
 cmake -S helper -B helper/build      # -DwxWidgets_CONFIG_EXECUTABLE=…/wx-config for another wxWidgets
 cmake --build helper/build
 python3 helper/test_helper.py helper/build/wxoffice-mcp
+python3 helper/test_setup.py helper/build/wxoffice-mcp      # in a home folder made up
 # for a test build of the app; the scripts in packaging/ do it for packages
 cp helper/build/wxoffice-mcp apps/office/build/macos/Build/Products/Release/wxoffice.app/Contents/MacOS/
 ```

@@ -13,6 +13,7 @@
 library;
 
 export 'src/agents/agent_link.dart';
+export 'src/agents/agent_setup.dart';
 export 'src/commands/editor_state.dart';
 export 'src/commands/main_commands.dart';
 export 'src/commands/program_commands.dart';

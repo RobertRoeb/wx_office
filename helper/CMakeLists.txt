@@ -11,7 +11,7 @@ endif()
 find_package(wxWidgets REQUIRED COMPONENTS net base)
 include(${wxWidgets_USE_FILE})
 
-add_executable(wxoffice-mcp main.cpp)
+add_executable(wxoffice-mcp main.cpp setup.cpp)
 target_link_libraries(wxoffice-mcp PRIVATE ${wxWidgets_LIBRARIES})
 if(APPLE)
   # only what is used of the static library, and no symbols

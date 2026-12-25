@@ -69,7 +69,7 @@ cd packages/wo_shell && dart analyze   # likewise wo_writer, wo_paint and apps/o
 cd apps/office && dart tool/port.dart web   # or flutter, native; writes pubspec_overrides.yaml (app, wo_shell, wo_writer, wo_paint), runs flutter pub get
 
 # the program for AI agents (agent_link_test.dart uses it if it is built):
-cmake -S helper -B helper/build && cmake --build helper/build && python3 helper/test_helper.py helper/build/wxoffice-mcp
+cmake -S helper -B helper/build && cmake --build helper/build && python3 helper/test_helper.py helper/build/wxoffice-mcp && python3 helper/test_setup.py helper/build/wxoffice-mcp
 
 # tests of the app (PDF export), only with the Flutter port:
 cd apps/office && dart tool/port.dart flutter && flutter test   # PDF_OUT=DIR saves the PDFs; afterwards: dart tool/port.dart web

@@ -7,6 +7,7 @@ import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import '../agents/agent_link.dart';
+import '../agents/agent_setup.dart';
 
 /// Shows what agents may do in [window], which is [agentWindow] for them, and
 /// changes it after OK;
@@ -58,7 +59,11 @@ void woShowAgentsDialog(WxFrame window, WoAgentWindow agentWindow, {required voi
   text(woTr('The agent gets the text of this document. If it uses a model in the cloud, '
       'the text leaves this computer.'));
 
-  text(woTr('Set this program up in the agent once, as an MCP server (stdio):'));
+  text(woTr('An agent must know wxoffice; this is set up once:'));
+  final _AgentRows rows = _AgentRows(dialog, width);
+  sizer.addSizer(rows.sizer, flag: wxEXPAND | wxLEFT | wxRIGHT, border: 16);
+
+  text(woTr('For another agent: this program is the MCP server (stdio).'));
   final WxBoxSizer line = WxBoxSizer(wxHORIZONTAL);
   line.add(WxTextCtrl(dialog, -1, value: link.helper, style: wxTE_READONLY, size: const WxSize(width - 100, -1)),
       proportion: 1, flag: wxALIGN_CENTER_VERTICAL | wxRIGHT, border: 8);
@@ -109,14 +114,10 @@ void woShowAgentsDialog(WxFrame window, WoAgentWindow agentWindow, {required voi
     folders.removeAt(index);
     showFolders();
   }, 6022);
-  copy.bindButtonEvent((_) {
-    final WxClipboard clipboard = wxGetClipboard();
-    if (!clipboard.open()) return;
-    clipboard.setData(WxTextDataObject(link.helper));
-    clipboard.close();
-  }, 6030);
+  copy.bindButtonEvent((_) => _copy(link.helper), 6030);
 
   update();
+  rows.load();
   dialog.setSizerAndFit(sizer);
   dialog.centreOnParent();
   link.addListener(update);
@@ -140,4 +141,100 @@ void woShowAgentsDialog(WxFrame window, WoAgentWindow agentWindow, {required voi
       }
     }());
   });
+}
+
+void _copy(String text) {
+  final WxClipboard clipboard = wxGetClipboard();
+  if (!clipboard.open()) return;
+  clipboard.setData(WxTextDataObject(text));
+  clipboard.close();
+}
+
+// The agents that can be set up from here: a line for each with its state and a
+// button. What a button does is done at once, not after OK.
+class _AgentRows {
+  _AgentRows(WxDialog dialog, int width) {
+    for (final (int i, (String id, String name)) in _agents.indexed) {
+      final WxStaticText title = WxStaticText(dialog, -1, name, size: const WxSize(120, -1));
+      final WxStaticText state = WxStaticText(dialog, -1, '', size: WxSize(width - 120 - 118, -1));
+      final WxButton button = WxButton(dialog, _firstId + i, woTr('Set up'), size: const WxSize(110, -1));
+      button.enable(enable: false);
+      button.bindButtonEvent((_) => _pressed(id), _firstId + i);
+      final WxBoxSizer row = WxBoxSizer(wxHORIZONTAL);
+      row.add(title, flag: wxALIGN_CENTER_VERTICAL);
+      row.add(state, proportion: 1, flag: wxALIGN_CENTER_VERTICAL | wxRIGHT, border: 8);
+      row.add(button, flag: wxALIGN_CENTER_VERTICAL);
+      sizer.addSizer(row, flag: wxEXPAND | wxTOP, border: 6);
+      _rows[id] = (state, button);
+    }
+    _message = WxStaticText(dialog, -1, '', size: WxSize(width, 34));
+    sizer.add(_message, flag: wxEXPAND | wxTOP, border: 6);
+  }
+
+  static const int _firstId = 6040;
+  static const List<(String, String)> _agents = <(String, String)>[
+    ('claude-desktop', 'Claude Desktop'),
+    ('claude-code', 'Claude Code'),
+    ('copilot', 'GitHub Copilot'),
+  ];
+
+  final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
+  final Map<String, (WxStaticText, WxButton)> _rows = <String, (WxStaticText, WxButton)>{};
+  final Map<String, WoAgentProgram> _programs = <String, WoAgentProgram>{};
+  late final WxStaticText _message;
+
+  void load() {
+    try {
+      woAgentPrograms().forEach(_show);
+    } on WoAgentSetupError catch (e) {
+      _message.setLabel('$e');
+    }
+  }
+
+  void _show(WoAgentProgram program) {
+    final (WxStaticText, WxButton)? row = _rows[program.id];
+    if (row == null) return;
+    _programs[program.id] = program;
+    final (WxStaticText state, WxButton button) = row;
+    state.setLabel(program.error != null
+        ? woTr('Settings not readable')
+        : !program.isFound
+            ? woTr('Not on this computer')
+            : switch (program.state) {
+                WoAgentSetupState.none => woTr('Not set up'),
+                WoAgentSetupState.ready => woTr('Set up'),
+                WoAgentSetupState.other => woTr('Set up for another place'),
+              });
+    button.setLabel(program.command != null && program.state != WoAgentSetupState.ready
+        ? woTr('Copy command')
+        : switch (program.state) {
+            WoAgentSetupState.none => woTr('Set up'),
+            WoAgentSetupState.ready => woTr('Remove'),
+            WoAgentSetupState.other => woTr('Renew'),
+          });
+    button.enable(
+        enable: program.isFound &&
+            program.error == null &&
+            (program.command == null || program.state != WoAgentSetupState.ready));
+  }
+
+  void _pressed(String id) {
+    final WoAgentProgram? program = _programs[id];
+    if (program == null) return;
+    final String? command = program.command;
+    if (command != null) {
+      _copy(command);
+      _message.setLabel(woTr('Copied. Run this command once in a terminal, where Claude Code is.'));
+      return;
+    }
+    final bool install = program.state != WoAgentSetupState.ready;
+    try {
+      final WoAgentProgram changed = woSetUpAgent(id, install: install);
+      _show(changed);
+      _message.setLabel(woTr(install ? '{name} knows wxoffice now. Quit it and start it again.' : '{name} does not know wxoffice any more.',
+          args: <String, String>{'name': program.name}));
+    } on WoAgentSetupError catch (e) {
+      _message.setLabel('$e');
+    }
+  }
 }

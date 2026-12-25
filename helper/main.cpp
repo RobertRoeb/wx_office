@@ -5,6 +5,8 @@
 // does not need wxoffice, and passes the rest on to the wxoffice that runs, over
 // a local connection. What an agent may do is decided there, not here.
 
+#include "setup.h"
+
 #include <wx/wx.h>
 #include <wx/ffile.h>
 #include <wx/filename.h>
@@ -125,6 +127,7 @@ class HelperApp: public wxAppConsole
 {
 public:
     bool OnInit() override;
+    int OnRun() override;
     int OnExit() override;
 
 private:
@@ -143,6 +146,7 @@ private:
     bool Connect();
     void Disconnect();
 
+    wxArrayString m_arguments;
     wxString m_folder;                      // where wxoffice keeps its data
     wxSocketClient *m_socket = nullptr;     // null while there is no connection
     std::string m_received;                 // from wxoffice, up to the next line end
@@ -181,13 +185,19 @@ bool HelperApp::OnInit()
     _setmode( _fileno( stdout ), _O_BINARY );
 #endif
 
+    for (int i = 1; i < argc; i++) m_arguments.Add( argv[i] );
+    if (IsSetup( m_arguments )) return true;
+
     m_folder = DataFolder();
     if (argc == 3 && argv[1] == "--data")
         m_folder = argv[2];                 // for tests
     else if (argc > 1)
     {
         std::cerr << "wxoffice-mcp connects an AI agent with wxoffice. It is started by the agent\n"
-                     "as an MCP server (stdio), see File > AI agents in wxoffice.\n";
+                     "as an MCP server (stdio), see File > AI agents in wxoffice.\n\n"
+                     "  --status            shows which agents are here and know wxoffice\n"
+                     "  --install AGENT     lets AGENT know wxoffice: claude-desktop, claude-code, copilot\n"
+                     "  --uninstall AGENT   takes that back\n";
         return false;
     }
 
@@ -201,6 +211,11 @@ bool HelperApp::OnInit()
 
     InputThread *thread = new InputThread( this );
     return thread->Run() == wxTHREAD_NO_ERROR;
+}
+
+int HelperApp::OnRun()
+{
+    return IsSetup( m_arguments ) ? RunSetup( m_arguments ) : wxAppConsole::OnRun();
 }
 
 int HelperApp::OnExit()

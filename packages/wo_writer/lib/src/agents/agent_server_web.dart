@@ -6,6 +6,9 @@ bool get woAgentsPossible => false;
 /// The program that an agent starts as its MCP server.
 String get woAgentHelper => '';
 
+/// Runs the helper program: there is none.
+String? woRunAgentHelper(List<String> arguments) => null;
+
 /// The folder for the files of agents if the user has chosen none.
 String? woDefaultAgentFolder() => null;
 

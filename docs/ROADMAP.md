@@ -3002,6 +3002,20 @@ Order decided on 2026-12-24, by the user.
     page still moved out ("FocusNode was used after being disposed").
   - Tested: `agent_frame_test.dart` (Flutter), in the browser at 375 x 812 and
     812 x 375. Not tried: a real phone.
+- ☑ M13.8 Setting up agents from wxoffice (2026-12-25, idea of the user)
+  - `wxoffice-mcp --status | --install | --uninstall` enters wxoffice in the
+    settings of Claude Desktop, Claude Code and GitHub Copilot (`helper/setup.cpp`,
+    how: `helper/README.md`); File > AI agents has a line with a button for each.
+  - Copilot in VS Code and in the terminal share `~/.copilot/mcp-config.json`
+    (documentation of VS Code, 2026-12; `mcp.json` of VS Code is outdated). For the
+    Copilot of Windows and Microsoft 365 no way for a local program was found
+    but the agent registry of Windows (see Later).
+  - In Native nothing asynchronous goes on while a modal dialog is shown: the
+    helper is run synchronously. For the same reason the line "An agent is
+    connected" in that dialog does not change while it is open.
+  - Tested: `helper/test_setup.py` (made up home folder: files of all kinds, links,
+    rights, a made up `claude`), the dialog in Native on macOS with a made up home
+    folder. Not tried: the real agents, Windows, Linux.
 
 ## M14 — Tracked changes ☐
 A large project of its own (2026-12-24, by the user), after the comments:
