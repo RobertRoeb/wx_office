@@ -1,9 +1,9 @@
 # wxoffice-mcp in Dart
 
-The same program as [`helper/`](../helper/README.md), written in pure Dart without
-packages, to compare the two (idea of the user, 2026-12-25). What it does, its
-commands and the agents are described there; the behaviour is meant to be the
-same. **wxoffice and the packages use the C++ one.**
+The program that connects an AI agent with wxoffice, in pure Dart without packages.
+wxoffice and the packages use it since 2026-12-25 (decided by the user); before,
+it was the C++ program in [`helper/`](../helper/README.md), where use, behaviour
+and the agents are described: they are the same.
 
 | File | Content |
 | --- | --- |
@@ -18,7 +18,7 @@ same. **wxoffice and the packages use the C++ one.**
 ```sh
 cd helper_mcp && mkdir -p build
 dart compile exe bin/wxoffice_mcp.dart -o build/wxoffice-mcp
-python3 ../helper/test_helper.py build/wxoffice-mcp      # the tests of the C++ program
+python3 ../helper/test_helper.py build/wxoffice-mcp      # (shared with the C++ program)
 python3 ../helper/test_setup.py build/wxoffice-mcp
 ```
 
@@ -52,12 +52,22 @@ Differences: broken TOML is refused more often here; a file with nothing but a
 byte order mark counts as empty. Compared with some 1600 randomly damaged
 settings files; those in JSON gave the same results to the letter.
 
-## To use it in packages
+## In packages
 
-- macOS: signed with the hardened runtime, as notarization wants it, the program
-  is killed at its start (`Code Signature Invalid`) unless it has the
-  entitlement `com.apple.security.cs.allow-unsigned-executable-memory`
-  (`allow-jit` is not enough). `packaging/macos/build_pkg.sh` signs it without one.
-  Tried with an ad hoc signature, not with a Developer ID or notarization.
-- `WXOFFICE_MCP` names another program for `build_pkg.sh` and `tree.sh`.
+The scripts in `packaging/` compile it and put it beside the program wxoffice.
+
+- macOS: signed with the hardened runtime, as notarization wants it, it is
+  killed at its start (`Code Signature Invalid`) unless it has the entitlement
+  `com.apple.security.cs.allow-unsigned-executable-memory` (`allow-jit` is not
+  enough): `packaging/macos/wxoffice-mcp.entitlements`. Tried with an ad hoc
+  signature, not with a Developer ID or notarization.
+- It must not be stripped.
+- It needs the macOS that the Dart SDK asks for (14 with Dart 3.14), wxoffice itself
+  runs on older ones (12); there agents cannot connect.
 - Not tried on Windows and Linux.
+
+For a test build of the app:
+
+```sh
+cp helper_mcp/build/wxoffice-mcp apps/office/build/macos/Build/Products/Release/wxoffice.app/Contents/MacOS/
+```

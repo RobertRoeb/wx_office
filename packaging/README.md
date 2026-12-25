@@ -17,9 +17,10 @@ next to this repository; `WXDART_LIB` (Windows: `-WxDartLib`) names another
 one. On macOS and Linux the wxDart port chosen before is chosen again after
 the build; on Windows it stays wxDart Native.
 
-The program for AI agents goes into the package if it is built
-(`helper/README.md`); `WXOFFICE_MCP` (Windows: `-WxOfficeMcp`) names another
-one. Link it with the static libraries of wxWidgets.
+The program for AI agents (`helper_mcp/README.md`) is compiled by the scripts,
+also with `--no-build`; `WXOFFICE_MCP` (Windows: `-WxOfficeMcp`) names another
+one. It must not be stripped: a compiled Dart program does not run then. On
+macOS it is signed with an entitlement of its own (`wxoffice-mcp.entitlements`).
 
 ## macOS
 
@@ -78,3 +79,7 @@ app does not open a file given on the command line.
 macOS (2026-12-23): package built, unpacked and the app started from it; not
 installed with the Installer, signing and notarizing not tried. Linux: only
 with stand-ins for `dpkg-deb`, `rpmbuild` and the program. Windows: not run.
+
+With the program for AI agents in Dart (2026-12-25): macOS package built and
+unpacked, the program in it passes its tests, also signed ad hoc with the
+hardened runtime; Linux only the tree of files, with stand-ins; Windows not run.

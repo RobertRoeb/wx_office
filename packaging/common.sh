@@ -46,6 +46,21 @@ flutter_build() {
   (cd "$APP" && dart tool/port.dart native && flutter build "$1" --release)
 }
 
+# Copies the program for AI agents to $1: helper_mcp/, compiled now, or the one
+# that WXOFFICE_MCP names.
+add_mcp() {
+  MCP=${WXOFFICE_MCP:-}
+  if [ -z "$MCP" ]; then
+    need dart
+    MCP=$ROOT/helper_mcp/build/wxoffice-mcp
+    mkdir -p "$ROOT/helper_mcp/build"
+    (cd "$ROOT/helper_mcp" && dart pub get >/dev/null && dart compile exe bin/wxoffice_mcp.dart -o "$MCP" >/dev/null)
+  fi
+  [ -f "$MCP" ] || die "No program for AI agents $MCP"
+  cp "$MCP" "$1"
+  chmod 755 "$1"
+}
+
 restore_port() {
   # not quoted: the port and perhaps --pub
   [ "$PORT_BEFORE" = native ] || (cd "$APP" && dart tool/port.dart $PORT_BEFORE >/dev/null) || true

@@ -3030,8 +3030,12 @@ Order decided on 2026-12-24, by the user.
     an agent that calls them is refused (`agent_access_test.dart`).
   - `helper_mcp/`: the same program in pure Dart, to compare (idea of the user).
     It passes the same tests with about a third less code and starts faster; the
-    figures and what signing for macOS needs are in its README. wxoffice still
-    uses the C++ one; which one stays is for the user to decide.
+    figures and what signing for macOS needs are in its README. Decided by
+    the user the same day: wxoffice and the packages use the Dart one, which the
+    scripts in `packaging/` compile. The C++ one stays until the Dart one has
+    run on Windows and Linux. The package for macOS was built with it and the
+    program in it tested; signing with a certificate was not tried.
+  - Found on the way: in the packages for Linux `wxoffice-mcp` was not executable.
   - Idea for later: a small `WoAgent` in the chat pane that calls a model of the
     user's choice through the interface of OpenAI, which Jan and others offer
     locally, too.

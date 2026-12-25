@@ -7,8 +7,8 @@
 # Environment (all optional):
 #   WXDART_LIB      the bridge library, default ../wx_bridge/libwxdart.dylib
 #                   next to this repository
-#   WXOFFICE_MCP    the program for AI agents, default helper/build/wxoffice-mcp
-#                   (see helper/README.md); without it agents cannot connect
+#   WXOFFICE_MCP    another program for AI agents, default helper_mcp/, which
+#                   is compiled here
 #   SIGN_APP        "Developer ID Application: …" to sign the app
 #   SIGN_PKG        "Developer ID Installer: …" to sign the package
 #   NOTARY_PROFILE  a profile of "xcrun notarytool store-credentials": the
@@ -35,13 +35,7 @@ FRAMEWORKS=$BUNDLE/Contents/Frameworks
 cp "$LIB" "$FRAMEWORKS/libwxdart.dylib"
 chmod 755 "$FRAMEWORKS/libwxdart.dylib"
 
-MCP=${WXOFFICE_MCP:-$ROOT/helper/build/wxoffice-mcp}
-if [ -f "$MCP" ]; then
-  cp "$MCP" "$BUNDLE/Contents/MacOS/wxoffice-mcp"
-  chmod 755 "$BUNDLE/Contents/MacOS/wxoffice-mcp"
-else
-  echo "Without the program for AI agents: no $MCP (see helper/README.md)"
-fi
+add_mcp "$BUNDLE/Contents/MacOS/wxoffice-mcp"
 
 # Libraries that only this Mac has (MacPorts, Homebrew) go into the app; those
 # of the system are in /usr/lib and /System.
@@ -73,6 +67,7 @@ for library in "$FRAMEWORKS"/*.dylib; do
 done
 
 # The app runs where all of its libraries run.
+# (wxoffice-mcp may need a newer macOS, that of the Dart SDK: only agents need it)
 ARCHS=$(lipo -archs "$FRAMEWORKS/libwxdart.dylib")
 MIN_OS=$(for file in "$FRAMEWORKS"/*.dylib "$BUNDLE/Contents/MacOS/wxoffice"; do
   vtool -show-build "$file" | awk '/minos/ {print $2}'
@@ -91,7 +86,7 @@ sign() {
 for library in "$FRAMEWORKS"/*.dylib "$FRAMEWORKS"/*.framework; do
   sign "$library"
 done
-if [ -f "$BUNDLE/Contents/MacOS/wxoffice-mcp" ]; then sign "$BUNDLE/Contents/MacOS/wxoffice-mcp"; fi
+sign --entitlements "$ROOT/packaging/macos/wxoffice-mcp.entitlements" "$BUNDLE/Contents/MacOS/wxoffice-mcp"
 sign --entitlements "$APP/macos/Runner/Release.entitlements" "$BUNDLE"
 codesign --verify --deep --strict "$BUNDLE"
 

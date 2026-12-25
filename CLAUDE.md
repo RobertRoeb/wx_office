@@ -16,8 +16,8 @@ wxDart itself, in all three ports.
 - `analysis_options.yaml` — shared by all packages and the app (strict-casts, strict-inference, strict-raw-types)
 - `packages/wo_core/` — command layer (`WoCommand`, `WoCommandRegistry`, `WoShortcut`) and `woTr()` (pure Dart, no UI)
 - `packages/wo_automation/` — the commands for programs (MCP server, scripts): read and change a document by paragraph ids and offsets, `woDocumentCommands`; `WoAgent`, `WoAgentChat` and the stand-in `WoDemoAgent` of the chat (`WoAgentSession`, `WxAgentPanel` and on phones `WxAgentFrame` of `wo_writer`) (pure Dart, no UI). Files by path are in `wo_writer` (`commands/program_commands.dart`)
-- `helper/` — `wxoffice-mcp` (C++, wxWidgets), which AI agents start as their MCP server; it connects to the `WoAgentLink` of `wo_writer` (`agents/`), whose tools are `WoMcpTools` of `wo_automation`. Build and test: `helper/README.md`
-- `helper_mcp/` — the same program in pure Dart, to compare; not used by wxoffice. A change of the behaviour goes into both, the tests in `helper/` are for both: `helper_mcp/README.md`
+- `helper_mcp/` — `wxoffice-mcp` (pure Dart), which AI agents start as their MCP server; it connects to the `WoAgentLink` of `wo_writer` (`agents/`), whose tools are `WoMcpTools` of `wo_automation`. Build and test: `helper_mcp/README.md`
+- `helper/` — the same program in C++ with wxWidgets, not used any more; it stays until the Dart one has run on Windows and Linux. The tests in it (`test_helper.py`, `test_setup.py`) and the description of the behaviour (`README.md`) are those of the Dart program
 - `packages/wo_docx/` — document model, DOCX reading/writing (pure Dart, no UI)
 - `packages/wo_fonts/` — shared font metrics and the tool that extracts them
 - `packages/wo_hyphen/` — hyphenation (Liang) and the pattern files of hyph-utf8 in `data/` (pure Dart)
@@ -70,7 +70,7 @@ cd packages/wo_shell && dart analyze   # likewise wo_writer, wo_paint and apps/o
 cd apps/office && dart tool/port.dart web   # or flutter, native; writes pubspec_overrides.yaml (app, wo_shell, wo_writer, wo_paint), runs flutter pub get
 
 # the program for AI agents (agent_link_test.dart uses it if it is built):
-cmake -S helper -B helper/build && cmake --build helper/build && python3 helper/test_helper.py helper/build/wxoffice-mcp && python3 helper/test_setup.py helper/build/wxoffice-mcp
+(cd helper_mcp && mkdir -p build && dart compile exe bin/wxoffice_mcp.dart -o build/wxoffice-mcp) && python3 helper/test_helper.py helper_mcp/build/wxoffice-mcp && python3 helper/test_setup.py helper_mcp/build/wxoffice-mcp
 
 # tests of the app (PDF export), only with the Flutter port:
 cd apps/office && dart tool/port.dart flutter && flutter test   # PDF_OUT=DIR saves the PDFs; afterwards: dart tool/port.dart web

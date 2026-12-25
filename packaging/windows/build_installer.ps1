@@ -10,7 +10,7 @@ param(
   [switch]$NoBuild,
   # the bridge library, by default in ..\wx_bridge next to this repository
   [string]$WxDartLib = "",
-  # the program for AI agents, by default that of helper\build (see helper\README.md)
+  # another program for AI agents, by default helper_mcp, which is compiled here
   [string]$WxOfficeMcp = "",
   # the folder with the libraries of MinGW, by default that of g++ in PATH
   [string]$MinGW = ""
@@ -53,11 +53,19 @@ New-Item -ItemType Directory -Force $stage, $output | Out-Null
 Copy-Item -Recurse "$built\*" $stage
 Copy-Item $WxDartLib "$stage\libwxdart.dll"
 if (-not $WxOfficeMcp) {
-  $WxOfficeMcp = "$root\helper\build\Release\wxoffice-mcp.exe", "$root\helper\build\wxoffice-mcp.exe" |
-    Where-Object { Test-Path $_ } | Select-Object -First 1
+  $WxOfficeMcp = "$root\helper_mcp\build\wxoffice-mcp.exe"
+  New-Item -ItemType Directory -Force "$root\helper_mcp\build" | Out-Null
+  Push-Location "$root\helper_mcp"
+  try {
+    dart pub get
+    if ($LASTEXITCODE -ne 0) { throw "dart pub get failed in helper_mcp" }
+    dart compile exe bin/wxoffice_mcp.dart -o $WxOfficeMcp
+    if ($LASTEXITCODE -ne 0) { throw "Compiling helper_mcp failed" }
+  } finally {
+    Pop-Location
+  }
 }
-if ($WxOfficeMcp) { Copy-Item $WxOfficeMcp "$stage\wxoffice-mcp.exe" }
-else { Write-Host "Without the program for AI agents (see helper\README.md)" }
+Copy-Item $WxOfficeMcp "$stage\wxoffice-mcp.exe"
 
 # The runtime of Visual C++ goes next to the program, so that a PC without
 # it can start wxoffice.exe.

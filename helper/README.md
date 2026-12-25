@@ -1,5 +1,10 @@
 # wxoffice-mcp
 
+**Not used any more since 2026-12-25:** wxoffice and the packages use the same
+program in Dart, [`helper_mcp/`](../helper_mcp/README.md). This one stays until
+that one has run on Windows and Linux. What is said here about use and behaviour
+holds for both, and the tests here are those of both.
+
 The program that connects an AI agent (Claude Code, Claude Desktop, GitHub
 Copilot, …) with wxoffice, written in C++ with wxWidgets (`base` and `net`).
 The agent starts it and speaks MCP with it; it passes the calls on to the

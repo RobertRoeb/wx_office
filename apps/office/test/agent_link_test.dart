@@ -1,5 +1,5 @@
 // An agent works in a real main window, through the helper program if it is
-// built (helper/build/wxoffice-mcp), else directly. Needs the Flutter port.
+// built (helper_mcp/build/wxoffice-mcp), else directly. Needs the Flutter port.
 
 import 'dart:async';
 import 'dart:convert';
@@ -63,7 +63,7 @@ void main() {
     final StreamController<Json> messages = StreamController<Json>();
     final StreamIterator<Json> incoming = StreamIterator<Json>(messages.stream);
     final void Function(String line) write;
-    final String helper = File('../../helper/build/wxoffice-mcp').absolute.path;
+    final String helper = File('../../helper_mcp/build/wxoffice-mcp').absolute.path;
     void receive(Stream<List<int>> stream) => stream
         .transform(utf8.decoder)
         .transform(const LineSplitter())

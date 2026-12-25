@@ -24,7 +24,7 @@ abstract interface class WoAgentWindow {
 /// `list_windows`; it is never guessed.
 ///
 /// The rest of the protocol (`initialize`, `ping`) is answered by the helper
-/// program that the agent starts, see `helper/README.md`, because it runs also
+/// program that the agent starts, see `helper_mcp/README.md`, because it runs also
 /// while wxoffice does not.
 ///
 /// ```dart
