@@ -91,8 +91,11 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
             _edit((WoHistory history, WoViewSelection selection) => edit(history, woSelectionOf(selection))),
         onShown: _onCommentsShown,
         onState: _onCommentState);
-    final WxAgentPanel agent = _agentPanel = WxAgentPanel(this, this,
-        createAgent: WoDemoAgent.new, onShown: _onAgentPanelShown, onLeave: focusDocument);
+    _agent.addListener(_onAgentChat);
+    bindButtonEvent((_) => _agent.chat.stop(), _agentStopId);
+    bindButtonEvent((_) => _openAgentChat(), _agentChatId);
+    final WxAgentPanel agent = _agentPanel = WxAgentPanel(this, _agent, onClose: _closeAgentChat);
+    agent.show(show: false);
     _progress = WxProgressPanel(this);
     _statusBar = WxOfficeStatusBar(this, commands, state);
     _ribbon.addIconMaker(_statusBar.makeIcons);
@@ -146,6 +149,12 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
   WxFindPanel? _find;
   WxCommentsPanel? _comments;
   WxAgentPanel? _agentPanel;
+  late final WoAgentSession _agent = WoAgentSession(this, createAgent: WoDemoAgent.new);
+  WxAgentFrame? _agentFrame;
+  // the agent works while its frame has gone (on a phone)
+  bool _agentBehind = false;
+  // an info bar with a button of the agent may be shown
+  bool _agentBar = false;
   late final WxProgressPanel _progress;
   late final WxOfficeStatusBar _statusBar;
 
@@ -167,7 +176,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     _document.setDocument(document.document);
     _find?.documentChanged();
     _comments?.setDocument();
-    _agentPanel?.setDocument();
+    _agent.setDocument();
     _showCommentState();
     showMessage('');
     _showDocumentInfo();
@@ -608,7 +617,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
 
   void _onCommentsShown() {
     // (room for one of the two)
-    if (_comments?.isShown() ?? false) _agentPanel?.closePanel();
+    if (_comments?.isShown() ?? false) _showAgentPanel(false);
     _showCommentState();
     _onViewResized();
     commands.notifyStateChanged();
@@ -1105,14 +1114,81 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     }));
   }
 
-  @override
-  void toggleAgentPanel() => state.agentPanel ? _agentPanel?.closePanel() : _agentPanel?.openPanel();
+  static const int _agentStopId = 5940;
+  static const int _agentChatId = 5941;
 
-  void _onAgentPanelShown() {
-    state.agentPanel = _agentPanel?.isShown() ?? false;
-    if (state.agentPanel) _comments?.closePanel();
+  // Whether a pane beside the document would leave it no room: on a phone, also
+  // when it is turned. (Not in Native, where a frame is a window of its own and
+  // does not lie over this one.)
+  bool get _isSmall {
+    final WxSize size = getClientSize();
+    return (wxIsWeb() || wxUsesFlutter()) && (size.width < 600 || size.height < 500);
+  }
+
+  @override
+  void toggleAgentPanel() => state.agentPanel ? _closeAgentChat() : _openAgentChat();
+
+  void _openAgentChat() {
+    if (state.agentPanel) return;
+    if (!_isSmall) return _showAgentPanel(true);
+    _agentBehind = false;
+    _hideAgentBar();
+    _agentFrame = WxAgentFrame(_agent, onGone: _onAgentFrameGone)..show();
+    _agentChatShown();
+  }
+
+  // The user closes the chat: the agent stops.
+  void _closeAgentChat() {
+    _agent.chat.stop();
+    _showAgentPanel(false);
+    _document.setFocus();
+  }
+
+  void _showAgentPanel(bool shown) {
+    final WxAgentPanel? panel = _agentPanel;
+    if (panel == null || panel.isShown() == shown) return;
+    if (!shown) _agent.chat.stop();
+    panel.show(show: shown);
+    layout();
+    panel.showChat();
+    _agentChatShown();
+    if (shown) _comments?.closePanel();
     _onViewResized();
+  }
+
+  void _agentChatShown() {
+    state.agentPanel = _agentFrame != null || (_agentPanel?.isShown() ?? false);
     commands.notifyStateChanged();
+  }
+
+  void _onAgentFrameGone(bool working) {
+    _agentFrame = null;
+    if (!working) _agent.chat.stop();
+    _agentBehind = working;
+    _agentChatShown();
+    if (working) {
+      _agentBar = true;
+      showInfoBar(woTr('{name} works ...', args: <String, String>{'name': _agent.agent.name}),
+          actionId: _agentStopId, action: woTr('Stop'));
+    }
+  }
+
+  // An info bar with a button stays until it is pressed; one without takes its
+  // place and goes by itself.
+  void _hideAgentBar() {
+    if (!_agentBar) return;
+    _agentBar = false;
+    showInfoBar(_agent.agent.name, duration: 1);
+  }
+
+  // What the agent says at the end is shown over the document if its frame has
+  // gone, with the way back to it.
+  void _onAgentChat() {
+    if (!_agentBehind || _agent.chat.isRunning) return;
+    _agentBehind = false;
+    // (none: another document has been opened)
+    if (_agent.chat.messages.isEmpty) return _hideAgentBar();
+    showInfoBar(_agent.chat.messages.last.text, actionId: _agentChatId, action: woTr('Chat'));
   }
 
   void _showAgentState() => _statusBar.showAgents(woAgentLink.isAllowed(this) ? woAgentLink.access : null);
@@ -1470,7 +1546,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     _progress.stopTimer();
     _find?.stopTimer();
     _comments?.stopTimer();
-    _agentPanel?.stop();
+    _agent.close();
+    _agentFrame?.closeFrame();
     _document.dropPictures();
     woDocumentWindowClosed(this);
     destroy();

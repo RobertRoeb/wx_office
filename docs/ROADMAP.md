@@ -2988,8 +2988,20 @@ Order decided on 2026-12-24, by the user.
     was built, `getViewStart` divided by zero if one direction does not scroll
     (that hit the comments, too).
   - Tested: `agent_chat_test.dart`, `agent_panel_test.dart` (a real window in
-    Flutter), by hand in Native on macOS and in the browser. On a phone the pane
-    works but covers the document (M12). Not tried: Windows, Linux, dark mode.
+    Flutter), by hand in Native on macOS and in the browser. Not tried: Windows,
+    Linux, dark mode.
+  - On a phone (2026-12-25, idea of the user): nothing has room beside the
+    document, so the chat is a frame over it (`WxAgentFrame`, below 600 x 500
+    pixels in Web and Flutter). It goes when the agent calls a tool that may
+    change something (`readOnlyHint`), an info bar with Stop shows that it works,
+    and at the end the bar has its last words and the way back (Chat). A question
+    is answered in the frame. Opened again while the agent works, it stays. If
+    there is no height for the buttons, they are in a menu.
+  - The chat goes on without a view: `WoAgentSession`, shown by `WxAgentPanel`.
+  - wxDart Flutter (wxDart PR): `destroy` of a frame freed its windows while the
+    page still moved out ("FocusNode was used after being disposed").
+  - Tested: `agent_frame_test.dart` (Flutter), in the browser at 375 x 812 and
+    812 x 375. Not tried: a real phone.
 
 ## M14 — Tracked changes ☐
 A large project of its own (2026-12-24, by the user), after the comments:

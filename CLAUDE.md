@@ -15,7 +15,7 @@ wxDart itself, in all three ports.
 
 - `analysis_options.yaml` — shared by all packages and the app (strict-casts, strict-inference, strict-raw-types)
 - `packages/wo_core/` — command layer (`WoCommand`, `WoCommandRegistry`, `WoShortcut`) and `woTr()` (pure Dart, no UI)
-- `packages/wo_automation/` — the commands for programs (MCP server, scripts): read and change a document by paragraph ids and offsets, `woDocumentCommands`; `WoAgent`, `WoAgentChat` and the stand-in `WoDemoAgent` of the chat pane (`WxAgentPanel` of `wo_writer`) (pure Dart, no UI). Files by path are in `wo_writer` (`commands/program_commands.dart`)
+- `packages/wo_automation/` — the commands for programs (MCP server, scripts): read and change a document by paragraph ids and offsets, `woDocumentCommands`; `WoAgent`, `WoAgentChat` and the stand-in `WoDemoAgent` of the chat (`WoAgentSession`, `WxAgentPanel` and on phones `WxAgentFrame` of `wo_writer`) (pure Dart, no UI). Files by path are in `wo_writer` (`commands/program_commands.dart`)
 - `helper/` — `wxoffice-mcp` (C++, wxWidgets), which AI agents start as their MCP server; it connects to the `WoAgentLink` of `wo_writer` (`agents/`), whose tools are `WoMcpTools` of `wo_automation`. Build and test: `helper/README.md`
 - `packages/wo_docx/` — document model, DOCX reading/writing (pure Dart, no UI)
 - `packages/wo_fonts/` — shared font metrics and the tool that extracts them

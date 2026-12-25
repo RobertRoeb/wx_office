@@ -46,13 +46,16 @@ enum WoAgentMessageKind {
 
 /// An entry of a [WoAgentChat].
 class WoAgentMessage {
-  WoAgentMessage._(this.kind, this.text);
+  WoAgentMessage._(this.kind, this.text, {this.isChange = false});
 
   /// Who it is from.
   final WoAgentMessageKind kind;
 
   /// The words, or the name of the tool with its arguments.
   final String text;
+
+  /// Whether this is a tool that may change something.
+  final bool isChange;
 
   /// What a tool has returned, shortened; null while it runs.
   String? get result => _result;
@@ -141,7 +144,7 @@ class WoAgentChat {
 
     check();
     final WoAgentMessage message =
-        _add(WoAgentMessageKind.tool, arguments.isEmpty ? name : '$name ${jsonEncode(arguments)}');
+        _add(WoAgentMessageKind.tool, arguments.isEmpty ? name : '$name ${jsonEncode(arguments)}', isChange: _changes(name));
     if (pause > Duration.zero) await Future<void>.delayed(pause);
     if (_stopped) {
       message._result = '-';
@@ -162,6 +165,11 @@ class WoAgentChat {
     return result;
   }
 
+  bool _changes(String name) => tools.any((Map<String, Object?> tool) {
+        final Object? hints = tool['annotations'];
+        return tool['name'] == name && hints is Map<String, Object?> && hints['readOnlyHint'] != true;
+      });
+
   static const int _resultLength = 160;
 
   static String _shortened(Map<String, Object?> result) {
@@ -176,8 +184,8 @@ class WoAgentChat {
     return text.runes.length <= _resultLength ? text : '${String.fromCharCodes(text.runes.take(_resultLength))} …';
   }
 
-  WoAgentMessage _add(WoAgentMessageKind kind, String text) {
-    final WoAgentMessage message = WoAgentMessage._(kind, text);
+  WoAgentMessage _add(WoAgentMessageKind kind, String text, {bool isChange = false}) {
+    final WoAgentMessage message = WoAgentMessage._(kind, text, isChange: isChange);
     _messages.add(message);
     _onChanged?.call();
     return message;
