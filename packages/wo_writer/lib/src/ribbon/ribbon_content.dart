@@ -535,6 +535,7 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
               <WoRibbonItem>[WoRibbonCheck('view.rulers'), WoRibbonCheck('view.margin_marks')],
             ], columns: true),
             icon: 'view.navigation'),
+        WoRibbonGroup(woTrMark('AI agents'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('view.agent_panel')])),
       ]),
 
       // ----------------------------------------------------- Header & footer

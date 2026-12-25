@@ -246,6 +246,9 @@ class WoEditorState {
   /// Right panel shown.
   bool rightPanel = false;
 
+  /// Pane with the chat with an agent shown.
+  bool agentPanel = false;
+
   /// Navigation pane shown.
   bool navigation = false;
 

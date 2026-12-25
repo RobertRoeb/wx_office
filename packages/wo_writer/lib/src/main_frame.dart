@@ -24,6 +24,7 @@ import 'export/pdf_export.dart';
 import 'export/png_export.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
+import 'window/agent_panel.dart';
 import 'window/agents_dialog.dart';
 import 'window/clipboard_data.dart';
 import 'window/comments_panel.dart';
@@ -90,6 +91,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
             _edit((WoHistory history, WoViewSelection selection) => edit(history, woSelectionOf(selection))),
         onShown: _onCommentsShown,
         onState: _onCommentState);
+    final WxAgentPanel agent = _agentPanel = WxAgentPanel(this, this,
+        createAgent: WoDemoAgent.new, onShown: _onAgentPanelShown, onLeave: focusDocument);
     _progress = WxProgressPanel(this);
     _statusBar = WxOfficeStatusBar(this, commands, state);
     _ribbon.addIconMaker(_statusBar.makeIcons);
@@ -102,6 +105,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     final WxBoxSizer middle = WxBoxSizer(wxHORIZONTAL);
     middle.add(_document, proportion: 1, flag: wxEXPAND);
     middle.add(comments, flag: wxEXPAND);
+    middle.add(agent, flag: wxEXPAND);
     sizer.addSizer(middle, proportion: 1, flag: wxEXPAND);
     sizer.add(find, flag: wxEXPAND);
     sizer.add(_progress, flag: wxEXPAND);
@@ -141,6 +145,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
   // (null while the window is made: its parts may send events already)
   WxFindPanel? _find;
   WxCommentsPanel? _comments;
+  WxAgentPanel? _agentPanel;
   late final WxProgressPanel _progress;
   late final WxOfficeStatusBar _statusBar;
 
@@ -162,6 +167,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     _document.setDocument(document.document);
     _find?.documentChanged();
     _comments?.setDocument();
+    _agentPanel?.setDocument();
     _showCommentState();
     showMessage('');
     _showDocumentInfo();
@@ -601,6 +607,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
   // ---- Comments ----
 
   void _onCommentsShown() {
+    // (room for one of the two)
+    if (_comments?.isShown() ?? false) _agentPanel?.closePanel();
     _showCommentState();
     _onViewResized();
     commands.notifyStateChanged();
@@ -1097,6 +1105,16 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     }));
   }
 
+  @override
+  void toggleAgentPanel() => state.agentPanel ? _agentPanel?.closePanel() : _agentPanel?.openPanel();
+
+  void _onAgentPanelShown() {
+    state.agentPanel = _agentPanel?.isShown() ?? false;
+    if (state.agentPanel) _comments?.closePanel();
+    _onViewResized();
+    commands.notifyStateChanged();
+  }
+
   void _showAgentState() => _statusBar.showAgents(woAgentLink.isAllowed(this) ? woAgentLink.access : null);
 
   Future<Uint8List?> _pictureOfPage(int page, double zoom) async {
@@ -1371,6 +1389,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
   void _onCharHook(WxKeyEvent event) {
     if (_find?.onKey(event) ?? false) return;
     if (_comments?.onKey(event) ?? false) return;
+    if (_agentPanel?.onKey(event) ?? false) return;
     final int code = event.getKeyCode();
     final String? key = (code >= 65 && code <= 90) || (code >= 48 && code <= 57)
         ? String.fromCharCode(code)
@@ -1451,6 +1470,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     _progress.stopTimer();
     _find?.stopTimer();
     _comments?.stopTimer();
+    _agentPanel?.stop();
     _document.dropPictures();
     woDocumentWindowClosed(this);
     destroy();

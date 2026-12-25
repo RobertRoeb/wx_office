@@ -62,7 +62,7 @@ class _ReadCommands extends _DocumentCommands {
         _read('doc.comments', 'The comments with their answers', const <WoParamSpec>[], (_) => _comments()),
         _read('doc.styles', 'The names of the paragraph styles for doc.set_style', const <WoParamSpec>[],
             (_) => <String, Object?>{
-                  'inDocument': document.formats.paragraphStyleNames,
+                  'inDocument': <String>[for (final String name in document.formats.paragraphStyleNames) _shownStyle(name)],
                   'builtIn': woBuiltInParagraphStyles,
                 }),
       ];
@@ -139,7 +139,7 @@ class _ReadCommands extends _DocumentCommands {
           <String, Object?>{
             'paragraph': _id(q),
             'text': q.text,
-            'style': ?document.formats.paragraphStyleName(q),
+            'style': ?_styleName(q),
             'list': ?_list(q),
             'cell': ?cells[q],
           },
@@ -147,6 +147,16 @@ class _ReadCommands extends _DocumentCommands {
       if (to < all.length) 'next': _id(all[to]),
       'total': all.length,
     };
+  }
+
+  // Word writes "heading 1" into the file and shows "Heading 1", as doc.styles
+  // does.
+  static String _shownStyle(String name) => woBuiltInParagraphStyles
+      .firstWhere((String s) => s.toLowerCase() == name.toLowerCase(), orElse: () => name);
+
+  String? _styleName(WoParagraph p) {
+    final String? name = document.formats.paragraphStyleName(p);
+    return name == null ? null : _shownStyle(name);
   }
 
   Map<String, Object?>? _list(WoParagraph p) {
@@ -180,7 +190,7 @@ class _ReadCommands extends _DocumentCommands {
     }
     return <String, Object?>{
       'paragraph': _id(q),
-      'style': ?document.formats.paragraphStyleName(q),
+      'style': ?_styleName(q),
       'list': ?_list(q),
       'alignment': f.alignment == 'both' ? 'justify' : f.alignment,
       'indentLeft': _points(f.indentLeft),

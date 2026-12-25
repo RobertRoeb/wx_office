@@ -145,6 +145,9 @@ abstract interface class WoMainCommandHost {
   /// Shows or hides the pane with the comments.
   void toggleComments();
 
+  /// Shows or hides the pane with the chat with an agent.
+  void toggleAgentPanel();
+
   /// Inserts a footnote or endnote behind the selection and goes to its text.
   void insertNote(WoNoteKind kind);
 
@@ -1268,6 +1271,13 @@ class _MainCommandFactory {
             applyView: true),
         toggle('view.left_panel', woTrMark('Left panel'), () => state.leftPanel, (bool v) => state.leftPanel = v),
         toggle('view.right_panel', woTrMark('Right panel'), () => state.rightPanel, (bool _) => host.toggleComments()),
+        WoSimpleCommand(
+            id: 'view.agent_panel',
+            use: WoCommandUse.user,
+            label: woTrMark('Agent chat'),
+            icon: 'file.agents',
+            execute: host.toggleAgentPanel,
+            isChecked: () => state.agentPanel),
         toggle('view.rulers', woTrMark('Rulers'), () => state.rulers, (bool v) => state.rulers = v),
         toggle('view.margin_marks', woTrMark('Margin marks'), () => state.marginMarks,
             (bool v) => state.marginMarks = v,

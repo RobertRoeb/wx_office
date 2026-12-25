@@ -191,10 +191,18 @@ class WoMcpTools {
     return <Object?>[
       for (final WoCommand<Object> command in window.commands.commandsFor(_grant().access))
         if (!_isOwn(command) &&
-            words.every('${command.id} ${command.label} ${command.description}'.toLowerCase().contains))
+            words.every(_searchText(command).contains))
           command.toJson(),
     ];
   }
+
+  // (with the parameters: "landscape" is a value of layout.orientation)
+  static String _searchText(WoCommand<Object> command) => <String>[
+        command.id,
+        command.label,
+        command.description,
+        for (final WoParamSpec s in command.codec.specs) ...<String>[s.name, s.description, ...?s.values],
+      ].join(' ').toLowerCase();
 
   Future<Map<String, Object?>> _run(WoAgentWindow window, String id, Map<String, Object?> json) async {
     final WoCommandResult result = await window.commands.call(id, json, grant: _grant());

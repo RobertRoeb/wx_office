@@ -10,6 +10,7 @@ import 'package:wx_dart/wx_dart.dart';
 
 import '../commands/text_edits.dart';
 import '../view/document_view.dart';
+import 'text_lines.dart';
 
 /// Lists the comments with their answers, in the order of the text, and has a
 /// field to write one, to answer the selected one or to change it. A click on
@@ -472,34 +473,7 @@ class _CommentList extends WxScrolledWindow {
     return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
   }
 
-  // The lines of [text] in [width] pixels.
-  List<String> _wrap(String text, int width) {
-    final List<String> result = <String>[];
-    bool fits(String s) => getTextExtent(s).x <= width;
-    for (final String paragraph in text.split('\n')) {
-      String line = '';
-      for (String word in paragraph.split(' ')) {
-        final String longer = line.isEmpty ? word : '$line $word';
-        if (fits(longer)) {
-          line = longer;
-          continue;
-        }
-        if (line.isNotEmpty) result.add(line);
-        // a word wider than the pane is broken
-        while (!fits(word) && word.length > 1) {
-          int n = word.length - 1;
-          while (n > 1 && !fits(word.substring(0, n))) {
-            n--;
-          }
-          result.add(word.substring(0, n));
-          word = word.substring(n);
-        }
-        line = word;
-      }
-      result.add(line);
-    }
-    return result;
-  }
+  List<String> _wrap(String text, int width) => woWrapText(text, width, (String s) => getTextExtent(s).x);
 
   void _onPaint(WxPaintEvent event) {
     final WxPaintDC dc = WxPaintDC(this);

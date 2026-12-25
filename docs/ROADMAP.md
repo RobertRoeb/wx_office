@@ -2961,6 +2961,35 @@ Order decided on 2026-12-24, by the user.
     the real helper in Flutter (`agent_link_test.dart`) and in Native on macOS
     (by a script, 0 to 30 ms per call). The dialog was looked at in wxDart Web
     only. Not tried: a real agent, Windows, Linux.
+- ☑ M13.7 Chat with an agent, with a stand-in for it (2026-12-25, idea of the
+  user: buttons run the tools of MCP as if there was an agent, and the left side
+  shows what happens; one day an agent takes their place)
+  - First the desktop way was tried further: Claude wrote a document (title,
+    headings, list, table, footnote, link, comment) in the Native app through
+    `wxoffice-mcp`, choosing each call from what the tools returned, and looked at the
+    page picture. Calls took 0 to 30 ms; what was not allowed, out of date or out
+    of range was refused with a usable reason. The client was a script, so
+    Claude Code itself as the client is still not tried.
+  - Changed after that: `find_command` looks into the parameters, too
+    ("landscape" found nothing); `doc_read` names styles as `doc_styles` does
+    ("Heading 1", not "heading 1").
+  - `WoAgent` (`wo_automation`) is what an agent in the chat has to be,
+    `WoAgentChat` the messages and the calls: the same MCP messages to
+    `WoMcpTools` as from outside, but within the program, so also in the browser.
+    `WoDemoAgent` knows seven requests by heart; the name of a tool with JSON can
+    be typed, too. "Undo your changes" stops if the user has changed something
+    since.
+  - `WxAgentPanel` (`wo_writer`), View > Agent chat: at the right, in place of
+    the comments; every call with its result, half a second between them, Stop.
+    Level `edit`, this window only.
+  - For a real agent: another `WoAgent`, its own choice of level, and the notice
+    that the text leaves the computer (as in File > AI agents).
+  - wxDart Flutter (wxDart PR): `getVirtualSize` failed before the window
+    was built, `getViewStart` divided by zero if one direction does not scroll
+    (that hit the comments, too).
+  - Tested: `agent_chat_test.dart`, `agent_panel_test.dart` (a real window in
+    Flutter), by hand in Native on macOS and in the browser. On a phone the pane
+    works but covers the document (M12). Not tried: Windows, Linux, dark mode.
 
 ## M14 — Tracked changes ☐
 A large project of its own (2026-12-24, by the user), after the comments:
@@ -2979,8 +3008,8 @@ Best there before an AI works on important documents.
   the left wxoffice, at the right an agent). Postponed by the user on
   2026-12-24 as not yet established; Native has the MCP server instead (M13.6).
   Ways, all on the command layer (M13.4) and the levels (M13.5):
-  1. A chat pane in wxoffice that calls a model itself, with the commands as
-     its tools. Needs an API key of the user (kept in the browser) or a model on
+  1. The chat pane (M13.7) with a `WoAgent` that calls a model itself, with
+     the commands as its tools. Needs an API key of the user (kept in the browser) or a model on
      the user's computer.
   2. The helper program of M13.6 as a bridge: the page connects to it (WebSocket
      on localhost). A page cannot read the connection file: the user confirms a
@@ -2988,7 +3017,7 @@ Best there before an AI works on important documents.
   3. WebMCP (`document.modelContext`): the page offers its tools to the agent
      of the browser. As of 2026-12 an origin trial in Chrome with a changing
      interface and hardly an agent that uses it.
-- Agents: tried with Claude Code or Claude Desktop itself; two wxoffice that run
+- Agents: tried with Claude Code or Claude Desktop as the client; two wxoffice that run
   at the same time (Windows, Linux: the one started last has the connection
   file); the helper program built and tried on Windows and Linux; registered in
   the agent registry of Windows (needs an MSIX package)

@@ -20,7 +20,8 @@
 /// | lengths | in points |
 ///
 /// The commands that read need [WoAccess.read], the others [WoAccess.edit].
-/// [WoMcpTools] offers them to an agent as tools of MCP.
+/// [WoMcpTools] offers them to an agent as tools of MCP; [WoAgentChat] is the
+/// chat with a [WoAgent] inside of wxoffice, which uses them, too.
 /// Every edit is one step for Undo, or changes nothing if it fails.
 library;
 
@@ -29,6 +30,8 @@ import 'dart:convert';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
 
+part 'src/agent_chat.dart';
+part 'src/demo_agent.dart';
 part 'src/edit_commands.dart';
 part 'src/host.dart';
 part 'src/kept_selection.dart';
