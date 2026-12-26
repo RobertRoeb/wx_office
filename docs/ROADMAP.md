@@ -171,9 +171,12 @@ documents without losing anything, with identical layout in all three ports.
     other texts in `wxNORMAL_FONT` are larger too; macOS and Linux have the
     same line and are not tested. Looked at in wxoffice on Windows (start
     page, new document). wx_dart_native 0.9.40 on pub.dev has the bug too.
-    Open: "Licence and contributors" on the start page is cut off at the
-    right in the larger font; fonts without a face name (heading of the
-    start page, gallery of the styles) are still Arial.
+    The sidebar of the start page is scaled now (`fromDIP(240)`), as
+    "Licence and contributors" was cut off in the larger font.
+    Open: the same for "Document information" on the File page, where the
+    default width of `WxRibbonBackstage` (200 pixels, wxDart) is not scaled;
+    fonts without a face name (headings of the start page and the File page,
+    gallery of the styles) are still Arial.
   - The welcome picture and the icon of the window had plain colours instead of
     linear gradients in Native: NanoSVG takes `x2="1"` for one pixel, so the
     ends of gradients in SVGs are given in percent (0%, 100%). Rendered with

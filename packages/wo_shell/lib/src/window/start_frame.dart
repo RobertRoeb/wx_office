@@ -52,7 +52,7 @@ class WxStartFrame extends WxAdaptiveFrame {
     }
     // the art of the ribbons of the programs (see WxMainRibbon)
     _backstage = WxRibbonBackstage.standalone(this, art: _art);
-    _backstage.setSidebarWidth(240);
+    _backstage.setSidebarWidth(fromDIP(240));
     _build();
     _addDropField();
     final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
