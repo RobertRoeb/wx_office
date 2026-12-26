@@ -1844,7 +1844,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   void _drawHeaderMarks(WxPaintDC dc, WxGraphicsContext gc, WoPage page, double left, double top) {
     final WxColour colour = WxColour(0x5b, 0x7d, 0xb1);
     final double width = _pixels(page.width);
-    final WxFont font = WxFont(11, family: wxFONTFAMILY_SWISS);
+    final WxFont font = wxInterfaceFont(11);
     dc.setFont(font);
     final bool several = pages.last.sectionNumber > 1;
     for (final bool footer in <bool>[false, true]) {

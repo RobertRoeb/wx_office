@@ -176,8 +176,16 @@ documents without losing anything, with identical layout in all three ports.
     The same for "Document information" on the File page: the default width
     of `WxRibbonBackstage` is `fromDIP(200)` now (`ribbon_backstage.dart`, for
     a wxDart PR). Web and Flutter not tried (`fromDIP` changes nothing there).
-    Open: fonts without a face name (headings of the start page and the File
-    page, gallery of the styles) are still Arial.
+    A `WxFont` without a face name is Arial there: headings and labels take
+    `wxInterfaceFont()` (wo_shell) or `wxNORMAL_FONT.bold()` now. In Web those
+    that asked for wxFONTFAMILY_SWISS change from Arial to the system font
+    (not tried). Not looked at: licence dialog, comments, chat, labels of
+    header and footer.
+    A `WxStaticText` with wxST_WRAP may lose its last word on Windows, as
+    the size of the wrapped text in wxWidgets leaves out the extra pixel of
+    `DoGetBestClientSize()`; the heading of the start page does not wrap now.
+    Open: the samples ("AaBbCc") in the gallery of the styles are Arial, not
+    the font of the style.
   - The welcome picture and the icon of the window had plain colours instead of
     linear gradients in Native: NanoSVG takes `x2="1"` for one pixel, so the
     ends of gradients in SVGs are given in percent (0%, 100%). Rendered with

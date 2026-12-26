@@ -1422,13 +1422,13 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     final WxPanel page = WxPanel(parent, -1);
     final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
     final WxStaticText heading = WxStaticText(page, -1, woTr('Document information'));
-    heading.setFont(WxFont(16, family: wxFONTFAMILY_SWISS));
+    heading.setFont(wxInterfaceFont(16));
     sizer.add(heading, flag: wxALL, border: 16);
 
     // returns the labels of the values
     List<WxStaticText> section(String title, List<(String, String)> rows) {
       final WxStaticText label = WxStaticText(page, -1, title);
-      label.setFont(WxFont(12, family: wxFONTFAMILY_SWISS, weight: wxFONTWEIGHT_BOLD));
+      label.setFont(wxInterfaceFont(12, bold: true));
       sizer.add(label, flag: wxLEFT | wxRIGHT | wxTOP, border: 16);
       final WxFlexGridSizer grid = WxFlexGridSizer(2, vgap: 4, hgap: 24);
       final List<WxStaticText> values = <WxStaticText>[];

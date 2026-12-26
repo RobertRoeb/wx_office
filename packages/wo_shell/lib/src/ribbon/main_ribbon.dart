@@ -671,6 +671,18 @@ class _ControlsPanel {
   }
 }
 
+/// The font of the controls ([wxNORMAL_FONT]) in [pointSize], for headings
+/// and labels. A `WxFont` without a face name is Arial in wxDart Native on
+/// Windows, not the font of the controls (Segoe UI).
+///
+/// ```dart
+/// heading.setFont(wxInterfaceFont(16, bold: true));
+/// ```
+WxFont wxInterfaceFont(double pointSize, {bool bold = false}) {
+  final WxFont font = wxNORMAL_FONT.scaled(pointSize / wxNORMAL_FONT.getPointSize());
+  return bold ? font.bold() : font;
+}
+
 /// Width of the preview of a gallery entry, in DIPs.
 const int wxPreviewWidth = 64;
 
@@ -691,7 +703,7 @@ WxBitmapBundle wxStylePreview(String label, int index) => wxPreviewBitmap((WxDC 
       dc.setFont(WxFont(size, family: wxFONTFAMILY_SWISS, weight: weight, style: style));
       dc.setTextForeground(colour);
       dc.drawText('AaBbCc', 4, 2);
-      dc.setFont(WxFont(7, family: wxFONTFAMILY_SWISS));
+      dc.setFont(wxInterfaceFont(7));
       dc.setTextForeground(WxColour(0x40, 0x40, 0x40));
       dc.drawText(label, 4, wxPreviewHeight - 13);
     });

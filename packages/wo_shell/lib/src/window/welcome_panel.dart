@@ -5,6 +5,7 @@ import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import '../art/welcome_picture.dart';
+import '../ribbon/main_ribbon.dart' show wxInterfaceFont;
 
 const String _wxOfficeUrl = 'https://github.com/RobertRoeb/wx_office';
 const String _wxDartUrl = 'https://github.com/RobertRoeb/wx_dart';
@@ -59,9 +60,12 @@ class WxWelcomePanel extends WxScrolledWindow {
   final WxBoxSizer _sizer = WxBoxSizer(wxVERTICAL);
 
   void _addText(String text, {bool heading = false}) {
-    final WxStaticText label = WxStaticText(this, -1, text, style: wxST_WRAP );
+    // The heading wraps only on phones: with wxST_WRAP the control is exactly
+    // as wide as its text, and Windows then may wrap the last word.
+    final bool wrap = !heading || wxTheApp.isTouch();
+    final WxStaticText label = WxStaticText(this, -1, text, style: wrap ? wxST_WRAP : 0);
     if (heading) {
-      label.setFont(WxFont(16, weight: wxFONTWEIGHT_BOLD));
+      label.setFont(wxInterfaceFont(16, bold: true));
     }
     _texts.add((label, text));
     _sizer.add(label, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
@@ -101,7 +105,7 @@ class _WxLicenceDialog extends WxDialog {
   void _addText(String text, {bool heading = false}) {
     final WxStaticText label = WxStaticText(this, -1, text);
     if (heading) {
-      label.setFont(WxFont(16, weight: wxFONTWEIGHT_BOLD));
+      label.setFont(wxInterfaceFont(16, bold: true));
     }
     label.wrap(_width);
     _sizer.add(label, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);

@@ -100,7 +100,7 @@ class WxAgentPanel extends WxPanel {
 
     const WxSize small = WxSize(84, -1);
     final WxStaticText title = WxStaticText(this, -1, session.agent.name);
-    title.setFont(WxFont(wxNORMAL_FONT.getPointSize(), weight: wxFONTWEIGHT_BOLD));
+    title.setFont(wxNORMAL_FONT.bold());
     _log = _ChatLog(this);
     final WxBoxSizer head = WxBoxSizer(wxHORIZONTAL);
     head.add(title, proportion: 1, flag: wxALIGN_CENTER_VERTICAL);

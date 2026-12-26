@@ -32,7 +32,7 @@ class WxCommentsPanel extends WxPanel {
     }
 
     final WxStaticText title = WxStaticText(this, -1, woTr('Comments'));
-    title.setFont(WxFont(wxNORMAL_FONT.getPointSize(), weight: wxFONTWEIGHT_BOLD));
+    title.setFont(wxNORMAL_FONT.bold());
     final WxButton closeButton = button(woTrMark('Close'), closePanel);
     _list = _CommentList(this, onSelect: _select);
     _label = WxStaticText(this, -1, '');
@@ -428,7 +428,7 @@ class _CommentList extends WxScrolledWindow {
   String? _selected;
   List<_Card> _cards = const <_Card>[];
 
-  final WxFont _bold = WxFont(wxNORMAL_FONT.getPointSize(), weight: wxFONTWEIGHT_BOLD);
+  final WxFont _bold = wxNORMAL_FONT.bold();
   static const int _pad = 8;
   static const int _indent = 16;
 
