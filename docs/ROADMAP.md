@@ -153,6 +153,19 @@ documents without losing anything, with identical layout in all three ports.
   undo; Native and Flutter not run (shared code). The rules are not
   measured in Word. Open: the same for cut and paste (Word has it there
   too); quotation marks (which one opens depends on the language).
+- ◐ (2026-12-26) wxDart Native on Windows, first test by the user; the
+  corrections are **not tried on Windows yet** (only analyzed, no Windows here):
+  - Letters 1.25 times too wide: `_font()` took 96 dpi for granted, but with
+    the display at 125 % a point is 120/72 pixels. It now uses
+    `getDPIScaleFactor()` (a memory DC, for page pictures, has 96 dpi).
+  - The backstage was hidden by the document: wxMSW leaves out
+    WS_CLIPSIBLINGS, so siblings paint over each other whatever the order in
+    which they were created. `MyWindow::Raise()` in the C++ bridge (for a
+    wxDart PR) sets it on the siblings; needs a new `libwxdart.dll`.
+  - Labels of the ribbon tabs looked old-fashioned: all of them were probably
+    drawn in Segoe UI Bold. With Segoe UI now Segoe UI Semibold for the
+    active tab and File, regular for the others (wxDart, `ribbon_art_mso.dart`,
+    for a wxDart PR).
 - Linux/GTK and Windows use different font scaling. Currently corrected in _font(), but consider general fix in wxDart. Evaluate impact.
 - ☐ Later (2026-12-23, by the user): status bars of writer and paint.
   - Look at `WxOfficeStatusBar`: is the size gripper at the bottom right

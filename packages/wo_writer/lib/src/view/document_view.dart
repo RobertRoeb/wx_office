@@ -177,7 +177,8 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   WoPictureCache? _pictures;
 
   // Fonts by face, size, bold and italic, and their ascent in pixels.
-  final Map<(String, double, bool, bool), (WxFont, double)> _fonts = <(String, double, bool, bool), (WxFont, double)>{};
+  final Map<(String, double, double, bool, bool), (WxFont, double)> _fonts =
+      <(String, double, double, bool, bool), (WxFont, double)>{};
 
   // Caret and selection: the selection goes from _anchor to _caret.
   WoTextMap? _map;
@@ -2264,11 +2265,18 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // The font to draw with: the font the layout measured with (e.g.
   // Carlito for Calibri), the generic family as fallback.
   (WxFont, double) _font(WxDC dc, WoFontMetrics metrics, double size, bool bold, bool italic) {
-    if ((wxIsLinux() || wxIsMSW()) && wxUsesNative()) {
-      // Windows and Linux scale fonts to 96dpi, everyone else to 72dpi
-      size /= 1.333;
+    // Native: a point is 1/72 inch and a font of [size] pixels needs fewer
+    // points on Linux (96 dpi) and Windows, where the resolution is that of
+    // the monitor: 96 dpi times its scaling (125 %, 150 %, ...). A memory DC
+    // has 96 dpi there. Everywhere else a point is a pixel.
+    double dpiScale = 1;
+    if (wxUsesNative() && (wxIsLinux() || wxIsMSW())) {
+      if (wxIsMSW() && dc is! WxMemoryDC) dpiScale = getDPIScaleFactor();
+      size *= 72 / (96 * dpiScale);
     }
-    final (String, double, bool, bool) key = (metrics.family, size, bold || metrics.bold, italic || metrics.italic);
+    // (the ascent is in pixels, so it depends on the resolution, too)
+    final (String, double, double, bool, bool) key =
+        (metrics.family, size, dpiScale, bold || metrics.bold, italic || metrics.italic);
     final (WxFont, double)? cached = _fonts[key];
     if (cached != null) return cached;
     final String family = metrics.family.toLowerCase();
@@ -2281,8 +2289,8 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     // its size in pixels.
     final WxFont font = WxFont(size,
         family: generic,
-        style: key.$4 ? wxFONTSTYLE_ITALIC : wxFONTSTYLE_NORMAL,
-        weight: key.$3 ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL,
+        style: key.$5 ? wxFONTSTYLE_ITALIC : wxFONTSTYLE_NORMAL,
+        weight: key.$4 ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL,
         faceName: metrics.family);
     dc.setFont(font);
     final WxTextExtent extent = dc.getTextExtentEx('Hg');
