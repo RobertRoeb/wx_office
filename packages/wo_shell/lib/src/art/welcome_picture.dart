@@ -16,12 +16,13 @@ WxBitmapBundle wxWelcomePicture(int width) {
 }
 
 // Only paths, shapes and gradients: the SVG reader of wxDart Native knows
-// neither text nor clip paths.
+// neither text nor clip paths. The ends of a gradient are given in percent: it
+// takes "0" and "1" for pixels of the picture, not for the ends of the shape.
 const String _body = '''
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f4e79"/><stop offset=".55" stop-color="#6b4a8c"/><stop offset="1" stop-color="#e07a4b"/></linearGradient>
-<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbeecb"/><stop offset="1" stop-color="#ecd29a"/></linearGradient>
-<linearGradient id="roll" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c99f5c"/><stop offset=".4" stop-color="#fff0c8"/><stop offset="1" stop-color="#b98a45"/></linearGradient>
-<linearGradient id="f" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffd35a"/><stop offset=".45" stop-color="#f2653c"/><stop offset="1" stop-color="#c42a5a"/></linearGradient>
+<defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#1f4e79"/><stop offset=".55" stop-color="#6b4a8c"/><stop offset="1" stop-color="#e07a4b"/></linearGradient>
+<linearGradient id="p" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fbeecb"/><stop offset="1" stop-color="#ecd29a"/></linearGradient>
+<linearGradient id="roll" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#c99f5c"/><stop offset=".4" stop-color="#fff0c8"/><stop offset="1" stop-color="#b98a45"/></linearGradient>
+<linearGradient id="f" x1="0%" y1="100%" x2="0%" y2="0%"><stop offset="0" stop-color="#ffd35a"/><stop offset=".45" stop-color="#f2653c"/><stop offset="1" stop-color="#c42a5a"/></linearGradient>
 <radialGradient id="glow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".75"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient></defs>
 <rect width="440" height="170" rx="10" fill="url(#bg)"/><circle cx="235" cy="70" r="120" fill="url(#glow)"/>
 <ellipse cx="205" cy="157" rx="165" ry="7" fill="#000000" opacity=".22"/>

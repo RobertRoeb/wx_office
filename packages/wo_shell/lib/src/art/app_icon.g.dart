@@ -4,11 +4,11 @@
 const String woAppIconSvg = '''
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 100 100">
 <defs>
-<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f4e79"/><stop offset=".55" stop-color="#6b4a8c"/><stop offset="1" stop-color="#e07a4b"/></linearGradient>
-<radialGradient id="glow" cx=".56" cy=".44" r=".5"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".6"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
-<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdf3d6"/><stop offset="1" stop-color="#ecd29a"/></linearGradient>
-<linearGradient id="roll" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c99f5c"/><stop offset=".4" stop-color="#fff0c8"/><stop offset="1" stop-color="#b98a45"/></linearGradient>
-<linearGradient id="f" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffd35a"/><stop offset=".45" stop-color="#f2653c"/><stop offset="1" stop-color="#c42a5a"/></linearGradient>
+<linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#1f4e79"/><stop offset=".55" stop-color="#6b4a8c"/><stop offset="1" stop-color="#e07a4b"/></linearGradient>
+<radialGradient id="glow" cx="56%" cy="44%" r="50%"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".6"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
+<linearGradient id="p" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fdf3d6"/><stop offset="1" stop-color="#ecd29a"/></linearGradient>
+<linearGradient id="roll" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#c99f5c"/><stop offset=".4" stop-color="#fff0c8"/><stop offset="1" stop-color="#b98a45"/></linearGradient>
+<linearGradient id="f" x1="0%" y1="100%" x2="0%" y2="0%"><stop offset="0" stop-color="#ffd35a"/><stop offset=".45" stop-color="#f2653c"/><stop offset="1" stop-color="#c42a5a"/></linearGradient>
 </defs>
 <g id="back">
 <rect width="100" height="100" rx="22.5" fill="url(#bg)"/>

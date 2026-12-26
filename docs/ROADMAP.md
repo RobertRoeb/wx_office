@@ -166,6 +166,10 @@ documents without losing anything, with identical layout in all three ports.
     drawn in Segoe UI Bold. With Segoe UI now Segoe UI Semibold for the
     active tab and File, regular for the others (wxDart, `ribbon_art_mso.dart`,
     for a wxDart PR).
+  - The welcome picture and the icon of the window had plain colours instead of
+    linear gradients in Native: NanoSVG takes `x2="1"` for one pixel, so the
+    ends of gradients in SVGs are given in percent (0%, 100%). Rendered with
+    NanoSVG alone and looked at in Web.
 - Linux/GTK and Windows use different font scaling. Currently corrected in _font(), but consider general fix in wxDart. Evaluate impact.
 - ☐ Later (2026-12-23, by the user): status bars of writer and paint.
   - Look at `WxOfficeStatusBar`: is the size gripper at the bottom right
