@@ -153,8 +153,9 @@ documents without losing anything, with identical layout in all three ports.
   undo; Native and Flutter not run (shared code). The rules are not
   measured in Word. Open: the same for cut and paste (Word has it there
   too); quotation marks (which one opens depends on the language).
-- ◐ (2026-12-26) wxDart Native on Windows, first test by the user; the
-  corrections are **not tried on Windows yet** (only analyzed, no Windows here):
+- ◐ (2026-12-26) wxDart Native on Windows, tests by the user. Size of the
+  letters and backstage work on Windows now (wxWidgets built with LunaSVG);
+  open: the labels of the ribbon tabs.
   - Letters 1.25 times too wide: `_font()` took 96 dpi for granted, but with
     the display at 125 % a point is 120/72 pixels. It now uses
     `getDPIScaleFactor()` (a memory DC, for page pictures, has 96 dpi).
@@ -162,10 +163,14 @@ documents without losing anything, with identical layout in all three ports.
     WS_CLIPSIBLINGS, so siblings paint over each other whatever the order in
     which they were created. `MyWindow::Raise()` in the C++ bridge (for a
     wxDart PR) sets it on the siblings; needs a new `libwxdart.dll`.
-  - Labels of the ribbon tabs looked old-fashioned: all of them were probably
-    drawn in Segoe UI Bold. With Segoe UI now Segoe UI Semibold for the
-    active tab and File, regular for the others (wxDart, `ribbon_art_mso.dart`,
-    for a wxDart PR).
+  - Labels of the ribbon tabs looked old-fashioned. After the first
+    correction (Segoe UI Semibold and regular, only with Segoe UI) the user
+    saw the active tab right, but the others still wrong and not in regular:
+    either the font is not called "Segoe UI" there, or the app was built with
+    a wxDart without the correction (cause not known). Now on Windows,
+    whatever the font, the others are drawn in the unchanged font of the
+    controls, never with weight 600 (wxDart, `ribbon_art_mso.dart`, for a
+    wxDart PR). Not tried on Windows yet.
   - The welcome picture and the icon of the window had plain colours instead of
     linear gradients in Native: NanoSVG takes `x2="1"` for one pixel, so the
     ends of gradients in SVGs are given in percent (0%, 100%). Rendered with
