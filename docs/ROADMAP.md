@@ -154,8 +154,8 @@ documents without losing anything, with identical layout in all three ports.
   measured in Word. Open: the same for cut and paste (Word has it there
   too); quotation marks (which one opens depends on the language).
 - ◐ (2026-12-26) wxDart Native on Windows, tests by the user. Size of the
-  letters and backstage work on Windows now (wxWidgets built with LunaSVG);
-  open: the labels of the ribbon tabs.
+  letters, backstage and the labels of the ribbon tabs work on Windows now
+  (wxWidgets built with LunaSVG).
   - Letters 1.25 times too wide: `_font()` took 96 dpi for granted, but with
     the display at 125 % a point is 120/72 pixels. It now uses
     `getDPIScaleFactor()` (a memory DC, for page pictures, has 96 dpi).
@@ -163,11 +163,17 @@ documents without losing anything, with identical layout in all three ports.
     WS_CLIPSIBLINGS, so siblings paint over each other whatever the order in
     which they were created. `MyWindow::Raise()` in the C++ bridge (for a
     wxDart PR) sets it on the siblings; needs a new `libwxdart.dll`.
-  - Labels of the ribbon tabs looked old-fashioned. Tried by the user with
-    Segoe UI Semibold for the active tab (looks right) and the regular font of
-    the controls for the others (still wrong, looks like Arial; cause not
-    known). Now as in Web: the active tab bold, the others Segoe UI Semibold
-    (wxDart, `ribbon_art_mso.dart`, for a wxDart PR). Not tried on Windows yet.
+  - Labels of the ribbon tabs looked like Arial: they were. In wxDart Native
+    `wxNORMAL_FONT` was `wxSMALL_FONT` (Arial 8 pt instead of Segoe UI 9 pt),
+    a wrong assignment in `setupWxCore()` (`native/core.dart`, for a wxDart
+    PR). So the tests for "Segoe UI" in `ribbon_art_mso.dart` never applied.
+    Now the active tab is Segoe UI bold, the others Segoe UI Semibold. All
+    other texts in `wxNORMAL_FONT` are larger too; macOS and Linux have the
+    same line and are not tested. Looked at in wxoffice on Windows (start
+    page, new document). wx_dart_native 0.9.40 on pub.dev has the bug too.
+    Open: "Licence and contributors" on the start page is cut off at the
+    right in the larger font; fonts without a face name (heading of the
+    start page, gallery of the styles) are still Arial.
   - The welcome picture and the icon of the window had plain colours instead of
     linear gradients in Native: NanoSVG takes `x2="1"` for one pixel, so the
     ends of gradients in SVGs are given in percent (0%, 100%). Rendered with
