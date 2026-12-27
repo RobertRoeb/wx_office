@@ -199,6 +199,13 @@ documents without losing anything, with identical layout in all three ports.
     Carlito.
     Open: every blink of the caret draws the whole view again; text in
     installed fonts drawn with a graphics context is still slow.
+  - ☑ (2026-12-27) wxoffice crashed every time it was closed, seen only in the
+    event log and as a process that ended seconds later. Fixed in wx_bridge
+    (`core.cpp`, `utils.cpp`; see `NATIVE_CHANGES.md` of wxDart): the hidden
+    Flutter window is closed when wxWidgets has ended, `wxTheApp` stays valid
+    until then, and Dart gets copies of the stock fonts. Start page closed 10
+    times, two documents opened and closed: exit code 0, no crash, about half a
+    second. Not tested: closing with unsaved changes, macOS, Linux.
   - The welcome picture and the icon of the window had plain colours instead of
     linear gradients in Native: NanoSVG takes `x2="1"` for one pixel, so the
     ends of gradients in SVGs are given in percent (0%, 100%). Rendered with
