@@ -206,6 +206,14 @@ documents without losing anything, with identical layout in all three ports.
     until then, and Dart gets copies of the stock fonts. Start page closed 10
     times, two documents opened and closed: exit code 0, no crash, about half a
     second. Not tested: closing with unsaved changes, macOS, Linux.
+  - ☑ (2026-12-27) `WxGraphicsContext` of wxDart Native draws with Direct2D
+    instead of GDI+ (wx_bridge; see `NATIVE_CHANGES.md` of wxDart): even
+    distances between words. The error with the styles of private fonts was only
+    in the GDI+ code of wxWidgets, not in that of Direct2D. A page takes 16 to
+    21 ms instead of 8 to 12 ms (Athlon 3050U). Looked at: start page,
+    `skyfest.docx` with pictures, tables, 150 % and a change of the font; closed
+    10 times, and with unsaved changes. Open: other graphics hardware; fast
+    scrolling not measured.
   - The welcome picture and the icon of the window had plain colours instead of
     linear gradients in Native: NanoSVG takes `x2="1"` for one pixel, so the
     ends of gradients in SVGs are given in percent (0%, 100%). Rendered with
