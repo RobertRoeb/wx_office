@@ -186,6 +186,19 @@ documents without losing anything, with identical layout in all three ports.
     `DoGetBestClientSize()`; the heading of the start page does not wrap now.
     Open: the samples ("AaBbCc") in the gallery of the styles are Arial, not
     the font of the style.
+  - ☑ (2026-12-27) Words ran into each other and normal text was bold: measured
+    in Liberation Sans Regular, drawn in Bold. wxWidgets put all private fonts
+    into one collection of GDI+, which takes the file added first for every
+    style of a family. Fonts loaded after the first drawing were not in it:
+    looked up by name for every word (slow after a change of the font), and
+    not drawn at all on a PC where they are not installed. Fixed in wxWidgets
+    (`src/msw/graphics.cpp`, branch `msw-gdiplus-private-fonts`, for a
+    wxWidgets PR): one collection per file. wx_bridge is unchanged, but
+    `libwxdart.dll` must be linked again with the new wxWidgets. 510 words:
+    17 ms instead of 216 ms. Looked at in wxoffice, with Liberation Sans and
+    Carlito.
+    Open: every blink of the caret draws the whole view again; text in
+    installed fonts drawn with a graphics context is still slow.
   - The welcome picture and the icon of the window had plain colours instead of
     linear gradients in Native: NanoSVG takes `x2="1"` for one pixel, so the
     ends of gradients in SVGs are given in percent (0%, 100%). Rendered with
