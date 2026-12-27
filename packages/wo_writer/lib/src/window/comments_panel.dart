@@ -428,7 +428,10 @@ class _CommentList extends WxScrolledWindow {
   String? _selected;
   List<_Card> _cards = const <_Card>[];
 
-  final WxFont _bold = wxNORMAL_FONT.bold();
+  // the fonts the cards are measured with: getTextExtent() of a window enlarges
+  // the text by the text scale, a DC draws in the size of its font
+  WxFont _textFont = wxNORMAL_FONT;
+  WxFont _boldFont = wxNORMAL_FONT.bold();
   static const int _pad = 8;
   static const int _indent = 16;
 
@@ -448,6 +451,8 @@ class _CommentList extends WxScrolledWindow {
 
   void _arrange() {
     final int width = getClientSize().width;
+    _textFont = getFont().scaled(wxTheApp.getTextScale());
+    _boldFont = _textFont.bold();
     final List<_Card> cards = <_Card>[];
     final int line = getTextExtent('Ag').y + 2;
     int y = 0;
@@ -500,10 +505,10 @@ class _CommentList extends WxScrolledWindow {
         dc.drawRectangle(card.left - _pad + 1, card.y + 3, 3, card.height - 6);
       }
       int y = card.y + _pad;
-      dc.setFont(_bold);
+      dc.setFont(_boldFont);
       dc.setTextForeground(card.isResolved ? grey : text);
       dc.drawText(card.author, card.left, y);
-      dc.setFont(getFont());
+      dc.setFont(_textFont);
       dc.setTextForeground(grey);
       dc.drawText(card.about, card.left, y += card.line);
       dc.setTextForeground(card.isResolved ? grey : text);

@@ -2848,6 +2848,13 @@ Noted 2026-12-24, by the user; the number is not an order.
 - Touch selection, different from the classical one with the mouse: select
   and change the selection with the finger (e.g. handles at both ends); in
   wxDart Flutter too, where the press gestures are still missing (see M5)
+- ☑ Text size in the chat and in the list of comments (2026-12-27): both measured
+  their lines with `WxWindow.getTextExtent`, which includes `WxApp.getTextScale()`,
+  but drew them with a DC in the size of the font. With a larger text size (Flutter:
+  that of the system, Web: 15/13 on finger devices) the lines were too small, broke
+  too early and were too far apart. They are drawn with the scaled font now
+  (`agent_panel.dart`, `comments_panel.dart`; `text_scale_test.dart`). Tested with
+  the Flutter port at 1.5; Web and Native only analyzed, no real device tried.
 
 ## M13 — Before the MCP server ☑
 Order decided on 2026-12-24, by the user.

@@ -293,6 +293,9 @@ class _ChatLog extends WxScrolledWindow {
   String _greeting = '';
   List<WoAgentMessage> _messages = const <WoAgentMessage>[];
   List<_Entry> _entries = const <_Entry>[];
+  // the font the entries are measured with: getTextExtent() of a window enlarges
+  // the text by the text scale, a DC draws in the size of its font
+  WxFont _textFont = wxNORMAL_FONT;
   int _height = 0;
 
   void setMessages(String greeting, List<WoAgentMessage> messages) {
@@ -307,6 +310,7 @@ class _ChatLog extends WxScrolledWindow {
   void _arrange() {
     final int width = getClientSize().width;
     if (width <= _indent + 4 * _pad) return;
+    _textFont = getFont().scaled(wxTheApp.getTextScale());
     final int line = getTextExtent('Ag').y + 2;
     final List<_Entry> entries = <_Entry>[];
     int y = _pad;
@@ -342,7 +346,7 @@ class _ChatLog extends WxScrolledWindow {
     dc.setPen(WxPen(back));
     dc.setBrush(WxBrush(back));
     dc.drawRectangle(0, top, size.width, size.height);
-    dc.setFont(getFont());
+    dc.setFont(_textFont);
     for (final _Entry e in _entries) {
       if (e.y > top + size.height || e.y + e.height < top) continue;
       final bool isTool = e.kind == WoAgentMessageKind.tool;
