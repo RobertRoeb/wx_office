@@ -700,7 +700,13 @@ WxBitmapBundle wxStylePreview(String label, int index) => wxPreviewBitmap((WxDC 
         7 => (10.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_ITALIC, WxColour(0x40, 0x40, 0x40)),
         _ => (10.0, wxFONTWEIGHT_NORMAL, wxFONTSTYLE_NORMAL, WxColour(0, 0, 0)),
       };
-      dc.setFont(WxFont(size, family: wxFONTFAMILY_SWISS, weight: weight, style: style));
+      WxFont fontOf(double size) => WxFont(size, family: wxFONTFAMILY_SWISS, weight: weight, style: style);
+      dc.setFont(fontOf(size));
+      // A point is larger than a pixel in wxDart Native on Windows and Linux:
+      // smaller where the text is too wide for the picture.
+      final int width = dc.getTextExtent('AaBbCc').x;
+      const int room = wxPreviewWidth - 2 * 4;
+      if (width > room) dc.setFont(fontOf(size * room / width));
       dc.setTextForeground(colour);
       dc.drawText('AaBbCc', 4, 2);
       dc.setFont(wxInterfaceFont(7));

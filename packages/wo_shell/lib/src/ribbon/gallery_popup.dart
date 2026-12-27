@@ -55,7 +55,8 @@ void wxShowGalleryPopup(
 class _GalleryList extends WxWindow {
   _GalleryList(WxWindow parent, this.previews, this.labels, int columns, int room, this.selected)
     : super(parent, -1, wxDefaultPosition, wxDefaultSize, 0) {
-    final WxSize size = previews.first.getDefaultSize();
+    // (a pixel is not a DIP in wxDart Native on Windows)
+    final WxSize size = sizeFromDIP(previews.first.getDefaultSize());
     _cell = WxSize(size.x + 2 * _pad, size.y + 2 * _pad);
     _columns = max(1, min(columns, (room - 2 * _margin) ~/ _cell.x));
     bindPaintEvent(_onPaint);

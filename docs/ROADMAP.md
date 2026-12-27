@@ -30,12 +30,19 @@ documents without losing anything, with identical layout in all three ports.
   - The ribbon showed the default formatting after opening a document, if its
     start was laid out only in a later slice: the view now tells when it puts
     the caret there.
-  - ☐ Possible TODO (wish of the user 2026-12-27): `WxCaret` in wxDart, in all
-    three ports with the API of wxCaret. At the moment the view draws the caret
-    itself and repaints all of its visible part whenever it blinks. In wxDart
-    Flutter the caret gets a layer of its own (`RepaintBoundary`), so that only
-    the caret is painted again; Native: wxCaret of wxWidgets; Web: to be
-    decided, e.g. an element of its own above the canvas.
+  - wxDart Native on Windows: the items of `WxRibbonGallery` and the tools of
+    `WxRibbonToolBar` are as large as their bitmaps are drawn (at 125 % the
+    frame of the selected style was too small and the previews covered each
+    other); likewise our list of all styles (`gallery_popup.dart`).
+    The symbols of `WxRibbonMSOArtProvider` (arrows of the gallery, chevrons)
+    were scaled twice, so too large and 2 pixels too far right and down.
+  - wxDart Flutter: a `WxPopupWindow` was always shown in the page of the main
+    window. Since that is the start window, the list of all (table) styles and
+    the popup of a folded group opened unseen behind the document. A popup
+    now appears in the window it belongs to.
+  - wxDart Native: `processEvent()` took the events of wxWidgets (types from
+    10000) for events that exist only in Dart, so none sent from Dart arrived.
+    The button that opens the list of all (table) styles did nothing.
   - ☐ 100 % is 25 % smaller in Native than in Flutter on a screen with 125 %.
   - ☐ The title of the window is not set in wxDart Flutter on Windows.
 - ☑ (2026-12-27) Start window, wishes of the user:
@@ -3249,6 +3256,12 @@ Best there before an AI works on important documents.
   registry maps one per command), and the dispatch in `_onCharHook`,
   the labels in tooltips and menus and the keys in all three ports are
   to be checked with two modifiers (Cmd+Shift, Cmd+Option, Ctrl+Shift).
+- `WxCaret` in wxDart, in all three ports with the API of wxCaret (not important,
+  last in the order: decided by the user 2026-12-27). At the moment the view
+  draws the caret itself and repaints all of its visible part whenever it
+  blinks. In wxDart Flutter the caret gets a layer of its own
+  (`RepaintBoundary`), so that only the caret is painted again; Native: wxCaret
+  of wxWidgets; Web: to be decided, e.g. an element of its own above the canvas.
 
 ## Decisions
 - No floating or draggable toolbars and palettes: all functions are in the ribbon.
