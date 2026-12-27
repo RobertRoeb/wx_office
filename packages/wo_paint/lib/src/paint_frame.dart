@@ -497,6 +497,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
       return;
     }
     event.veto(true);
+    if (woIsQuitting()) return;
     _closeCurrentImage(_destroyFrame);
   }
 

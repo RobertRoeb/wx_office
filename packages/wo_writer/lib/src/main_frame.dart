@@ -1543,6 +1543,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     // the question whether to save comes later than the answer to this
     // event: the window goes (or stays) in the callback
     event.veto(true);
+    if (woIsQuitting()) return;
     _closeCurrentDocument(_destroyFrame);
   }
 

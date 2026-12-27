@@ -240,6 +240,7 @@ void _showRecovered(WxWindow parent, List<WoRecovered> all, Future<void> Functio
   const int openId = 5970;
   const int deleteId = 5971;
   const int laterId = 5972;
+  const int deleteAllId = 5973;
   void button(int id, String label) {
     final WxButton button = WxButton(dialog, id, label);
     button.bindButtonEvent((_) => dialog.endModal(id), id);
@@ -247,6 +248,7 @@ void _showRecovered(WxWindow parent, List<WoRecovered> all, Future<void> Functio
   }
 
   button(deleteId, woTr('Delete'));
+  if (all.length > 1) button(deleteAllId, woTr('Delete all ...'));
   button(laterId, woTr('Later'));
   button(openId, woTr('Open'));
   sizer.addSizer(row, flag: wxALIGN_RIGHT | wxLEFT | wxRIGHT | wxBOTTOM, border: 16);
@@ -255,6 +257,10 @@ void _showRecovered(WxWindow parent, List<WoRecovered> all, Future<void> Functio
   dialog.showModal((int ret, Object? _) {
     final int index = list.getSelection();
     dialog.destroy();
+    if (ret == deleteAllId) {
+      Timer.run(() => _confirmDeleteAll(parent, all, open));
+      return;
+    }
     if ((ret != openId && ret != deleteId) || index < 0 || index >= all.length) {
       _later = true;
       _asking = false;
@@ -298,6 +304,25 @@ Future<void> _confirmDelete(
     } else {
       Timer.run(() => _showRecovered(parent, all, open));
     }
+  });
+}
+
+void _confirmDeleteAll(
+    WxWindow parent, List<WoRecovered> all, Future<void> Function(WoRecovered document) open) {
+  final WxMessageDialog question = WxMessageDialog(
+      parent, woTr('Delete the backups of all {count} documents?', args: <String, String>{'count': '${all.length}'}),
+      caption: 'wxoffice', style: wxYES_NO | wxICON_WARNING);
+  question.setExtendedMessage(woTr('The changes that were not saved will be lost.'));
+  question.setYesNoLabels(woTr('Delete all'), woTr('Cancel'));
+  question.showModal((int ret, Object? _) {
+    if (ret != wxID_YES) {
+      Timer.run(() => _showRecovered(parent, all, open));
+      return;
+    }
+    for (final WoRecovered document in all) {
+      unawaited(document.delete());
+    }
+    _asking = false;
   });
 }
 

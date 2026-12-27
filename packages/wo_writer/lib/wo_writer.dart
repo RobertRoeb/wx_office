@@ -22,3 +22,4 @@ export 'src/export/pdf_export.dart';
 export 'src/main_frame.dart';
 export 'src/view/document_view.dart';
 export 'src/view/page_painter.dart';
+export 'src/window/agents_page.dart';

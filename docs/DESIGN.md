@@ -153,3 +153,70 @@ Adhere strictly to the following core principles and requirements:
     exact only up to 53 bits.
 28. On both web platforms (wxDart Web and wxDart Flutter Web), WebAssembly
     (WASM) shall be the long-term target format.
+
+## Settings (design idea and proposal, 2026-12-27; not decided, not built)
+
+### In the start window
+
+The start window stays open and belongs to no program, so it is the place
+for what concerns all of them (`woStartPages`; the page "AI agents" is the
+first). What concerns one document or one window stays in that window. Ideas:
+
+- General: language of the user interface, appearance (system, light, dark),
+  name of the user (comments, tracked changes), units (cm, inch)
+- Files: recent documents (how many, clear the list), default folder,
+  how often backups are written, backups that are left
+- Language and proofing: default language of new documents, hyphenation
+- AI agents: set up; default level of access and folders
+- Accounts: cloud services that are connected, sign out
+- Later: collaboration (identity, devices), templates, updates
+
+One entry "Settings" with these as sections, rather than an entry for each.
+
+### Where settings are kept
+
+Proposal: extend the store that is there (`woReadSetting`, `woWriteSetting`:
+one JSON file in the data folder, in the browser in its storage) to a class
+`WoSettings` in wo_shell.
+
+| Way | For | Against |
+|-----|-----|---------|
+| Own JSON file (proposed) | exists; the same in all three ports; lists and maps; easy to test and to delete | locking and caching are ours to write |
+| wxConfig | known to users of wxWidgets | registry on Windows, other files elsewhere; not in wxDart: three implementations; no lists |
+| local_storage / shared_preferences | little work in Flutter | plugins, not usable in the same way in wxDart Native and Web; values are simple |
+
+A `WxConfig` for wxDart can still be made later, on top of the same file, if
+other programs need it.
+
+To do in it: read once at the start, then answer from memory (a window needs
+its position before it is shown); write a little later and as a whole (new
+file, then rename); before writing, read again and change only the own names,
+since several instances and browser tabs share the file; lists and maps.
+
+### Recent documents
+
+The last 20 or so: program, name, folder, time; on the start page, on the Open
+page of the start window and under File → Open recent. A file that is gone is
+shown as such when it is chosen and can be taken out of the list.
+
+- Windows, Linux: the path is enough. macOS too, as long as the app is not
+  sandboxed (otherwise security-scoped bookmarks).
+- Browser: files in its own storage and in cloud services by path. A file of
+  the computer only where the browser gives a handle (Chromium): the handle is
+  kept in IndexedDB, not in the JSON, and the browser asks again for
+  permission. Needs an addition to wxDart. Firefox and Safari: not possible.
+- Phones: only files in the folder of the app at first.
+
+### Position of windows
+
+Per program (start window, writer, paint): position, size, maximized. Further
+windows of a program are moved a little. Only for wxDart Native; the browser
+and phones place the window themselves, wxDart Flutter to be looked at. wxDart
+needs `isMaximized` in Native and something like `WxDisplay`, to bring back a
+window whose screen is no longer there. Size and position are kept in DIPs.
+
+### Order
+
+1. `WoSettings` (cache, lists, several instances), 2. recent documents on the
+desktop, 3. position of windows, 4. recent documents in the browser, 5. the
+page "Settings".

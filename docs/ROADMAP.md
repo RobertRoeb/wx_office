@@ -7,6 +7,37 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2026-12-27) Start window, wishes of the user:
+  - "Delete all ..." in the dialog "Recover documents", with one question
+    (only if there are several documents).
+  - The start window stays when a document is opened (`WoWindowModel.windows`,
+    i.e. wxDart Native). This replaces the decision of 2026-12-22 that it
+    closes. It can be closed while documents are open, and comes back after
+    the last one. In the browser and in wxDart Flutter, with one window, it
+    still makes room for the document.
+  - Quit on macOS closes all windows one after the other, the start window
+    first: `woIsQuitting` tells that from its close button. Not tried on
+    macOS yet, please do: Quit with one changed and one unchanged document.
+  - A page "AI agents" in the sidebar (`WxAgentsPage` of wo_writer, added by
+    the app through `woStartPages`, so that wo_shell need not know wo_writer):
+    sets up the agents of this computer. Letting them work in a document
+    stays in the window of the document. The rows are shared with the dialog
+    (`WxAgentRows`). Not in the browser and on phones.
+  - Found and fixed: Paint did not start from the start window in wxDart
+    Native on Windows, and the program then ended with an error. What follows
+    an `await` or `then` runs there only with the next Dart event (e.g. a
+    timer), and there was none. ☐ To be solved in wxDart: run the microtasks
+    after every event handler.
+  - Tried on Windows (Native): all of the above, but the agent rows only
+    without `wxoffice-mcp`, which needs Dart 3.14 (3.13.5 is installed here).
+  - The app compiles for the web (not looked at in a browser); the app tests ran
+    on Windows with the Flutter port: `recovery_test` (starts `dart` without
+    `.bat`) and `agent_link_test` (384 bytes expected, 438 found) fail there, also
+    without these changes; `agent_access_test` fails now and then (it waits a
+    fixed time). ☐ The tests write into the real data folder of the user.
+- ☐ Settings of all programs in the start window (design idea, DESIGN.md), a
+  list of recent documents, windows that come back where they were: proposal
+  in DESIGN.md, "Settings", to be decided by the user.
 - ☑ (2026-12-24) Web: a file dropped on the field of the start page is shown
   in a new browser tab (`woOpenFileInNewTab`, `src/window/new_tab_web.dart`
   in wo_shell); the start page stays.
@@ -2145,7 +2176,7 @@ Proposed 2026-12-20 (may change as the work shows):
     clicks could not be tested (the window was on another desktop where
     computer use could not reach it). Not tested: Open through the file
     dialog, Windows, Linux.
-  - Open: a recent-files list on the start page; templates button; in
+  - Open: a recent-files list on the start page (proposal: DESIGN.md, "Settings"); templates button; in
     Web the old `?doc=N` numbering of new documents stays.
 - ☑ Start page as an always shown backstage (2026-12-22):
   - Decision (2026-12-22, by the user): the start page looks like the

@@ -35,9 +35,12 @@ import 'window_model.dart';
 /// dropped file is shown in a new tab ([woOpenFileInNewTab]), or here if the
 /// browser blocks it.
 ///
-/// When a program has shown its window, the start page is hidden; it is
-/// shown again with [showStart] when the last document window has been
-/// closed (see `woDocumentWindowClosed`).
+/// Where every document has a window of its own ([WoWindowModel.windows]) the
+/// start page stays when a program has shown its window; the user can close
+/// it. Elsewhere it is hidden. It is shown again with [showStart] when the
+/// last document window has been closed (see `woDocumentWindowClosed`).
+///
+/// The app can add pages, see [woStartPages].
 ///
 /// ```dart
 /// WxStartFrame.showStart();
@@ -80,13 +83,14 @@ class WxStartFrame extends WxAdaptiveFrame {
   static void showStart({bool openPage = false}) {
     final WxStartFrame frame = _instance ??= WxStartFrame._();
     frame._busy = false;
-    frame._backstage.selectItem(openPage ? _openItem : _startItem);
+    // (a page that the user is looking at stays)
+    if (openPage || !frame.isShown()) frame._backstage.selectItem(openPage ? _openItem : _startItem);
     frame.show();
     frame.raise();
     // documents of a run that ended without saving them
     unawaited(woOfferRecovered(frame, open: (WoRecovered document) async {
       await woAppKind(document.kind)!.openRecovered!(document);
-      frame.hide();
+      frame._programShown();
     }));
   }
 
@@ -109,6 +113,7 @@ class WxStartFrame extends WxAdaptiveFrame {
   static const int _licenceItem = 5963;
   static const int _newList = 5964;
   static const int _openList = 5965;
+  static const int _firstAddedItem = 5990;
 
   final WxRibbonArtProvider _art = WxRibbonMSOArtProvider();
   late final WxRibbonBackstage _backstage;
@@ -196,6 +201,14 @@ class WxStartFrame extends WxAdaptiveFrame {
         _openList);
     addItem(_openItem, woTr('Open'), 'file.open', page: openList);
 
+    // what the app adds
+    if (woStartPages.isNotEmpty) backstage.addSeparator();
+    for (final (int i, WoStartPage added) in woStartPages.indexed) {
+      final WxWindow page = added.build(backstage);
+      addItem(_firstAddedItem + i, woTr(added.title), added.icon, page: page);
+      bindRibbonBackstageItemClickedEvent((_) => added.onChosen?.call(page), _firstAddedItem + i);
+    }
+
     backstage.addSeparator();
     addItem(_licenceItem, woTr('Licence and contributors'), 'file.info');
     bindRibbonBackstageItemClickedEvent((_) => woShowLicence(this), _licenceItem);
@@ -223,7 +236,7 @@ class WxStartFrame extends WxAdaptiveFrame {
     final WxSize size = sidebar.getClientSize();
     final int margin = fromDIP(14);
     final int height = fromDIP(150);
-    final int itemsEnd = fromDIP(210);
+    final int itemsEnd = fromDIP(210 + (woStartPages.isEmpty ? 0 : 14 + 40 * woStartPages.length));
     final int y = size.height - height - margin;
     final bool shown = !wxTheApp.isTouch() && y >= itemsEnd && size.width > 2 * margin;
     _dropField?.show(show: shown);
@@ -255,6 +268,9 @@ class WxStartFrame extends WxAdaptiveFrame {
       return;
     }
     _busy = true;
+    // wxDart Native goes on after an await only with the next event, and there
+    // may be none: this is one
+    Timer.run(() {});
     try {
       await action();
     } on Object catch (e) {
@@ -266,8 +282,14 @@ class WxStartFrame extends WxAdaptiveFrame {
       dialog.showModal((int ret, Object? _) {});
       return;
     }
-    // the program has shown its window
-    hide();
+    _programShown();
+  }
+
+  // A program has shown its window: the start page stays behind it, or goes
+  // where there is only one window.
+  void _programShown() {
+    _busy = false;
+    if (woWindowModel != WoWindowModel.windows) hide();
   }
 
   void _open({required bool otherPlaces}) {
@@ -329,15 +351,23 @@ class WxStartFrame extends WxAdaptiveFrame {
     error.showModal((int ret, Object? _) {});
   }
 
+  /// Whether the start page was closed while documents are open, and nothing
+  /// else has happened since (see [woIsQuitting]).
+  static bool get wasJustClosed => _justClosed;
+  static bool _justClosed = false;
+
   // Closing the start page ends the application when no document is open;
   // otherwise it is only hidden.
   void _onClose(WxCloseEvent event) {
     if (event.canVeto() && woHasDocumentWindows) {
-      event.veto(true);
       if (isShown()) {
+        // no veto: it would stop Quit on macOS here, see woIsQuitting
         hide();
+        _justClosed = true;
+        Timer.run(() => _justClosed = false);
         return;
       }
+      event.veto(true);
       // Hidden, so not the close button: Quit (wxDart Native on macOS
       // closes all windows one after the other and stops at the first
       // veto, this one). The document windows close now (with changes

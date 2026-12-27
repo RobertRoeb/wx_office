@@ -49,6 +49,13 @@ class WxOfficeApp extends WxApp {
         newDocument: () => _withPaint(() async => woNewPaintFrame().show()),
         openFile: (WxFileStoreFile file) => _withPaint(() => woOpenPaintFile(file)),
         openRecovered: (WoRecovered document) => _withPaint(() => woOpenRecoveredPaint(document))));
+    if (woAgentLink.isPossible) {
+      woStartPages.add(WoStartPage(
+          title: woTrMark('AI agents'),
+          icon: 'file.agents',
+          build: WxAgentsPage.new,
+          onChosen: (WxWindow page) => (page as WxAgentsPage).showAgents()));
+    }
     switch (_startApp) {
       case 'paint':
         _showNew(woNewPaintFrame(woPaintStartSize()));
@@ -79,6 +86,7 @@ class WxOfficeApp extends WxApp {
   // Runs [action] once the paint program is loaded (wxDart Web loads it
   // when it is first needed).
   Future<void> _withPaint(Future<void> Function() action) {
+    if (woPaintLoaded) return action();
     final Completer<void> loaded = Completer<void>();
     woLoadPaint(loaded.complete);
     return loaded.future.then((_) => action());

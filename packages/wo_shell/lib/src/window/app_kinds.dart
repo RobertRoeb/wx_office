@@ -1,6 +1,8 @@
 // The programs of wxoffice as the shell sees them, and the windows that show
 // a document.
 
+import 'dart:async';
+
 import 'package:wx_dart/wx_dart.dart';
 
 import 'recovery.dart';
@@ -93,6 +95,32 @@ WoAppKind? woAppKind(String id) {
   return null;
 }
 
+/// A page that the app adds to the start page, for what concerns all programs
+/// (settings, AI agents). It has an entry of its own in the sidebar.
+///
+/// ```dart
+/// woStartPages.add(WoStartPage(
+///     title: woTrMark('AI agents'), icon: 'file.agents', build: WxAgentsPage.new));
+/// ```
+class WoStartPage {
+  /// Creates the description; [title] is English, marked with `woTrMark`.
+  const WoStartPage({required this.title, required this.icon, required this.build, this.onChosen});
+
+  /// The name in the sidebar, and its icon in `art/`.
+  final String title;
+  final String icon;
+
+  /// Makes the window with the page. This happens when wxoffice starts, so
+  /// what takes long belongs into [onChosen].
+  final WxWindow Function(WxWindow parent) build;
+
+  /// Called with the page every time the user has chosen it.
+  final void Function(WxWindow page)? onChosen;
+}
+
+/// The pages added to the start page, in their order.
+final List<WoStartPage> woStartPages = <WoStartPage>[];
+
 // ---- Document windows ----
 
 // The windows showing a document.
@@ -121,6 +149,22 @@ void woCloseDocumentWindows() {
   for (final WxTopLevelWindow window in List<WxTopLevelWindow>.of(_documentWindows)) {
     window.close();
   }
+}
+
+/// A window showing a document is asked to close: call this first. True if
+/// that is part of a Quit; then the window must stay for now: all windows
+/// are asked again at once.
+///
+/// wxDart Native on macOS quits by closing all windows one after the other,
+/// the start page first. That is not to be told from its close button until
+/// the next window is asked, too, before anything else happens.
+bool woIsQuitting() {
+  if (!WxStartFrame.wasJustClosed) return false;
+  if (!woQuitPending) {
+    woQuitPending = true;
+    Timer.run(woCloseDocumentWindows);
+  }
+  return true;
 }
 
 /// A window showing a document has been created.
