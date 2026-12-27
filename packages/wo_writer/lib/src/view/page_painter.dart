@@ -23,7 +23,7 @@ abstract class WxPagePainter {
   /// at least [minThickness] units thick. With [wholePixels] the backgrounds
   /// of text begin and end at whole units, so that neighbours leave no gap
   /// on the screen.
-  WxPagePainter(this.gc, {required this.unitsPerTwip, this.minThickness = 1, this.wholePixels = true});
+  WxPagePainter(this.gc, {required this.unitsPerTwip, this.minThickness = 1, this.wholePixels = true, this.visible});
 
   /// The graphics context that is drawn into.
   final WxGraphicsContext gc;
@@ -33,6 +33,17 @@ abstract class WxPagePainter {
 
   /// Thickness of the thinnest line, in the units of [gc].
   final double minThickness;
+
+  /// The part of the drawing that is seen, from its top to its bottom in the
+  /// units of [gc]: what lies above or below is left out. Null draws all (the
+  /// PDF, a picture of the page).
+  final (double, double)? visible;
+
+  // Whether what lies between [top] and [bottom] is not seen.
+  bool _isHidden(double top, double bottom) {
+    final (double, double)? v = visible;
+    return v != null && (bottom < v.$1 || top > v.$2);
+  }
 
   /// Whether backgrounds of text are rounded to whole units.
   final bool wholePixels;
@@ -128,7 +139,9 @@ abstract class WxPagePainter {
         final double baseline = top + _pixels(placed.y + placed.line.baseline - box.baselineShift);
         switch (box.kind) {
           case WoBoxKind.text || WoBoxKind.hyphen || WoBoxKind.label:
-            if (box.text.isNotEmpty) drawText(box, x, baseline);
+            // no character reaches further than 1.5 times the font size
+            final double reach = _pixels(box.fontSize * 15);
+            if (box.text.isNotEmpty && !_isHidden(baseline - reach, baseline + reach)) drawText(box, x, baseline);
           case WoBoxKind.tab:
             if (box.leader != null) _drawLeader(box, x, baseline);
           case WoBoxKind.object:
@@ -296,6 +309,7 @@ abstract class WxPagePainter {
   };
 
   void _fill(WxColour colour, double x, double y, double width, double height) {
+    if (_isHidden(y, y + height)) return;
     gc.setBrush(WxBrush(colour));
     gc.drawRectangle(x, y, width, height);
   }
@@ -404,6 +418,8 @@ abstract class WxPagePainter {
     final bool heavy = kind == 'thick' || kind.endsWith('Heavy');
     final double wanted = heavy ? 2 * thickness : thickness;
     final double t = wanted < minThickness ? minThickness : wanted;
+    // (two lines or a wave reach further than one line)
+    if (_isHidden(y - 4 * t, y + 4 * t)) return;
     gc.setBrush(WxBrush(colour));
     void segment(double a, double b, double yy) {
       if (b > x2) b = x2;
@@ -458,6 +474,8 @@ abstract class WxPagePainter {
   void _drawLeader(WoLayoutBox box, double x, double baseline) {
     final double width = _pixels(box.width);
     if (width < 1) return;
+    final double reach = _pixels(box.fontSize * 15);
+    if (_isHidden(baseline - reach, baseline + reach)) return;
     final WoRunFormat format = box.format;
     final WoFontMetrics m = box.metrics;
     final WxColour colour = textColour(format);
@@ -536,6 +554,7 @@ abstract class WxPagePainter {
     final double height = _pixels(heightTwips);
     if (width < 1 || height < 1) return;
     final double y = baseline - height;
+    if (_isHidden(y, baseline)) return;
     final WoPicture? picture = object?.picture;
     final WxGraphicsBitmap? image = picture == null ? null : imageOf(picture);
     if (image != null) {
@@ -600,6 +619,7 @@ abstract class WxPagePainter {
 
   // A vertical border line (single, double or dashed) centred on [x].
   void _verticalLine(String kind, WxColour colour, double x, double y1, double y2, double thickness) {
+    if (_isHidden(y1, y2)) return;
     final double t = thickness < minThickness ? minThickness : thickness;
     gc.setBrush(WxBrush(colour));
     if (kind == 'double') {

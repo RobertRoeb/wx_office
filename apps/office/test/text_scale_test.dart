@@ -2,6 +2,7 @@
 // has the size it was measured with. Needs the Flutter port.
 
 import 'dart:io';
+import 'dart:typed_data' show Float64List;
 import 'dart:ui' show Canvas, Offset, Paragraph, Size;
 
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
@@ -23,13 +24,17 @@ class _App extends WxApp {
   }
 }
 
-// Keeps the heights of the texts that are drawn (the texts themselves are
-// disposed of after drawing).
+// Keeps the heights of the texts that are drawn (the texts themselves belong
+// to wxDart).
 class _TextCanvas implements Canvas {
   final List<double> heights = <double>[];
 
   @override
   void drawParagraph(Paragraph paragraph, Offset offset) => heights.add(paragraph.height);
+
+  // not moved or scaled
+  @override
+  Float64List getTransform() => Float64List.fromList(<double>[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;

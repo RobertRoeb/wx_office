@@ -749,6 +749,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     if (job != _job) return;
     final Stopwatch watch = Stopwatch()..start();
     final int before = _pageTops.length;
+    final bool hadCaret = _caret != null;
     while (!job.step(1) && watch.elapsedMilliseconds < milliseconds) {}
     _updateMap(job);
     // The last page may still grow: it is positioned again next time.
@@ -759,6 +760,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       _scrollWhenLaidOut = false;
       _scrollToCaret();
       refresh();
+      onSelectionChanged?.call();
+    } else if (!hadCaret && _caret != null) {
+      // The start of a new document, where the caret is put, may be laid out
+      // only in a later slice: tell the formatting there.
       onSelectionChanged?.call();
     }
     _loadFonts(job.pages, complete);
@@ -1797,7 +1802,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     gc.drawRectangle(left, top, width, height);
     gc.setPen(wxTRANSPARENT_PEN);
     if (_marginMarks) _drawMarginMarks(gc, page, left, top);
-    _ScreenPainter(this, dc, gc).drawPage(page, left, top,
+    // only what is in the view, with a little more for rounding
+    final double viewTop = getViewStartPixels().y.toDouble();
+    final (double, double) visible = (viewTop - 8, viewTop + getClientSize().y + 8);
+    _ScreenPainter(this, dc, gc, visible: visible).drawPage(page, left, top,
         edited: _editedOn(index) ?? WoPlacedContent.empty, drawBehindText: () => _drawSelection(gc, index, left, top));
     _drawSelectedPictures(gc, index, left, top);
     if (_storyPart != null) _drawHeaderMarks(dc, gc, page, left, top);
@@ -2305,7 +2313,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
 // Draws the text of the pages with the fonts of the view.
 class _ScreenPainter extends WxPagePainter {
-  _ScreenPainter(this._view, this._dc, WxGraphicsContext gc, {this.plain = false})
+  _ScreenPainter(this._view, this._dc, WxGraphicsContext gc, {this.plain = false, super.visible})
       : super(gc, unitsPerTwip: _view._zoom / WxDocumentView._twipsPerPixel);
 
   final WxDocumentView _view;

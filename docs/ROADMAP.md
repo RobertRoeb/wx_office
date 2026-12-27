@@ -7,6 +7,37 @@ M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2026-12-27) Drawing: wxDart Flutter compared with wxDart Native, and faster.
+  Windows at 125 %, page 1 of `samples/lake_study.docx`, window 1500 x 1000,
+  release builds, median per repaint / per step of scrolling:
+
+    | | before | layouts of texts kept | and only what is visible |
+    | - | - | - | - |
+    | Flutter | 71 / 68 ms | 16 / 15 ms | 14 / 13 ms |
+    | Native | 48 / 47 ms | (not changed) | 42 / 37 ms |
+
+  At 200 %: Flutter 79 to 10 ms, Native 65 to 40 ms.
+  - `WxPagePainter.visible`: what lies above or below the view is left out, in
+    all ports; the PDF and the pictures of pages draw everything.
+  - wxDart Flutter (for a wxDart PR, not committed by Claude): `_TextPainterCache`
+    keeps the last 4096 texts laid out, for `WxGraphicsContext` and `WxDC`; it is
+    emptied when a font has been loaded.
+  - wxDart Flutter: icons from SVG were made for 100 % up to a scale of 125 %
+    and enlarged without smoothing. Now they are made for every scale and drawn on
+    whole pixels; the controls that show bitmaps take their scale into account.
+  - wxDart, all ports: `WxRibbonGallery` keeps the selected item visible when the
+    number of items per row changes (the style gallery showed its last row).
+  - The ribbon showed the default formatting after opening a document, if its
+    start was laid out only in a later slice: the view now tells when it puts
+    the caret there.
+  - ☐ Possible TODO (wish of the user 2026-12-27): `WxCaret` in wxDart, in all
+    three ports with the API of wxCaret. At the moment the view draws the caret
+    itself and repaints all of its visible part whenever it blinks. In wxDart
+    Flutter the caret gets a layer of its own (`RepaintBoundary`), so that only
+    the caret is painted again; Native: wxCaret of wxWidgets; Web: to be
+    decided, e.g. an element of its own above the canvas.
+  - ☐ 100 % is 25 % smaller in Native than in Flutter on a screen with 125 %.
+  - ☐ The title of the window is not set in wxDart Flutter on Windows.
 - ☑ (2026-12-27) Start window, wishes of the user:
   - "Delete all ..." in the dialog "Recover documents", with one question
     (only if there are several documents).
@@ -29,7 +60,10 @@ documents without losing anything, with identical layout in all three ports.
     timer), and there was none. ☐ To be solved in wxDart: run the microtasks
     after every event handler.
   - Tried on Windows (Native): all of the above, but the agent rows only
-    without `wxoffice-mcp`, which needs Dart 3.14 (3.13.5 is installed here).
+    without `wxoffice-mcp`. (It does not need Dart 3.14, as noted here before:
+    with `sdk: ^3.13.0` it builds on Windows with Dart 3.13.5 and passes
+    `test_helper.py`. ☐ On Windows not tried: `test_setup.py`, which is made for
+    macOS and Linux, and the program together with wxoffice.)
   - The app compiles for the web (not looked at in a browser); the app tests ran
     on Windows with the Flutter port: `recovery_test` (starts `dart` without
     `.bat`) and `agent_link_test` (384 bytes expected, 438 found) fail there, also
