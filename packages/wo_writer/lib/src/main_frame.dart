@@ -51,7 +51,7 @@ import 'window/toc_dialog.dart';
 /// one window, and New replaces the document in it; in wxDart Web the user
 /// chooses between this window and a new browser tab). When the last window
 /// showing a document is closed, the start page comes back.
-class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost, WoProgramFileHost, WoAgentWindow {
+class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost, WoSelectionHost, WoProgramFileHost, WoAgentWindow {
   /// Creates a main window with a new, empty document.
   WxMainFrame() : this.withDocument(WoDocumentSession.newEmpty());
 
@@ -453,10 +453,10 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
       image = WoImageData.read(await file.read());
       if (image == null) throw const FormatException('not a PNG, JPEG, GIF or BMP image');
     } on Object catch (e) {
-      if (!_destroyed) _showError(woTr('{name} could not be opened.', args: <String, String>{'name': file.name}), e);
+      if (!isBeingDeleted()) _showError(woTr('{name} could not be opened.', args: <String, String>{'name': file.name}), e);
       return;
     }
-    if (_destroyed || !identical(session, _session)) return;
+    if (isBeingDeleted() || !identical(session, _session)) return;
     final WoFragment picture = WoFragment.picture(image);
     _edit((WoHistory history, WoViewSelection selection) =>
         woPasteFragment(history, selection, picture, label: woTrMark('Insert picture')));
@@ -1091,7 +1091,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
         throw const WoCommandException('the export was cancelled', WoCommandError.failed);
       }
     } finally {
-      if (!_destroyed) {
+      if (!isBeingDeleted()) {
         _progress.end();
         _setExporting(false);
       }
@@ -1254,6 +1254,8 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
 
   // ---- Backstage (File tab) ----
 
+  late final void Function() _showRecent;
+
   void _buildBackstage() {
     final WxRibbonBackstage backstage = WxRibbonBackstage(_ribbon.bar);
     int id = 5800;
@@ -1352,11 +1354,11 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
         wxIsWeb() ? woTr('Download the PDF') : woTr('A file on this computer'), 'file.export_pdf_other_places',
         otherPlaces, 'file.export_pdf');
 
-    // Open recent: empty until it is implemented
-    final int recentId = id++;
-    final WxRibbonBackstageList recent =
-        WxRibbonBackstageList(backstage, id: recentId, title: woTr('Recently opened documents'));
-    recent.addEntry(woTr('No documents yet'));
+    final WxRecentList recent = WxRecentList(backstage, id++,
+        extensions: const <String>['docx'],
+        onChosen: (String path) => commands.executeById('file.open_recent', <String, Object?>{'path': path}));
+    _ribbon.addIconMaker(recent.showFiles);
+    woRecentFiles.addListener(_showRecent = recent.showFiles);
 
     // Document information
     final WxPanel info = _buildInfoPage(backstage);
@@ -1401,6 +1403,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     backstage.selectItem(infoItem);
     // when it opens, since touch mode may change (the width of the window)
     backstage.bindRibbonBackstageOpenedEvent((_) {
+      unawaited(woRecentFiles.load());
       final bool touch = wxTheApp.isTouch();
       for (final (int item, String label, String short) in sidebarLabels) {
         backstage.getItem(item)?.label = touch ? short : label;
@@ -1552,11 +1555,11 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
   void _destroyFrame() {
     _session.backup.end();
     _openFrames.remove(this);
+    woRecentFiles.removeListener(_showRecent);
     woAgentLink
       ..removeListener(_showAgentState)
       ..disallow(this);
     // an export that runs ends without a file
-    _destroyed = true;
     _exportCancelled = true;
     _progress.stopTimer();
     _find?.stopTimer();
@@ -1618,7 +1621,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
         _showError(woTr('{program} could not be started.', args: <String, String>{'program': woTr(kind.title)}), e);
         return;
       }
-      if (!_destroyed) _destroyFrame();
+      if (!isBeingDeleted()) _destroyFrame();
     });
   }
 
@@ -1627,6 +1630,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
   static Future<void> openFile(WxFileStoreFile file) async {
     final WoDocument document = WoDocument.read(await file.read());
     WxMainFrame.withDocument(WoDocumentSession.opened(document, file)).show();
+    unawaited(woRecentFiles.add(file));
   }
 
   /// Shows a document recovered after a crash in a new window; completes with
@@ -1672,6 +1676,9 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
   }
 
   @override
+  void openRecent(String path) => unawaited(woOpenRecent(this, path, _readDocument));
+
+  @override
   void openInNewTab() => woOffersTabs ? WxStartFrame.openInNewTab() : openDocument();
 
   Future<void> _readDocument(WxFileStoreFile file) async {
@@ -1685,6 +1692,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
       return;
     }
     _showOpened(WoDocumentSession.opened(document, file));
+    unawaited(woRecentFiles.add(file));
     showMessage(woTr('Opened {name}', args: <String, String>{'name': file.name}));
   }
 
@@ -1768,7 +1776,7 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
       return false;
     }
     showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
-    if (!_destroyed) await woNoticeBrowserStorage(this, file.store);
+    if (!isBeingDeleted()) await woNoticeBrowserStorage(this, file.store);
     return true;
   }
 
@@ -1781,15 +1789,14 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
     session.history.markSaved(version);
     if (!newFile) return;
     session.file = file;
-    if (identical(session, _session) && !_destroyed) _showDocumentInfo();
+    unawaited(woRecentFiles.add(file));
+    if (identical(session, _session) && !isBeingDeleted()) _showDocumentInfo();
   }
 
   // ---- Export ----
 
   bool _exporting = false;
   bool _exportCancelled = false;
-  // the window has gone while an export ran
-  bool _destroyed = false;
 
   @override
   bool get isExporting => _exporting;
@@ -1813,17 +1820,17 @@ class WxMainFrame extends WxFrame implements WoMainCommandHost, WoSelectionHost,
       if (chosen == null || _exportCancelled || !identical(session, _session)) return;
       file = _withExtension(chosen, '.pdf');
       if (!await _writePdf(file, title: title)) {
-        if (!_destroyed) showMessage(woTr('Export cancelled'));
+        if (!isBeingDeleted()) showMessage(woTr('Export cancelled'));
         return;
       }
-      if (!_destroyed) showMessage(woTr('Exported {name}', args: <String, String>{'name': file.name}));
-      if (!_destroyed) await woNoticeBrowserStorage(this, file.store);
+      if (!isBeingDeleted()) showMessage(woTr('Exported {name}', args: <String, String>{'name': file.name}));
+      if (!isBeingDeleted()) await woNoticeBrowserStorage(this, file.store);
     } on Object catch (e) {
-      if (_destroyed) return;
+      if (isBeingDeleted()) return;
       showMessage('');
       _showError(woTr('{name} could not be exported.', args: <String, String>{'name': file?.name ?? 'PDF'}), e);
     } finally {
-      if (!_destroyed) {
+      if (!isBeingDeleted()) {
         _progress.end();
         _setExporting(false);
       }

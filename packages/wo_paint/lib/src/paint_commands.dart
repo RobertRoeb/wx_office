@@ -21,6 +21,9 @@ abstract interface class WoPaintCommandHost {
   /// Lets the user open an image in a new browser tab (wxDart Web);
   /// otherwise the same as [openImage].
   void openInNewTab();
+
+  /// Opens the image at [path], one of `woRecentFiles`.
+  void openRecent(String path);
   void saveImage();
   void saveImageAs();
   void closeImage();
@@ -70,6 +73,12 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         label: woTrMark('Open in a new tab'),
         icon: 'file.open',
         execute: host.openInNewTab),
+    WoCommand<String>(
+        id: 'file.open_recent',
+        label: woTrMark('Open recent'),
+        icon: 'file.recent',
+        codec: const WoStringParamCodec('path'),
+        execute: host.openRecent),
     WoSimpleCommand(
         id: 'file.save',
         label: woTrMark('Save'),

@@ -69,7 +69,7 @@ class WoImageSession {
 /// (the query `app=paint` makes the app start with an image), in place of
 /// the image in wxDart Flutter. When the last document window is closed, the start
 /// page comes back.
-class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
+class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHost {
   /// Creates a window with a new image of [width] × [height] pixels.
   WxPaintFrame({int width = defaultWidth, int height = defaultHeight})
       : this.withSession(WoImageSession.blank(width, height));
@@ -185,6 +185,8 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
 
   static const List<(int, int)> _sizes = <(int, int)>[(1024, 768), (800, 600), (1920, 1080), (1240, 1754)];
 
+  late final void Function() _showRecent;
+
   void _buildBackstage() {
     final WxRibbonBackstage backstage = WxRibbonBackstage(_ribbon.bar);
     int id = 5800;
@@ -242,6 +244,13 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
       }, openListId);
     }
 
+    final WxRecentList recent = WxRecentList(backstage, id++,
+        extensions: const <String>['png'],
+        onChosen: (String path) => commands.executeById('file.open_recent', <String, Object?>{'path': path}));
+    _ribbon.addIconMaker(recent.showFiles);
+    woRecentFiles.addListener(_showRecent = recent.showFiles);
+    backstage.bindRibbonBackstageOpenedEvent((_) => unawaited(woRecentFiles.load()), backstage.getId());
+
     void addCommand(String commandId, {WxWindow? page}) {
       final WoCommand<Object> command = commands.find(commandId)!;
       final int item = id++;
@@ -261,6 +270,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
           page: switch (command) {
             'file.new' => newList,
             'file.open' => openList,
+            'file.open_recent' => recent,
             _ => null,
           });
     }
@@ -281,6 +291,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   static const List<String> _backstageCommands = <String>[
     'file.new',
     'file.open',
+    'file.open_recent',
     'file.save',
     'file.save_as',
     'file.close',
@@ -325,6 +336,9 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   }
 
   @override
+  void openRecent(String path) => unawaited(woOpenRecent(this, path, _readImage));
+
+  @override
   void openInNewTab() => woOffersTabs ? WxStartFrame.openInNewTab() : openImage();
 
   Future<void> _readImage(WxFileStoreFile file) async {
@@ -349,6 +363,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
           _closeCurrentImage(() => _setSession(session));
       }
     }
+    unawaited(woRecentFiles.add(file));
     showMessage(woTr('Opened {name}', args: <String, String>{'name': file.name}));
   }
 
@@ -357,6 +372,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
   static Future<void> openFile(WxFileStoreFile file) async {
     final WoImage image = WoImage.readPng(await file.read());
     WxPaintFrame.withSession(WoImageSession.opened(image, file)).show();
+    unawaited(woRecentFiles.add(file));
   }
 
   /// Shows an image recovered after a crash in a new window; completes with an
@@ -414,6 +430,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     }
     if (newFile) {
       session.file = file;
+      unawaited(woRecentFiles.add(file));
     }
     session.history.markSaved(savePoint);
     showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
@@ -507,6 +524,7 @@ class WxPaintFrame extends WxFrame implements WoPaintCommandHost {
     _session.backup.end();
     _session.history.removeListener(_onImageChanged);
     _openFrames.remove(this);
+    woRecentFiles.removeListener(_showRecent);
     woDocumentWindowClosed(this);
     destroy();
   }

@@ -49,6 +49,9 @@ abstract interface class WoMainCommandHost {
   /// otherwise the same as [openDocument].
   void openInNewTab();
 
+  /// Opens the document at [path], one of `woRecentFiles`.
+  void openRecent(String path);
+
   /// Saves the document to its file, or asks for one if it has none.
   void saveDocument();
 
@@ -531,7 +534,13 @@ class _MainCommandFactory {
             label: woTrMark('Open in a new tab'),
             icon: 'file.open',
             execute: host.openInNewTab),
-        todoString('file.open_recent', woTrMark('Open recent'), 'path', icon: 'file.recent'),
+        WoCommand<String>(
+            id: 'file.open_recent',
+            use: WoCommandUse.user,
+            label: woTrMark('Open recent'),
+            icon: 'file.recent',
+            codec: const WoStringParamCodec('path'),
+            execute: host.openRecent),
         WoSimpleCommand(
             id: 'file.save',
             use: WoCommandUse.user,

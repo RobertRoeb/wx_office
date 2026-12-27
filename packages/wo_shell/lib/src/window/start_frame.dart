@@ -10,8 +10,10 @@ import '../art/art.dart';
 import 'app_kinds.dart';
 import 'drop_field.dart';
 import 'new_tab.dart';
+import 'recent_files.dart';
 import 'recovery.dart';
 import 'welcome_panel.dart';
+import 'window_gone.dart';
 import 'window_model.dart';
 
 /// The start page of wxoffice. It looks like the backstage (File) of the
@@ -45,7 +47,7 @@ import 'window_model.dart';
 /// ```dart
 /// WxStartFrame.showStart();
 /// ```
-class WxStartFrame extends WxAdaptiveFrame {
+class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
   WxStartFrame._() : super(null, -1, 'WxOffice', size: const WxSize(980, 660)) {
     woSetAppIcon(this);
     // the app bar with the button of the drawer, in touch mode (wxDart
@@ -113,6 +115,8 @@ class WxStartFrame extends WxAdaptiveFrame {
   static const int _licenceItem = 5963;
   static const int _newList = 5964;
   static const int _openList = 5965;
+  static const int _recentItem = 5966;
+  static const int _recentList = 5967;
   static const int _firstAddedItem = 5990;
 
   final WxRibbonArtProvider _art = WxRibbonMSOArtProvider();
@@ -201,6 +205,17 @@ class WxStartFrame extends WxAdaptiveFrame {
         _openList);
     addItem(_openItem, woTr('Open'), 'file.open', page: openList);
 
+    // Recent: read again when it is chosen, since other instances add to it
+    final WxRecentList recent = WxRecentList(backstage, _recentList,
+        extensions: <String>[for (final WoAppKind kind in woAppKinds) ...kind.extensions],
+        onChosen: (String path) => unawaited(woOpenRecent(this, path, _openFile)));
+    _iconMakers.add(recent.showFiles);
+    woRecentFiles.addListener(() {
+      if (!isBeingDeleted()) recent.showFiles();
+    });
+    addItem(_recentItem, woTr('Open recent'), 'file.recent', page: recent);
+    bindRibbonBackstageItemClickedEvent((_) => unawaited(woRecentFiles.load()), _recentItem);
+
     // what the app adds
     if (woStartPages.isNotEmpty) backstage.addSeparator();
     for (final (int i, WoStartPage added) in woStartPages.indexed) {
@@ -236,7 +251,7 @@ class WxStartFrame extends WxAdaptiveFrame {
     final WxSize size = sidebar.getClientSize();
     final int margin = fromDIP(14);
     final int height = fromDIP(150);
-    final int itemsEnd = fromDIP(210 + (woStartPages.isEmpty ? 0 : 14 + 40 * woStartPages.length));
+    final int itemsEnd = fromDIP(250 + (woStartPages.isEmpty ? 0 : 14 + 40 * woStartPages.length));
     final int y = size.height - height - margin;
     final bool shown = !wxTheApp.isTouch() && y >= itemsEnd && size.width > 2 * margin;
     _dropField?.show(show: shown);

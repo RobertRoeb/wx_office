@@ -35,9 +35,27 @@ documents without losing anything, with identical layout in all three ports.
     `.bat`) and `agent_link_test` (384 bytes expected, 438 found) fail there, also
     without these changes; `agent_access_test` fails now and then (it waits a
     fixed time). ☐ The tests write into the real data folder of the user.
-- ☐ Settings of all programs in the start window (design idea, DESIGN.md), a
-  list of recent documents, windows that come back where they were: proposal
-  in DESIGN.md, "Settings", to be decided by the user.
+- ☑ (2026-12-27) `WoSettings` and "Open recent" (decided by the user, see
+  DESIGN.md, "Settings"): in the start window and under File in the writer and
+  paint; command `file.open_recent`. On Linux the settings move from
+  `~/.local/share/wxoffice` to `~/.config/wxoffice` with the first change.
+  - Tested: `settings_test.dart` (Flutter port, Windows), and in wxDart Native on
+    Windows both lists, opening, a file that is gone. Compiled for the web, not
+    looked at in a browser. Not tried: paint's list, macOS, Linux, phones.
+  - wxDart (for a wxDart PR, not committed by Claude): `WxLocalFileStore.getRoot`
+    also in the browser and in the stub. `dart analyze` in wo_shell needs it,
+    i.e. the sources of wxDart (`tool/port.dart`), until there is a release.
+  - wxDart gaps: no `GetUserConfigDir`; `isBeingDeleted` of a window that has
+    gone reads freed memory in wxDart Native, so the windows
+    override it and `dispose` (`WoWindowGone`) until the generator is adapted
+    (NATIVE_CHANGES.md).
+- ☐ TODO, later (decided by the user 2026-12-27): windows come back where they
+  were (DESIGN.md, "Position of windows").
+- ☐ Recent documents on phones: only the path is remembered. Files chosen with
+  the system are copies in a cache there, and iOS moves the folder of the app
+  with an update. Proposal: only files in the folder of the app, relative to
+  it. Not tried on a phone.
+- ☐ Settings of all programs in the start window (design idea, DESIGN.md).
 - ☑ (2026-12-24) Web: a file dropped on the field of the start page is shown
   in a new browser tab (`woOpenFileInNewTab`, `src/window/new_tab_web.dart`
   in wo_shell); the start page stays.
@@ -940,7 +958,7 @@ Steps:
     typing in the font box). Not checked: cloud stores, "other places" on
     the desktop (documents folder), Linux, Windows, mobile, wxDart Flutter
     compiled for the web (writing is not supported there yet).
-  - Open: Open recent (needs a place to keep the list); the modified flag
+  - Open: the modified flag
     after saving (with editing, M4).
 
 Goals:
@@ -2176,7 +2194,7 @@ Proposed 2026-12-20 (may change as the work shows):
     clicks could not be tested (the window was on another desktop where
     computer use could not reach it). Not tested: Open through the file
     dialog, Windows, Linux.
-  - Open: a recent-files list on the start page (proposal: DESIGN.md, "Settings"); templates button; in
+  - Open: templates button; in
     Web the old `?doc=N` numbering of new documents stays.
 - ☑ Start page as an always shown backstage (2026-12-22):
   - Decision (2026-12-22, by the user): the start page looks like the

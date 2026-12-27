@@ -154,9 +154,9 @@ Adhere strictly to the following core principles and requirements:
 28. On both web platforms (wxDart Web and wxDart Flutter Web), WebAssembly
     (WASM) shall be the long-term target format.
 
-## Settings (design idea and proposal, 2026-12-27; not decided, not built)
+## Settings (2026-12-27)
 
-### In the start window
+### In the start window (design idea, not decided)
 
 The start window stays open and belongs to no program, so it is the place
 for what concerns all of them (`woStartPages`; the page "AI agents" is the
@@ -175,33 +175,38 @@ One entry "Settings" with these as sections, rather than an entry for each.
 
 ### Where settings are kept
 
-Proposal: extend the store that is there (`woReadSetting`, `woWriteSetting`:
-one JSON file in the data folder, in the browser in its storage) to a class
-`WoSettings` in wo_shell.
+Decided and built: `WoSettings` in wo_shell, one JSON file for all three
+ports. `settings.json` is in `%LOCALAPPDATA%\wxoffice`, in
+`~/Library/Application Support/wxoffice`, on Linux in `~/.config/wxoffice`
+(`$XDG_CONFIG_HOME`; backups stay in `~/.local/share/wxoffice`), in a browser
+in its storage. The folders come from the environment: `WxStandardPaths` has
+no folder for the settings of one user (`getConfigDir` is the one for all
+users in wxDart Native; `GetUserConfigDir` of wxWidgets is missing).
 
 | Way | For | Against |
 |-----|-----|---------|
-| Own JSON file (proposed) | exists; the same in all three ports; lists and maps; easy to test and to delete | locking and caching are ours to write |
+| Own JSON file (chosen) | exists; the same in all three ports; lists and maps; easy to test and to delete | locking and caching are ours to write |
 | wxConfig | known to users of wxWidgets | registry on Windows, other files elsewhere; not in wxDart: three implementations; no lists |
 | local_storage / shared_preferences | little work in Flutter | plugins, not usable in the same way in wxDart Native and Web; values are simple |
 
 A `WxConfig` for wxDart can still be made later, on top of the same file, if
 other programs need it.
 
-To do in it: read once at the start, then answer from memory (a window needs
-its position before it is shown); write a little later and as a whole (new
-file, then rename); before writing, read again and change only the own names,
-since several instances and browser tabs share the file; lists and maps.
+Several instances and browser tabs share the file: a change locks it, reads it
+again, touches only its own name and writes the file as a whole. To do for
+the position of windows, which is needed before a window is shown: read once
+at the start, then answer from memory.
 
 ### Recent documents
 
-The last 20 or so: program, name, folder, time; on the start page, on the Open
-page of the start window and under File → Open recent. A file that is gone is
-shown as such when it is chosen and can be taken out of the list.
+Built (`woRecentFiles`): the last 20, under "Open recent" in the start window
+and on the File pages of the writer and paint (there only their own). A file
+that is gone is noticed when it is chosen and can be taken out of the list.
 
 - Windows, Linux: the path is enough. macOS too, as long as the app is not
   sandboxed (otherwise security-scoped bookmarks).
-- Browser: files in its own storage and in cloud services by path. A file of
+- Browser: files in its own storage by path; cloud services are open (sign in
+  first). A file of
   the computer only where the browser gives a handle (Chromium): the handle is
   kept in IndexedDB, not in the JSON, and the browser asks again for
   permission. Needs an addition to wxDart. Firefox and Safari: not possible.
@@ -217,6 +222,6 @@ window whose screen is no longer there. Size and position are kept in DIPs.
 
 ### Order
 
-1. `WoSettings` (cache, lists, several instances), 2. recent documents on the
-desktop, 3. position of windows, 4. recent documents in the browser, 5. the
+☑ 1. `WoSettings`, ☑ 2. recent documents on the desktop, ☐ 3. position of windows, ☐ 4. files of the
+computer and of cloud services in the browser's recent documents, ☐ 5. the
 page "Settings".

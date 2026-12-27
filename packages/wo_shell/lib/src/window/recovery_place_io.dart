@@ -31,8 +31,62 @@ WxFileStore? woRecoveryStore() {
   return folder == null ? null : WxLocalFileStore(root: folder, name: 'wxoffice');
 }
 
-/// The file in [woRecoveryStore] with what wxoffice remembers.
+/// The folder for the settings: that of the data, on Linux one of its own as
+/// usual there (`~/.config/wxoffice`). [environment] and [isLinux] are for
+/// tests.
+///
+/// (`WxStandardPaths.getConfigDir` is not it: in wxDart Native it is the folder
+/// for all users.)
+String? woSettingsFolder({Map<String, String>? environment, bool? isLinux}) {
+  if (!(isLinux ?? Platform.isLinux)) return _folder();
+  final Map<String, String> env = environment ?? Platform.environment;
+  final String config = env['XDG_CONFIG_HOME'] ?? '';
+  if (config.startsWith('/')) return '$config/wxoffice';
+  final String home = env['HOME'] ?? '';
+  return home.isEmpty ? null : '$home/.config/wxoffice';
+}
+
+/// The store with [woSettingsFile], null if there is no place for it.
+WxFileStore? woSettingsStore() {
+  final String? folder = woSettingsFolder();
+  return folder == null ? null : WxLocalFileStore(root: folder, name: 'wxoffice');
+}
+
+/// The file with what wxoffice remembers.
 const String woSettingsFile = '/settings.json';
+
+/// Where the settings were before 2026-12-28, null if that is the same place.
+WxFileStoreFile? woPreviousSettings() {
+  final WxFileStore? store = woRecoveryStore();
+  return store == null || _folder() == woSettingsFolder() ? null : WxFileStoreFile(store, woSettingsFile);
+}
+
+/// Runs [action] while no other wxoffice changes the settings.
+Future<void> woWithSettingsLock(Future<void> Function() action) async {
+  RandomAccessFile? lock;
+  try {
+    final String folder = woSettingsFolder()!;
+    await Directory(folder).create(recursive: true);
+    lock = await File('$folder/settings.lock').open(mode: FileMode.append);
+    await lock.lock(FileLock.blockingExclusive);
+  } on FileSystemException {
+    // some file systems have no locks
+  }
+  try {
+    await action();
+  } finally {
+    await lock?.close();
+  }
+}
+
+/// The path of [file] on this computer, null if it is not in a folder of it.
+String? woLocalPath(WxFileStoreFile file) {
+  final WxFileStore store = file.store;
+  if (store is! WxLocalFileStore) return null;
+  final String s = Platform.pathSeparator;
+  final String root = store.getRoot();
+  return '${root.endsWith(s) ? root.substring(0, root.length - 1) : root}${file.path.replaceAll('/', s)}';
+}
 
 /// The name of the user on this computer, empty if not known.
 String woSystemUserName() {

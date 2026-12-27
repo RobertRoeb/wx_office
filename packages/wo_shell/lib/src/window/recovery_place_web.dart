@@ -41,7 +41,31 @@ WxFileStore? woRecoveryStore() {
   return store.isAvailable() && _locks != null ? store : null;
 }
 
-/// The file in [woRecoveryStore] with what wxoffice remembers (hidden in file
+/// The store with [woSettingsFile], null if there is no place for it.
+WxFileStore? woSettingsStore() => woRecoveryStore();
+
+/// See recovery_place_io.dart: they were always here.
+WxFileStoreFile? woPreviousSettings() => null;
+
+/// Runs [action] while no other tab changes the settings.
+Future<void> woWithSettingsLock(Future<void> Function() action) {
+  final _Locks? locks = _locks;
+  if (locks == null) return action();
+  final Completer<void> done = Completer<void>();
+  JSPromise<JSAny?> run(JSAny? lock) {
+    final Future<void> running = action();
+    done.complete(running);
+    return running.then<JSAny?>((_) => null, onError: (Object _) => null).toJS;
+  }
+
+  locks.request('wxoffice-settings', run.toJS);
+  return done.future;
+}
+
+/// The path of a file on this computer: a browser does not tell.
+String? woLocalPath(WxFileStoreFile file) => null;
+
+/// The file in [woSettingsStore] with what wxoffice remembers (hidden in file
 /// dialogs).
 const String woSettingsFile = '/.wxoffice-settings.json';
 

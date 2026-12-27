@@ -15,7 +15,8 @@
 /// | icons | [wxArtBitmap]: the SVG icons of `art/` (`icons.g.dart`, made by `tool/gen_icons.dart`) |
 /// | windows | [WoWindowModel] (one or several document windows), [WoAppKind], [WxStartFrame], [WxWelcomePanel] |
 /// | recovery | [WoBackup] of documents with unsaved changes, [woOfferRecovered] after a crash |
-/// | settings | [woReadSetting], [woWriteSetting]: kept between two runs; [woUserName] for comments, [woNoticeBrowserStorage] once in Safari |
+/// | recent | [woRecentFiles]: the documents opened last, [WxRecentList] shows them |
+/// | settings | [WoSettings], [woReadSetting], [woWriteSetting]: kept between two runs; [woUserName] for comments, [woNoticeBrowserStorage] once in Safari |
 /// | resources | [WxBundledResources]: fonts and hyphenation patterns loaded on demand |
 library;
 
@@ -25,6 +26,7 @@ export 'src/ribbon/ribbon_spec.dart';
 export 'src/view/resources.dart';
 export 'src/window/app_kinds.dart';
 export 'src/window/new_tab.dart';
+export 'src/window/recent_files.dart';
 export 'src/window/recovery.dart';
 export 'src/window/recovery_place.dart' show woDataFolder, woTabCameBack;
 export 'src/window/settings.dart';
@@ -32,4 +34,5 @@ export 'src/window/start_frame.dart';
 export 'src/window/storage_notice.dart';
 export 'src/window/user_name.dart';
 export 'src/window/welcome_panel.dart';
+export 'src/window/window_gone.dart';
 export 'src/window/window_model.dart';
