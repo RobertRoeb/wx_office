@@ -3261,8 +3261,21 @@ Best there before an AI works on important documents.
      on localhost). A page cannot read the connection file: the user confirms a
      code.
   3. WebMCP (`document.modelContext`): the page offers its tools to the agent
-     of the browser. As of 2026-12 an origin trial in Chrome with a changing
-     interface and hardly an agent that uses it.
+     of the browser. As of 2026-12 an origin trial in Chrome (since 149) with a
+     changing interface. According to what was found on the web on 2026-12-28,
+     Claude in Chrome does not find such tools, and Gemini in Chrome and
+     ChatGPT are not named as using them. Claude Code is said to reach them
+     through Chrome DevTools MCP (`--categoryExperimentalWebmcp`, Chrome with
+     `--enable-features=WebMCP`), also on localhost: not tried.
+  4. A relay on a public server: the page keeps a WebSocket open to it, and
+     Claude or ChatGPT call it as a remote MCP server. The only way for their
+     web pages. Needs a sign-in or pairing, limits against misuse, and the
+     text of the documents passes through that server.
+  State (2026-12-28, by the user): nothing of this is built now. The relay is
+  more of a service to run than wanted. For 1, the user of wxoffice needs an
+  account with credit at the provider and keeps the key in the browser, a
+  hurdle for most. First step when it is taken up again: a small trial of 3,
+  only with the tools that read, tested with Claude Code.
 - Agents: tried with Claude Code as the client (☑ Claude Desktop, 2026-12-28); two wxoffice that run
   at the same time (Windows, Linux: the one started last has the connection
   file); the helper program built and tried on Windows and Linux; registered in
