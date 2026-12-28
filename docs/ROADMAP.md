@@ -45,6 +45,18 @@ documents without losing anything, with identical layout in all three ports.
     The button that opens the list of all (table) styles did nothing.
   - ☐ 100 % is 25 % smaller in Native than in Flutter on a screen with 125 %.
   - ☐ The title of the window is not set in wxDart Flutter on Windows.
+- ☑ (2026-12-28) Page "Settings" in the start window, below "AI agents"
+  (`WxSettingsPage`): a notebook with a page for each group. General: the name
+  of the user. Fonts: embedding TrueType fonts, shown but not available yet
+  (M11). Cloud services, only in the browser: connect and disconnect the stores
+  registered with `WxFileStore.register`; Dropbox and OneDrive are shown as not
+  available until they are registered.
+  ☐ Register them: needs an app key of Dropbox, a client id of Microsoft and a
+  page `auth.html` for the sign-in. ☐ The other groups, see DESIGN.md.
+  Needs a fix in wxDart Web (`WxWindow.show`, for a wxDart PR): a notebook on
+  a page that was hidden at first showed its first page empty.
+- ☑ (2026-12-28) The texts of the page "AI agents" use the width of the window
+  (`wxST_WRAP`).
 - ☑ (2026-12-28) Agents on Windows: wxoffice did not find Claude Desktop. As a
   package (MSIX) it keeps its settings in `%LOCALAPPDATA%\Claude-Data\claude_…`,
   older ones in `%LOCALAPPDATA%\Packages\Claude_…`, not in `%APPDATA%\Claude`.
@@ -103,7 +115,7 @@ documents without losing anything, with identical layout in all three ports.
   the system are copies in a cache there, and iOS moves the folder of the app
   with an update. Proposal: only files in the folder of the app, relative to
   it. Not tried on a phone.
-- ☐ Settings of all programs in the start window (design idea, DESIGN.md).
+- Settings of all programs in the start window: begun, see above and DESIGN.md.
 - ☑ (2026-12-24) Web: a file dropped on the field of the start page is shown
   in a new browser tab (`woOpenFileInNewTab`, `src/window/new_tab_web.dart`
   in wo_shell); the start page stays.

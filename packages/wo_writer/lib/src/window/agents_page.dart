@@ -24,7 +24,6 @@ class WxAgentsPage extends WxScrolledWindow {
     setSizer(_sizer);
   }
 
-  static const int _width = 460;
   static const int _border = 16;
   static const int _copyId = 6030;
 
@@ -42,31 +41,36 @@ class WxAgentsPage extends WxScrolledWindow {
     _addText(woTr('An AI program that you use, such as Claude Code, can read and change documents in wxoffice. '
         'You see every change and can undo it.'));
     _addText(woTr('1. Set up the agent, once'), size: 11);
-    _sizer.addSizer((_rows = WxAgentRows(this, _width)).sizer, flag: wxLEFT | wxRIGHT, border: _border);
+    _sizer.addSizer((_rows = WxAgentRows(this, onLayout: _layoutTexts)).sizer,
+        flag: wxEXPAND | wxLEFT | wxRIGHT, border: _border);
     _addText(woTr('For another agent: this program is the MCP server (stdio).'));
     final WxBoxSizer line = WxBoxSizer(wxHORIZONTAL);
-    line.add(
-        WxTextCtrl(this, -1, value: woAgentLink.helper, style: wxTE_READONLY, size: const WxSize(_width - 100, -1)),
+    line.add(WxTextCtrl(this, -1, value: woAgentLink.helper, style: wxTE_READONLY),
+        proportion: 1,
         flag: wxALIGN_CENTER_VERTICAL | wxRIGHT,
         border: 8);
     final WxButton copy = WxButton(this, _copyId, woTr('Copy'));
     copy.bindButtonEvent((_) => woCopyText(woAgentLink.helper), _copyId);
     line.add(copy, flag: wxALIGN_CENTER_VERTICAL);
-    _sizer.addSizer(line, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
+    _sizer.addSizer(line, flag: wxEXPAND | wxLEFT | wxRIGHT | wxTOP, border: _border);
     _addText(woTr('2. Let it work in a document'), size: 11);
     _addText(woTr('Open the document and click "AI agents: off" at the bottom of its window. '
         'There you choose whether agents may only read or also change it, until the window is closed.'));
     _addText(woTr('The agent gets the text of this document. If it uses a model in the cloud, '
         'the text leaves this computer.'));
     _sizer.addSpacer(_border);
+    _layoutTexts();
+  }
+
+  void _layoutTexts() {
     layout();
     fitInside();
   }
 
   void _addText(String text, {double size = 0}) {
-    final WxStaticText label = WxStaticText(this, -1, text);
+    // (a heading is short: see WxWelcomePanel)
+    final WxStaticText label = WxStaticText(this, -1, text, style: size > 0 ? 0 : wxST_WRAP);
     if (size > 0) label.setFont(wxInterfaceFont(size, bold: true));
-    label.wrap(_width);
     _sizer.add(label, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
   }
 }

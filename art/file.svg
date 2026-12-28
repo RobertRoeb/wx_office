@@ -40,6 +40,10 @@
     <path d="M23 2.500l1.700 4.800 4.800 1.700-4.800 1.700-1.700 4.800-1.700-4.800-4.800-1.700 4.800-1.700z" fill="#3d7dca" stroke="none"/>
     <path d="M9 14h6M9 18h12"/>
   </symbol>
+  <symbol id="settings" viewBox="0 0 32 32">
+    <path d="M4 9h13M25 9h3M4 16h3M15 16h13M4 23h13M25 23h3"/>
+    <path d="M25 9a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM15 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM25 23a4 4 0 1 1-8 0 4 4 0 0 1 8 0z" stroke="#3d7dca"/>
+  </symbol>
   <symbol id="close" viewBox="0 0 32 32">
     <path d="M9 9l14 14M23 9L9 23" stroke-width="2"/>
   </symbol>

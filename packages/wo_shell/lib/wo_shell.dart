@@ -13,7 +13,7 @@
 /// | --- | --- |
 /// | ribbon | [WoRibbonTab] and the other parts of a ribbon as data, [WxMainRibbon] |
 /// | icons | [wxArtBitmap]: the SVG icons of `art/` (`icons.g.dart`, made by `tool/gen_icons.dart`) |
-/// | windows | [WoWindowModel] (one or several document windows), [WoAppKind], [WxStartFrame], [WxWelcomePanel] |
+/// | windows | [WoWindowModel] (one or several document windows), [WoAppKind], [WxStartFrame], [WxWelcomePanel], [WxSettingsPage] |
 /// | recovery | [WoBackup] of documents with unsaved changes, [woOfferRecovered] after a crash |
 /// | recent | [woRecentFiles]: the documents opened last, [WxRecentList] shows them |
 /// | settings | [WoSettings], [woReadSetting], [woWriteSetting]: kept between two runs; [woUserName] for comments, [woNoticeBrowserStorage] once in Safari |
@@ -30,6 +30,7 @@ export 'src/window/recent_files.dart';
 export 'src/window/recovery.dart';
 export 'src/window/recovery_place.dart' show woDataFolder, woTabCameBack;
 export 'src/window/settings.dart';
+export 'src/window/settings_page.dart';
 export 'src/window/start_frame.dart';
 export 'src/window/storage_notice.dart';
 export 'src/window/user_name.dart';

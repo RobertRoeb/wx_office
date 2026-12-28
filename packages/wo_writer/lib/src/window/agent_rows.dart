@@ -17,9 +17,13 @@ void woCopyText(String text) {
 /// its state and a button. What a button does is done at once. For the dialog
 /// of a window and the start page.
 class WxAgentRows {
-  /// Creates the controls in [_parent], [_width] wide; [sizer] places them.
+  /// Creates the controls in [_parent], [width] wide, or if that is null as
+  /// wide as there is room; [sizer] places them. [onLayout] is called when a
+  /// text has changed that may need another height.
   /// This asks the helper program for the agents and waits for it.
-  WxAgentRows(this._parent, this._width) {
+  WxAgentRows(this._parent, {int? width, void Function()? onLayout})
+      : _width = width,
+        _onLayout = onLayout {
     List<WoAgentProgram> programs = const <WoAgentProgram>[];
     String message = '';
     try {
@@ -40,18 +44,24 @@ class WxAgentRows {
         _parent,
         -1,
         woTr('Not on this computer: {names}', args: <String, String>{'names': others.join(', ')}),
+        style: _width == null ? wxST_WRAP : 0,
       );
-      text.wrap(_width);
-      sizer.add(text, flag: wxTOP, border: 8);
+      if (_width case final int width) text.wrap(width);
+      sizer.add(text, flag: wxEXPAND | wxTOP, border: 8);
     }
-    _message = WxStaticText(_parent, -1, message, size: WxSize(_width, 34));
+    _message = _width == null
+        ? WxStaticText(_parent, -1, message, style: wxST_WRAP)
+        : WxStaticText(_parent, -1, message, size: WxSize(_width, 34));
     sizer.add(_message, flag: wxEXPAND | wxTOP, border: 6);
   }
 
   static const int _firstId = 6040;
+  // for the longest label, "Copy command"
+  static final int _buttonWidth = wxTheApp.isTouch() ? 170 : 150;
 
   final WxWindow _parent;
-  final int _width;
+  final int? _width;
+  final void Function()? _onLayout;
 
   /// The controls.
   final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
@@ -62,8 +72,10 @@ class WxAgentRows {
   void _addRow(WoAgentProgram program) {
     final int id = _firstId + _rows.length;
     final WxStaticText title = WxStaticText(_parent, -1, program.name, size: const WxSize(120, -1));
-    final WxStaticText state = WxStaticText(_parent, -1, '', size: WxSize(_width - 120 - 118, -1));
-    final WxButton button = WxButton(_parent, id, woTr('Set up'), size: const WxSize(110, -1));
+    final int? width = _width;
+    final WxStaticText state =
+        WxStaticText(_parent, -1, '', size: WxSize(width == null ? 160 : width - 120 - 8 - _buttonWidth, -1));
+    final WxButton button = WxButton(_parent, id, woTr('Set up'), size: WxSize(_buttonWidth, -1));
     button.bindButtonEvent((_) => _pressed(program.id), id);
     final WxBoxSizer row = WxBoxSizer(wxHORIZONTAL);
     row.add(title, flag: wxALIGN_CENTER_VERTICAL);
@@ -79,8 +91,13 @@ class WxAgentRows {
     try {
       woAgentPrograms().forEach(_show);
     } on WoAgentSetupError catch (e) {
-      _message.setLabel('$e');
+      _showMessage('$e');
     }
+  }
+
+  void _showMessage(String message) {
+    _message.setLabel(message);
+    _onLayout?.call();
   }
 
   void _show(WoAgentProgram program) {
@@ -117,14 +134,14 @@ class WxAgentRows {
     final String? command = program.command;
     if (command != null) {
       woCopyText(command);
-      _message.setLabel(woTr('Copied. Run this command once in a terminal, where Claude Code is.'));
+      _showMessage(woTr('Copied. Run this command once in a terminal, where Claude Code is.'));
       return;
     }
     final bool install = program.state != WoAgentSetupState.ready;
     try {
       final WoAgentProgram changed = woSetUpAgent(id, install: install);
       _show(changed);
-      _message.setLabel(
+      _showMessage(
         woTr(
           install
               ? '{name} knows wxoffice now. Quit it and start it again.'
@@ -133,7 +150,7 @@ class WxAgentRows {
         ),
       );
     } on WoAgentSetupError catch (e) {
-      _message.setLabel('$e');
+      _showMessage('$e');
     }
   }
 }

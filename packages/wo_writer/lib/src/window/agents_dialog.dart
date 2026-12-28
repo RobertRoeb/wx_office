@@ -68,7 +68,7 @@ void woShowAgentsDialog(WxFrame window, WoAgentWindow agentWindow, {required voi
   );
 
   text(woTr('An agent must know wxoffice; this is set up once:'));
-  final WxAgentRows rows = WxAgentRows(dialog, width);
+  final WxAgentRows rows = WxAgentRows(dialog, width: width);
   sizer.addSizer(rows.sizer, flag: wxEXPAND | wxLEFT | wxRIGHT, border: 16);
 
   text(woTr('For another agent: this program is the MCP server (stdio).'));

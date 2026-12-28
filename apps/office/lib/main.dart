@@ -56,6 +56,11 @@ class WxOfficeApp extends WxApp {
           build: WxAgentsPage.new,
           onChosen: (WxWindow page) => (page as WxAgentsPage).showAgents()));
     }
+    woStartPages.add(WoStartPage(
+        title: woTrMark('Settings'),
+        icon: 'file.settings',
+        build: WxSettingsPage.new,
+        onChosen: (WxWindow page) => (page as WxSettingsPage).showSettings()));
     switch (_startApp) {
       case 'paint':
         _showNew(woNewPaintFrame(woPaintStartSize()));

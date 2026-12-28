@@ -156,7 +156,7 @@ Adhere strictly to the following core principles and requirements:
 
 ## Settings (2026-12-27)
 
-### In the start window (design idea, not decided)
+### In the start window
 
 The start window stays open and belongs to no program, so it is the place
 for what concerns all of them (`woStartPages`; the page "AI agents" is the
@@ -172,6 +172,8 @@ first). What concerns one document or one window stays in that window. Ideas:
 - Later: collaboration (identity, devices), templates, updates
 
 One entry "Settings" with these as sections, rather than an entry for each.
+Built so far (`WxSettingsPage`, a notebook): General (name of the user), Fonts
+and, in the browser, Cloud services. The other sections are ideas.
 
 ### Where settings are kept
 
@@ -223,5 +225,5 @@ window whose screen is no longer there. Size and position are kept in DIPs.
 ### Order
 
 ☑ 1. `WoSettings`, ☑ 2. recent documents on the desktop, ☐ 3. position of windows, ☐ 4. files of the
-computer and of cloud services in the browser's recent documents, ☐ 5. the
-page "Settings".
+computer and of cloud services in the browser's recent documents, 5. the
+page "Settings": ☑ the page, ☐ most of its sections.
