@@ -353,6 +353,12 @@ documents without losing anything, with identical layout in all three ports.
     in `../wx_dart/NATIVE_CHANGES.md` (2026-12-23).
 - (none open; the scroll bar bug and WxClipboard were done on 2026-12-20,
   see M5.5)
+- ☑ (2026-12-28) wxDart Flutter (wxDart PR): the horizontal scroll bar was
+  shown although the pages had room. On a scaled display the width of the
+  window is often not a whole number (1500.6); the client size is rounded
+  (1501), and a virtual size set from it was wider by a part of a pixel.
+  Content just as large as the client area now fills it exactly. Test:
+  `scrollbar_test.dart` (fails with wxDart before this change).
 - ☑ (2026-12-22) "Fit width" in the status bar on the desktop too (a
   small button left of the zoom slider, command `view.fit_width`, as the
   large one in touch mode). Tested in Web and Native macOS; Flutter not
