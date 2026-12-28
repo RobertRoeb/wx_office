@@ -50,9 +50,9 @@ enum WoTextFormats {
   /// Plain text only.
   plain,
 
-  /// All of them, for a drop target: the format of wxoffice, an image, HTML,
-  /// plain text. Images come before HTML, which for a picture dragged from a
-  /// browser has only its address.
+  /// All of them, for a drop target: the format of wxoffice, files, an image,
+  /// HTML, plain text. Images come before HTML, which for a picture dragged
+  /// from a browser has only its address.
   dropped,
 }
 
@@ -115,6 +115,7 @@ class WoTextReceiver {
   /// Creates a receiver for one paste.
   WoTextReceiver({WoTextFormats formats = WoTextFormats.all}) : _formats = formats {
     if (formats == WoTextFormats.all || formats == WoTextFormats.dropped) data.add(_custom, preferred: true);
+    if (formats == WoTextFormats.dropped) data.add(_files);
     if (formats == WoTextFormats.picture || formats == WoTextFormats.dropped) {
       for (final WxCustomDataObject file in _imageFiles) {
         data.add(file);
@@ -134,6 +135,7 @@ class WoTextReceiver {
   final WxCustomDataObject _custom = WxCustomDataObject(woFragmentFormat);
   final WxHTMLDataObject _html = WxHTMLDataObject('');
   final WxTextDataObject _text = WxTextDataObject('');
+  final WxFileDataObject _files = WxFileDataObject();
 
   final List<WxCustomDataObject> _imageFiles = <WxCustomDataObject>[
     for (final WxDataFormat format in _imageFormats) WxCustomDataObject(format),
@@ -141,6 +143,8 @@ class WoTextReceiver {
   late final WxBitmapDataObject _bitmap = WxBitmapDataObject(WxBitmap(1, 1));
 
   bool get _isHtml => data.getReceivedFormat().getType() == wxDF_HTML;
+
+  bool get _isFiles => data.getReceivedFormat().getType() == wxDF_FILENAME;
 
   bool get _isPicture {
     final WxDataFormat format = data.getReceivedFormat();
@@ -217,8 +221,14 @@ class WoTextReceiver {
                   ? WoTextFormats.plain
                   : null;
 
+  /// The files, if files were received ([WoTextFormats.dropped]), else empty.
+  List<WxFileStoreFile> get files =>
+      _formats == WoTextFormats.dropped && _isFiles ? _files.getStoreFiles() : const <WxFileStoreFile>[];
+
   /// The plain text, if that was received.
-  String get text => _formats == WoTextFormats.dropped && (_isFormatted || _isHtml || _isPicture) ? '' : _text.getText();
+  String get text => _formats == WoTextFormats.dropped && (_isFormatted || _isHtml || _isPicture || _isFiles)
+      ? ''
+      : _text.getText();
 
   static bool _equal(Uint8List a, Uint8List b) {
     if (a.length != b.length) return false;

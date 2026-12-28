@@ -106,6 +106,50 @@ void main() {
     expect(await receive(WxTextDataObject('again')), ('again', null));
   });
 
+  test('dropped files come before everything but the own format', () async {
+    String? system;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (MethodCall call) async {
+      if (call.method == 'Clipboard.setData') system = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+      return call.method == 'Clipboard.getData' ? <String, Object?>{'text': system} : null;
+    });
+    final WoTextReceiver received = WoTextReceiver(formats: WoTextFormats.dropped);
+    final WxClipboard clipboard = wxGetClipboard()..open();
+    clipboard.setData(WxDataObjectComposite()
+      ..add(WxHTMLDataObject('<img src="a.png">'))
+      ..add(WxTextDataObject('a.png'))
+      ..add(WxFileDataObject()
+        ..addFile('/tmp/a.png')
+        ..addFile('/tmp/b.docx')));
+    expect(await clipboard.getDataAsync(received.data), isTrue);
+    expect(<String>[for (final WxFileStoreFile file in received.files) file.name], <String>['a.png', 'b.docx']);
+    expect(received.text, '');
+    expect(await received.read(), isNull);
+    // and none of them with the next drop
+    clipboard.setData(WxDataObjectComposite()..add(WxHTMLDataObject('<p>x</p>'))..add(WxTextDataObject('x')));
+    expect(await clipboard.getDataAsync(received.data), isTrue);
+    expect(received.files, isEmpty);
+    clipboard.close();
+  });
+
+  test('pictures are inserted one after the other, one undo step', () {
+    final WoTextMap map = WoTextMap(woLayoutDocument(document).pages);
+    final WoTextPosition start = WoTextPosition(document.paragraphs.first, 0);
+    final WoImageData red = WoImageData.fromPixels(2, 1, Uint8List.fromList(<int>[255, 0, 0, 255, 255, 0, 0, 255]));
+    final WoImageData blue = WoImageData.fromPixels(1, 1, Uint8List.fromList(<int>[0, 0, 255, 255]));
+    WoTextSelection? drop(WoTextPosition to, List<WoImageData> images) =>
+        woDropPictures(history, (map: map, anchor: start, caret: start), to, images);
+
+    final WoTextSelection after = drop(WoTextPosition(document.paragraphs.first, 4), <WoImageData>[red, blue])!;
+    expect(texts(), <String>['one \uFFFC\uFFFCtwo']);
+    expect(selected(after), '\uFFFC\uFFFC');
+    expect(document.paragraphs.contains(after.anchor.paragraph), isTrue);
+    history.undo();
+    expect(texts(), <String>['one two']);
+    expect(history.canUndo, isFalse);
+    expect(drop(start, <WoImageData>[]), isNull);
+    expect(drop(WoTextPosition(WoDocument.blank().paragraphs.first, 0), <WoImageData>[red]), isNull);
+  });
+
   test('a dropped file is read through its store', () async {
     final Directory folder = Directory.systemTemp.createTempSync('wxoffice_drop');
     addTearDown(() => folder.deleteSync(recursive: true));

@@ -2932,9 +2932,26 @@ Split into steps on 2026-12-23; the order may change.
       when copying; the line height ignores `wp:effectExtent`, which Word
       adds; a copied picture goes to graphics programs as a bitmap only if it
       is neither turned nor cropped, and not from Web.
-- ☐ M9.6 Files dropped on the window: images into the text; documents open in a new window, or here if the
-  document is new and empty.
-  (The start page has a field for it, 2026-12-24.)
+- ☑ M9.6 Files dropped on the document (2026-12-28); the start page has a
+  field for it since 2026-12-24.
+    - Images (PNG, JPEG, GIF, BMP) go into the text where they are dropped,
+      several one after the other, in one undo step (`woDropPictures()`).
+    - Word documents open as with Open: here if the document is new and
+      empty, else in a new window; in Web in a new browser tab, or here after
+      the question whether to save, if the browser allows no tab. Where only
+      one document is shown at a time, the first one is opened.
+    - Other files: a message in the status bar.
+    - `WoTextReceiver.files`; files come after the own format and before all
+      others, so an image file is taken as it is, not as a bitmap.
+    - wxDart (for a wxDart PR), Web only: an image of a page for which the
+      browser announces files but gives none is taken as a bitmap as before
+      (`misc/drop_target.dart`).
+    - Tests: `drop_test.dart`. Checked in Native on Windows (the drop target
+      called with the data object of the shell, not with the mouse) and in
+      Web (Chromium, drop events made by a script). Not tested: the new tab
+      after a drop in Web, macOS, Linux, Safari, Firefox.
+    - Limits: not on the ribbon and the status bar; Flutter takes no files
+      from outside; files copied in the file manager cannot be pasted.
 
 - ☐ M9.7 Edit an embedded picture with the paint program (goal of the user,
   2026-12-28): from the selected picture into WoPaint, and back into the

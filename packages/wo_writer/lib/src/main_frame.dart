@@ -433,6 +433,8 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
         : woPasteText(history, selection, text));
   }
 
+  static const List<String> _imageExtensions = <String>['png', 'jpg', 'jpeg', 'gif', 'bmp'];
+
   static const String _imageWildcard =
       'Pictures (*.png;*.jpg;*.jpeg;*.gif;*.bmp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp';
 
@@ -446,12 +448,15 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     });
   }
 
+  static Future<WoImageData> _readPicture(WxFileStoreFile file) async =>
+      WoImageData.read(await file.read()) ??
+      (throw const FormatException('not a PNG, JPEG, GIF or BMP image'));
+
   Future<void> _insertPicture(WxFileStoreFile file) async {
     final WoDocumentSession session = _session;
-    final WoImageData? image;
+    final WoImageData image;
     try {
-      image = WoImageData.read(await file.read());
-      if (image == null) throw const FormatException('not a PNG, JPEG, GIF or BMP image');
+      image = await _readPicture(file);
     } on Object catch (e) {
       if (!isBeingDeleted()) _showError(woTr('{name} could not be opened.', args: <String, String>{'name': file.name}), e);
       return;
@@ -838,10 +843,79 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   void dropData() {
     final WoTextPosition? to = _document.dropTarget;
     if (to == null) return;
+    final List<WxFileStoreFile> files = _document.dropped.files;
+    if (files.isNotEmpty) {
+      // after the drop: in wxDart Native the other program waits for its end,
+      // and a dialog must not open during it
+      Timer.run(() => _takeDroppedFiles(to, files));
+      return;
+    }
     unawaited(_insertDropped(to, _document.dropped));
     // In wxDart Native, code after an await runs only after the next event of
     // Dart. None may come: the mouse is in the hands of the other program.
     Timer.run(() {});
+  }
+
+  // The image files are inserted at [to], the documents are opened (as with
+  // Open: here if the document is new and empty).
+  Future<void> _takeDroppedFiles(WoTextPosition to, List<WxFileStoreFile> files) async {
+    final List<WxFileStoreFile> pictures = <WxFileStoreFile>[];
+    final List<WxFileStoreFile> documents = <WxFileStoreFile>[];
+    WxFileStoreFile? unknown;
+    for (final WxFileStoreFile file in files) {
+      final String name = file.name.toLowerCase();
+      if (name.endsWith('.docx')) {
+        documents.add(file);
+      } else if (_imageExtensions.any((String extension) => name.endsWith('.$extension'))) {
+        pictures.add(file);
+      } else {
+        unknown ??= file;
+      }
+    }
+    if (pictures.isNotEmpty) await _dropPictures(to, pictures);
+    if (isBeingDeleted()) return;
+    if (documents.isNotEmpty) await _openDropped(documents);
+    if (isBeingDeleted() || unknown == null) return;
+    _refuse(woTr('{name} is neither a picture nor a Word document.', args: <String, String>{'name': unknown.name}));
+  }
+
+  Future<void> _dropPictures(WoTextPosition to, List<WxFileStoreFile> files) async {
+    final WoDocumentSession session = _session;
+    final List<WoImageData> images = <WoImageData>[];
+    (WxFileStoreFile, Object)? failed;
+    for (final WxFileStoreFile file in files) {
+      try {
+        images.add(await _readPicture(file));
+      } on Object catch (e) {
+        failed ??= (file, e);
+      }
+    }
+    if (isBeingDeleted()) return;
+    if (images.isNotEmpty && identical(session, _session)) {
+      _edit((WoHistory history, WoViewSelection selection) => woDropPictures(history, selection, to, images));
+      raise();
+      _document.setFocus();
+    }
+    if (failed != null) {
+      _showError(woTr('{name} could not be opened.', args: <String, String>{'name': failed.$1.name}), failed.$2);
+    }
+  }
+
+  // Where only one document can be shown at a time, the first one is opened.
+  Future<void> _openDropped(List<WxFileStoreFile> files) async {
+    if (woWindowModel == WoWindowModel.windows) {
+      for (final WxFileStoreFile file in files) {
+        await _readDocument(file);
+        if (isBeingDeleted()) return;
+      }
+      return;
+    }
+    final bool inTab = woOffersTabs && !_session.isUntouchedNew && await woOpenFileInNewTab(files.first);
+    if (!inTab && !isBeingDeleted()) await _readDocument(files.first);
+    if (files.length > 1 && !isBeingDeleted()) {
+      showMessage(woTr('Only {name} is opened: one document at a time.',
+          args: <String, String>{'name': files.first.name}));
+    }
   }
 
   Future<void> _insertDropped(WoTextPosition to, WoTextReceiver received) async {

@@ -343,6 +343,23 @@ WoTextSelection? woDropData(WoHistory history, WoViewSelection selection, WoText
   }, selection: woSelectionOf(selection));
 }
 
+/// Image files dropped from another program: inserts [images] one after the
+/// other into the line at [to], in one undo step. Returns the selection after
+/// it, the pictures; null if there are none, or if [to] is not in the document
+/// any more (it was edited since the drop).
+WoTextSelection? woDropPictures(
+    WoHistory history, WoViewSelection selection, WoTextPosition to, List<WoImageData> images) {
+  if (images.isEmpty || !selection.map.contains(to.paragraph)) return null;
+  return history.transact(woTrMark('Insert picture'), () {
+    WoTextPoint at = _point(to);
+    for (final WoImageData image in images) {
+      at = history.apply(WoInsertFragment(at.paragraph, at.offset, WoFragment.picture(image))).caret;
+    }
+    // (a picture goes into the paragraph, which stays one)
+    return (anchor: (paragraph: at.paragraph, offset: to.offset), caret: at);
+  }, selection: woSelectionOf(selection));
+}
+
 // The lines of [text] from another program, without control characters.
 List<String> _pastedLines(String text) => <String>[
       for (final String line in text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n'))
