@@ -167,7 +167,8 @@ first). What concerns one document or one window stays in that window. Ideas:
 - Files: recent documents (how many, clear the list), default folder,
   how often backups are written, backups that are left
 - Language and proofing: default language of new documents, hyphenation
-- AI agents: set up; default level of access and folders
+- AI agents: set up; whether they may make new documents (built);
+  default level of access and folders
 - Accounts: cloud services that are connected, sign out
 - Later: collaboration (identity, devices), templates, updates
 

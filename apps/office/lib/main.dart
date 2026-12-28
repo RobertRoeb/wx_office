@@ -50,6 +50,8 @@ class WxOfficeApp extends WxApp {
         openFile: (WxFileStoreFile file) => _withPaint(() => woOpenPaintFile(file)),
         openRecovered: (WoRecovered document) => _withPaint(() => woOpenRecoveredPaint(document))));
     if (woAgentLink.isPossible) {
+      woAgentLink.createDocument = WxMainFrame.createForAgent;
+      unawaited(woAgentLink.load());
       woStartPages.add(WoStartPage(
           title: woTrMark('AI agents'),
           icon: 'file.agents',

@@ -3146,6 +3146,18 @@ Order decided on 2026-12-24, by the user.
     the real helper in Flutter (`agent_link_test.dart`) and in Native on macOS
     (by a script, 0 to 30 ms per call). The dialog was looked at in wxDart Web
     only. Not tried: a real agent, Windows, Linux.
+  - New documents without a window (2026-12-28, wished by the user): the
+    checkbox "Agents may create new documents" on the page "AI agents" of the
+    start window (off at first, setting `agentCreate`). wxoffice then listens as
+    long as it runs, and `file_create` makes a document in a window of its own
+    where the agent may read and change, whatever the level elsewhere is
+    (`WoAgentDocuments`, `WoAgentLink.accessOf`); once the user chooses a level
+    in that window, that one counts. Files still need level 2. Where one
+    document is shown at a time (Flutter) it fails while one is open. Tested
+    with a stand-in agent through the helper in Native on Windows and in
+    Flutter (`agent_create_test.dart`). wxoffice itself must run: an agent does
+    not start it. If two run, the first keeps the connection; when it ends the
+    other does not take over.
 - ☑ M13.7 Chat with an agent, with a stand-in for it (2026-12-25, idea of the
   user: buttons run the tools of MCP as if there was an agent, and the left side
   shows what happens; one day an agent takes their place)

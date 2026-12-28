@@ -23,6 +23,9 @@ class WoAgentServer {
       required Future<Map<String, Object?>?> Function(Map<String, Object?> message) handle,
       required void Function() onChanged});
 
+  /// See agent_server_io.dart.
+  static Future<bool> isRunning(String folder) async => false;
+
   /// The number of agents connected.
   int get connections => 0;
 

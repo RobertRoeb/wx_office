@@ -300,6 +300,10 @@ class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
     _programShown();
   }
 
+  /// Tells the start page that a program has shown its window by itself, not
+  /// started from here.
+  static void programShown() => _instance?._programShown();
+
   // A program has shown its window: the start page stays behind it, or goes
   // where there is only one window.
   void _programShown() {

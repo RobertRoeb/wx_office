@@ -70,6 +70,26 @@ class WoAgentServer {
   final Future<Map<String, Object?>?> Function(Map<String, Object?> message) _handle;
   final void Function() _onChanged;
 
+  /// Whether another wxoffice that runs has written the files in [folder].
+  static Future<bool> isRunning(String folder) async {
+    try {
+      final Object? file = jsonDecode(File('$folder${Platform.pathSeparator}agent-connection.json').readAsStringSync());
+      if (file case {'port': final int port}) {
+        final Socket socket =
+            await Socket.connect(InternetAddress.loopbackIPv4, port, timeout: const Duration(seconds: 1));
+        socket.destroy();
+        return true;
+      }
+    } on FileSystemException {
+      // none
+    } on FormatException {
+      // not finished
+    } on SocketException {
+      // of one that has crashed
+    }
+    return false;
+  }
+
   ServerSocket? _server;
   String _token = '';
   bool _stopped = false;

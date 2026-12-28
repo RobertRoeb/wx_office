@@ -45,7 +45,8 @@ void main() {
     expect(link.isPossible, isTrue);
     expect(connection.existsSync(), isFalse);
     await link.allow(frame);
-    expect(connection.statSync().mode & 0x1ff, 0x180); // rw-------
+    // rw------- (on Windows the folder is readable for the user alone)
+    if (!Platform.isWindows) expect(connection.statSync().mode & 0x1ff, 0x180);
     final Json file = jsonDecode(connection.readAsStringSync()) as Json;
 
     // ---- who has not the token ----
@@ -63,7 +64,7 @@ void main() {
     final StreamController<Json> messages = StreamController<Json>();
     final StreamIterator<Json> incoming = StreamIterator<Json>(messages.stream);
     final void Function(String line) write;
-    final String helper = File('../../helper_mcp/build/wxoffice-mcp').absolute.path;
+    final String helper = File('../../helper_mcp/build/wxoffice-mcp${Platform.isWindows ? '.exe' : ''}').absolute.path;
     void receive(Stream<List<int>> stream) => stream
         .transform(utf8.decoder)
         .transform(const LineSplitter())

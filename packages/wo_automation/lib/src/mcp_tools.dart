@@ -15,6 +15,20 @@ abstract interface class WoAgentWindow {
   String get agentTitle;
 }
 
+/// Lets agents make new documents, also while no window is open to them.
+abstract interface class WoAgentDocuments {
+  /// Whether the user allows it now.
+  bool get mayCreate;
+
+  /// The commands that the window of a new document will have. They are never
+  /// run, only listed: an agent may know the tools before it makes a document.
+  WoCommandRegistry get commands;
+
+  /// Shows a new empty document in a window that is open to agents. Throws a
+  /// [WoCommandException] if that is not possible now.
+  Future<WoAgentWindow> create();
+}
+
 /// Answers the requests `tools/list` and `tools/call` of an agent.
 ///
 /// The commands `doc.…` and `file.…` that return data are tools of their own
@@ -34,13 +48,24 @@ abstract interface class WoAgentWindow {
 /// ```
 class WoMcpTools {
   /// Creates the tools for the windows that [windows] returns at the time of a
-  /// call, with what [grant] allows then.
-  WoMcpTools({required List<WoAgentWindow> Function() windows, required WoGrant Function() grant})
+  /// call, with what [grant] allows then; [grantOf] tells where a window has
+  /// another one. With [documents] agents can make new documents.
+  WoMcpTools(
+      {required List<WoAgentWindow> Function() windows,
+      required WoGrant Function() grant,
+      WoGrant Function(WoAgentWindow window)? grantOf,
+      WoAgentDocuments? documents})
       : _windows = windows,
-        _grant = grant;
+        _grant = grant,
+        _grantOf = grantOf ?? ((_) => grant()),
+        _documents = documents;
 
   final List<WoAgentWindow> Function() _windows;
   final WoGrant Function() _grant;
+  final WoGrant Function(WoAgentWindow window) _grantOf;
+  final WoAgentDocuments? _documents;
+
+  bool get _mayCreate => _documents?.mayCreate ?? false;
 
   // ---- Protocol ----
 
@@ -75,16 +100,27 @@ class WoMcpTools {
   // ---- The tools ----
 
   /// The tools that the user allows now, as `tools/list` returns them; none
-  /// without a window.
+  /// without a window, unless agents may make new documents. Where windows have
+  /// different levels it is the list of the highest one.
   List<Map<String, Object?>> get tools {
     final List<WoAgentWindow> windows = _windows();
-    if (windows.isEmpty) return const <Map<String, Object?>>[];
+    if (windows.isEmpty && !_mayCreate) return const <Map<String, Object?>>[];
+    final WoCommandRegistry commands = windows.isEmpty ? _documents!.commands : windows.first.commands;
+    // (a new document can be changed)
+    WoAccess access = _mayCreate ? WoAccess.edit : WoAccess.read;
+    for (final WoGrant grant in <WoGrant>[_grant(), ...windows.map(_grantOf)]) {
+      if (grant.access.includes(access)) access = grant.access;
+    }
     return <Map<String, Object?>>[
       _tool('list_windows', 'The windows of wxoffice that the user has allowed, with their documents', readOnly: true),
-      for (final WoCommand<Object> command in _own(windows.first))
-        _tool(_toolName(command), command.description.isEmpty ? command.label : command.description,
-            schema: command.codec.jsonSchema, readOnly: command.isReadOnly, own: windows.first),
-      if (_hasOthers(windows.first)) ...<Map<String, Object?>>[
+      if (_mayCreate) _tool(_createTool, _createDescription),
+      for (final WoCommand<Object> command in commands.commandsFor(access).where(_isOwn))
+        if (!_mayCreate || _toolName(command) != _createTool)
+          _tool(_toolName(command), command.description.isEmpty ? command.label : command.description,
+              schema: command.codec.jsonSchema, readOnly: command.isReadOnly, own: commands),
+      // (the commands of a window that is not there yet are not known)
+      if (windows.isEmpty ||
+          commands.commandsFor(access).any((WoCommand<Object> command) => !_isOwn(command))) ...<Map<String, Object?>>[
         _tool('find_command', 'Finds commands of the ribbon and the keyboard by a part of their id or description, e.g. "bold", "table"',
             schema: _schemaOf(const <WoParamSpec>[WoParamSpec('text', WoParamType.string, description: 'Empty for all commands')]),
             readOnly: true),
@@ -107,7 +143,7 @@ class WoMcpTools {
 
   Map<String, Object?> _schemaOf(List<WoParamSpec> specs) => _WoSpecsCodec(specs).jsonSchema;
 
-  Map<String, Object?> _tool(String name, String description, {Map<String, Object?>? schema, bool readOnly = false, WoAgentWindow? own}) {
+  Map<String, Object?> _tool(String name, String description, {Map<String, Object?>? schema, bool readOnly = false, WoCommandRegistry? own}) {
     final Map<String, Object?> all = schema ?? _schemaOf(const <WoParamSpec>[]);
     final Object? properties = all['properties'];
     return <String, Object?>{
@@ -121,7 +157,7 @@ class WoMcpTools {
               key: own != null && value is Map<String, Object?> && value['description'] is String
                   ? <String, Object?>{...value, 'description': _named(own, value['description']! as String)}
                   : value,
-          if (name != 'list_windows')
+          if (name != 'list_windows' && !(_mayCreate && name == _createTool))
             'window': <String, Object?>{
               'type': 'integer',
               'description': 'Number of the window (list_windows); needed if there are several',
@@ -134,8 +170,8 @@ class WoMcpTools {
 
   // [text] of a command, which speaks of others by their ids (doc.info), with
   // the names of the tools.
-  static String _named(WoAgentWindow window, String text) => text.replaceAllMapped(RegExp(r'\b(doc|file)\.[a-z_]+'), (Match m) {
-        final WoCommand<Object>? command = window.commands.find(m[0]!);
+  static String _named(WoCommandRegistry commands, String text) => text.replaceAllMapped(RegExp(r'\b(doc|file)\.[a-z_]+'), (Match m) {
+        final WoCommand<Object>? command = commands.find(m[0]!);
         return command != null && _isOwn(command) ? _toolName(command) : m[0]!;
       });
 
@@ -144,25 +180,35 @@ class WoMcpTools {
   static bool _isOwn(WoCommand<Object> command) =>
       command is WoDataCommand && (command.id.startsWith('doc.') || command.id.startsWith('file.'));
 
-  Iterable<WoCommand<Object>> _own(WoAgentWindow window) => window.commands.commandsFor(_grant().access).where(_isOwn);
-
-  // Whether there is something for find_command and run_command.
-  bool _hasOthers(WoAgentWindow window) =>
-      window.commands.commandsFor(_grant().access).any((WoCommand<Object> command) => !_isOwn(command));
+  static const String _createTool = 'file_create';
+  static const String _createDescription =
+      'Makes a new empty document in a window of its own, which the other tools can read and change; '
+      'the result has the number of the "window". The user decides whether it is saved';
 
   // ---- Calls ----
 
   Future<Map<String, Object?>> _call(String name, Map<String, Object?> arguments) async {
     final List<WoAgentWindow> windows = _windows();
-    if (windows.isEmpty) return _failed('not_allowed', 'the user lets agents work in no window of wxoffice');
+    if (windows.isEmpty && !_mayCreate) {
+      return _failed('not_allowed', 'the user lets agents work in no window of wxoffice');
+    }
+    if (_mayCreate && name == _createTool) return _create();
     if (name == 'list_windows') {
       return _ok(<String, Object?>{
         'access': _grant().access.name,
         'windows': <Object?>[
           for (final WoAgentWindow w in windows)
-            <String, Object?>{'window': w.agentNumber, 'document': w.agentTitle},
+            <String, Object?>{
+              'window': w.agentNumber,
+              'document': w.agentTitle,
+              if (_grantOf(w).access != _grant().access) 'access': _grantOf(w).access.name,
+            },
         ],
       });
+    }
+    if (windows.isEmpty) {
+      return _failed('not_found', 'no document is open to agents: $_createTool makes a new one, or the user opens one '
+          'and lets agents work in it');
     }
     final Map<String, Object?> json = Map<String, Object?>.of(arguments);
     final Object? number = json.remove('window');
@@ -193,10 +239,19 @@ class WoMcpTools {
     return _failed('unknown_command', 'there is no tool "$name"');
   }
 
+  Future<Map<String, Object?>> _create() async {
+    try {
+      final WoAgentWindow window = await _documents!.create();
+      return _ok(<String, Object?>{'window': window.agentNumber, 'document': window.agentTitle});
+    } on WoCommandException catch (e) {
+      return _failed(e.error.code, e.message);
+    }
+  }
+
   List<Object?> _find(WoAgentWindow window, String text) {
     final List<String> words = text.toLowerCase().split(RegExp(r'\s+'));
     return <Object?>[
-      for (final WoCommand<Object> command in window.commands.commandsFor(_grant().access))
+      for (final WoCommand<Object> command in window.commands.commandsFor(_grantOf(window).access))
         if (!_isOwn(command) &&
             words.every(_searchText(command).contains))
           command.toJson(),
@@ -212,9 +267,9 @@ class WoMcpTools {
       ].join(' ').toLowerCase();
 
   Future<Map<String, Object?>> _run(WoAgentWindow window, String id, Map<String, Object?> json) async {
-    final WoCommandResult result = await window.commands.call(id, json, grant: _grant());
+    final WoCommandResult result = await window.commands.call(id, json, grant: _grantOf(window));
     final WoCommandError? error = result.error;
-    return error == null ? _ok(result.data) : _failed(error.code, _named(window, result.message));
+    return error == null ? _ok(result.data) : _failed(error.code, _named(window.commands, result.message));
   }
 
   // A picture ("png", base64) is content of its own.

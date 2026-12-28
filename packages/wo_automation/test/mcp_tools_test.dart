@@ -40,6 +40,25 @@ class _Window implements WoAgentWindow {
   final WoCommandRegistry commands = WoCommandRegistry();
 }
 
+class _Documents implements WoAgentDocuments {
+  _Documents(this.windows);
+
+  final List<_Window> windows;
+
+  @override
+  bool mayCreate = false;
+
+  @override
+  final WoCommandRegistry commands = _Window(0, '').commands;
+
+  @override
+  Future<WoAgentWindow> create() async {
+    if (windows.length > 2) throw const WoCommandException('too many', WoCommandError.failed);
+    windows.add(_Window(windows.length + 5, 'new'));
+    return windows.last;
+  }
+}
+
 void main() {
   late List<_Window> windows;
   late WoGrant grant;
@@ -115,6 +134,47 @@ void main() {
     expect(error(await call('run_command')), 'invalid_parameters');
     grant = WoGrant.read;
     expect(error(await call('run_command', <String, Object?>{'command': 'format.bold'})), 'not_allowed');
+  });
+
+  test('new documents, also without a window', () async {
+    final _Documents documents = _Documents(windows);
+    grant = WoGrant.read;
+    // (the level of the user for the first window, more for those of the agent)
+    tools = WoMcpTools(
+        windows: () => windows,
+        grant: () => grant,
+        grantOf: (WoAgentWindow w) => w.agentTitle == 'new' ? WoGrant.edit : grant,
+        documents: documents);
+    expect(names(), isNot(contains('file_create')));
+    expect(error(await call('file_create')), 'unknown_command');
+    documents.mayCreate = true;
+    windows.clear();
+    // the tools are known before there is a document
+    final List<String> before = names();
+    expect(before, containsAll(<String>['file_create', 'doc_insert_text', 'run_command']));
+    expect(before.where((String n) => n == 'file_create'), hasLength(1));
+    expect(before, isNot(contains('file_save_to')));
+    expect(data(await call('list_windows'))['windows'], isEmpty);
+    expect(error(await call('doc_info')), 'not_found');
+    expect(data(await call('file_create')), <String, Object?>{'window': 5, 'document': 'new'});
+    expect(names(), before);
+    data(await call('doc_insert_text',
+        <String, Object?>{'paragraph': windows.first.document.paragraphs.first.paraId, 'text': 'x'}));
+    data(await call('run_command', <String, Object?>{'command': 'format.bold'}));
+
+    // the window of the user keeps its level
+    windows.insert(0, _Window(1, 'a.docx'));
+    expect((data(await call('list_windows'))['windows']! as List<Object?>), <Object?>[
+      <String, Object?>{'window': 1, 'document': 'a.docx'},
+      <String, Object?>{'window': 5, 'document': 'new', 'access': 'edit'},
+    ]);
+    expect(error(await call('run_command', <String, Object?>{'command': 'format.bold', 'window': 1})), 'not_allowed');
+    expect(data(await call('find_command', <String, Object?>{'window': 1}))['commands'], isEmpty);
+    data(await call('run_command', <String, Object?>{'command': 'format.bold', 'window': 5}));
+    data(await call('file_create'));
+    expect(error(await call('file_create')), 'failed');
+    documents.mayCreate = false;
+    expect(error(await call('file_create', <String, Object?>{'window': 1})), 'unknown_command');
   });
 
   test('with several windows one must be named', () async {

@@ -28,7 +28,7 @@ void main() {
     expect(read.text, 'text');
     expect(File(own('.json').single).readAsStringSync(), contains('"name":"${session.name}"'));
     // another instance sees that this one runs
-    final String instance = File(own('running').single).parent.path.split('/').last;
+    final String instance = File(own('running').single).parent.path.split(RegExp(r'[\\/]')).last;
     final File probe = File('${Directory.systemTemp.path}/wo_probe_$pid.dart')..writeAsStringSync('''
 import 'dart:io';
 void main(List<String> a) {
@@ -36,7 +36,9 @@ void main(List<String> a) {
   try { f.lockSync(); print('free'); } on FileSystemException { print('runs'); }
 }''');
     addTearDown(probe.deleteSync);
-    final ProcessResult result = await Process.run('dart', <String>[probe.path, '${folder.path}/$instance/running']);
+    final ProcessResult result = await Process.run(
+        'dart', <String>[probe.path, '${folder.path}/$instance/running'],
+        runInShell: Platform.isWindows); // (dart.bat)
     expect((result.stdout as String).trim(), 'runs');
 
     session.history.undo();
@@ -50,7 +52,8 @@ void main(List<String> a) {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(own('.data'), isEmpty);
     expect(own('.json'), isEmpty);
-    Directory('${folder.path}/$instance').deleteSync(recursive: true);
+    // (Windows deletes no folder with a file that is open)
+    if (!Platform.isWindows) Directory('${folder.path}/$instance').deleteSync(recursive: true);
   });
 
   test('a recovered document is modified and has a new name', () {

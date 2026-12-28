@@ -1079,6 +1079,21 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     return true;
   }
 
+  /// Shows a new empty document for an agent, see [WoAgentLink.createDocument].
+  /// Throws a [WoCommandException] where only one document can be shown and
+  /// there is one.
+  static WxMainFrame createForAgent() {
+    if (woWindowModel != WoWindowModel.windows && woHasDocumentWindows) {
+      throw const WoCommandException(
+          'wxoffice shows one document at a time here, and one is open: ask the user to close it, or to let '
+          'agents work in it',
+          WoCommandError.failed);
+    }
+    final WxMainFrame frame = WxMainFrame()..show();
+    WxStartFrame.programShown();
+    return frame;
+  }
+
   @override
   Future<void> saveForProgram(WxFileStoreFile file) => _writeSession(_session, file, newFile: true);
 
@@ -1116,7 +1131,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   }
 
   @override
-  WoAccess? get agentAccess => woAgentLink.isAllowed(this) ? woAgentLink.access : null;
+  WoAccess? get agentAccess => woAgentLink.accessOf(this);
 
   @override
   void setAgentAccess(WoAccess? access) {

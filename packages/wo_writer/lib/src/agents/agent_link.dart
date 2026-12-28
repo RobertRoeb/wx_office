@@ -4,8 +4,10 @@ import 'dart:async';
 
 import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
+import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_shell/wo_shell.dart';
 
+import '../commands/program_commands.dart';
 import 'agent_server.dart';
 
 /// The link between agents and the windows that the user has allowed.
@@ -14,6 +16,10 @@ import 'agent_server.dart';
 /// to wxoffice while there is an allowed window. A window is allowed until it
 /// is closed, never from the start; the level and the folders are for
 /// all windows and remembered.
+///
+/// If the user has chosen that agents may make new documents ([mayCreate], also
+/// remembered), they can connect as long as wxoffice runs. A document that an
+/// agent has made it can change, whatever the level for the others is.
 ///
 /// ```dart
 /// await woAgentLink.setAccess(WoAccess.read);
@@ -38,6 +44,14 @@ class WoAgentLink {
   WoAccess _access = WoAccess.edit;
   List<String> _folders = <String>[];
   bool _loaded = false;
+  bool _mayCreate = false;
+
+  /// Shows a new empty document in a window; the app sets it. Without it agents
+  /// can make no documents.
+  WoAgentWindow Function()? createDocument;
+
+  /// Whether the user lets agents make new documents.
+  bool get mayCreate => _mayCreate && createDocument != null;
 
   /// The level the user has chosen.
   WoAccess get access => _access;
@@ -51,20 +65,51 @@ class WoAgentLink {
   }
 
   /// What an agent may do now.
-  WoGrant get grant => WoGrant(_access, folders: <WoFolder>[
+  WoGrant get grant => _grantFor(_access);
+
+  /// The level in [window], null if agents may not work there.
+  WoAccess? accessOf(WoAgentWindow window) {
+    if (!isAllowed(window)) return null;
+    return _created.contains(window) && !_access.includes(WoAccess.edit) ? WoAccess.edit : _access;
+  }
+
+  WoGrant _grantFor(WoAccess access) => WoGrant(access, folders: <WoFolder>[
         if (_access == WoAccess.files)
           for (final String folder in folders) (place: 'computer', path: folder),
       ]);
 
-  /// Reads what the user has chosen in an earlier run.
+  /// Reads what the user has chosen in an earlier run. If agents may make new
+  /// documents they can connect from now on.
   Future<void> load() async {
     if (_loaded || _folder != null) return;
     final Object? access = await woReadSetting('agentAccess');
     final Object? folders = await woReadSetting('agentFolders');
+    final Object? mayCreate = await woReadSetting('agentCreate');
     if (_loaded) return;
     _loaded = true;
     _access = WoAccess.values.asNameMap()[access] ?? WoAccess.edit;
     if (folders is String && folders.isNotEmpty) _folders = folders.split('\n');
+    _mayCreate = mayCreate == true;
+    if (!this.mayCreate || !isPossible || _server != null) return;
+    try {
+      // (another wxoffice that runs already keeps its connections)
+      if (!await WoAgentServer.isRunning(woDataFolder()!) && _server == null) await _serve();
+    } on Object {
+      // no connection: agents say so, and the user can choose it again
+    }
+  }
+
+  /// Sets [mayCreate], also for later runs. Throws if no connection is possible.
+  Future<void> setMayCreate({required bool allowed}) async {
+    _loaded = true;
+    _mayCreate = allowed;
+    if (_folder == null) await woWriteSetting('agentCreate', allowed);
+    if (mayCreate && isPossible) {
+      await _serve();
+    } else {
+      _stopIfUnused();
+    }
+    _changed(tools: true);
   }
 
   /// Sets the level and the folders, also for later runs.
@@ -83,15 +128,30 @@ class WoAgentLink {
   final List<WoAgentWindow> _windows = <WoAgentWindow>[];
   WoAgentServer? _server;
 
-  late final WoMcpTools _tools = WoMcpTools(windows: () => _windows, grant: () => grant);
+  // those made by agents, until the user chooses a level there
+  final Set<WoAgentWindow> _created = <WoAgentWindow>{};
+
+  late final WoMcpTools _tools = WoMcpTools(
+      windows: () => _windows,
+      grant: () => grant,
+      grantOf: (WoAgentWindow window) => _grantFor(accessOf(window) ?? _access),
+      documents: _NewDocuments(this));
 
   /// Whether agents may work in [window].
   bool isAllowed(WoAgentWindow window) => _windows.contains(window);
 
   /// Lets agents work in [window]. Throws if no connection is possible.
   Future<void> allow(WoAgentWindow window) async {
-    if (!isPossible || isAllowed(window)) return;
+    if (!isPossible) return;
+    // (chosen by the user: the level is that of all windows)
+    if (_created.remove(window)) _changed(tools: true);
+    if (isAllowed(window)) return;
     _windows.add(window);
+    await _serve();
+    _changed(tools: true);
+  }
+
+  Future<void> _serve() async {
     if (_server == null) {
       final WoAgentServer server =
           _server = WoAgentServer(folder: (_folder ?? woDataFolder())!, handle: _tools.handle, onChanged: _changed);
@@ -106,19 +166,21 @@ class WoAgentLink {
         }
         rethrow;
       }
-      if (!identical(_server, server)) return;
     }
-    _changed(tools: true);
+  }
+
+  void _stopIfUnused() {
+    if (_windows.isNotEmpty || mayCreate) return;
+    _server?.stop();
+    _server = null;
   }
 
   /// Ends the work of agents in [window]; to be called, too, when it closes.
   void disallow(WoAgentWindow window) {
     if (!_windows.remove(window)) return;
-    if (_windows.isEmpty) {
-      _server?.stop();
-      _server = null;
-    }
-    _changed();
+    _created.remove(window);
+    _stopIfUnused();
+    _changed(tools: true);
   }
 
   /// The number of agents connected.
@@ -143,6 +205,41 @@ class WoAgentLink {
       listener();
     }
   }
+}
+
+// The new documents of agents.
+class _NewDocuments implements WoAgentDocuments {
+  _NewDocuments(this._link);
+
+  final WoAgentLink _link;
+
+  @override
+  bool get mayCreate => _link.mayCreate;
+
+  @override
+  late final WoCommandRegistry commands = _commandsOf(_NoWindow());
+
+  static WoCommandRegistry _commandsOf(_NoWindow host) => WoCommandRegistry()
+    ..addAll(woDocumentCommands(host))
+    ..add(woPictureCommand((int page, double zoom) async => null))
+    ..addAll(woFileCommands(host));
+
+  @override
+  Future<WoAgentWindow> create() async {
+    final WoAgentWindow window = _link.createDocument!();
+    _link._windows.add(window);
+    _link._created.add(window);
+    _link._changed(tools: true);
+    return window;
+  }
+}
+
+// The window of a document that is not there yet: only for the list of tools.
+class _NoWindow extends WoHistoryHost implements WoSelectionHost, WoProgramFileHost {
+  _NoWindow() : super(WoHistory(WoDocument.blank()));
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// The link of this program.

@@ -79,7 +79,8 @@ It must lie beside the program wxoffice.
 | `tools/list` | wxoffice; while it is not connected, the list of the last time (`agent-tools.json`) |
 | `tools/call` | wxoffice; while it is not connected, an error that tells what the user has to do |
 
-- wxoffice listens only while agents may work in a window. Port, process id and a
+- wxoffice listens only while agents may work in a window, or as long as it runs
+  if the user lets them make new documents (page "AI agents"). Port, process id and a
   new token are then in `agent-connection.json` in the folder of wxoffice (macOS
   `~/Library/Application Support/wxoffice`, Windows `%LOCALAPPDATA%\wxoffice`, Linux
   `~/.local/share/wxoffice`), readable for the user alone. The agent needs none of
