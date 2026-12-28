@@ -75,6 +75,15 @@ final class WoImageRect {
     return WoImageRect(l, t, r > l ? r - l : 0, b > t ? b - t : 0);
   }
 
+  /// The smallest rectangle around both; an empty one does not count.
+  WoImageRect union(WoImageRect other) {
+    if (isEmpty) return other;
+    if (other.isEmpty) return this;
+    final int l = math.min(left, other.left);
+    final int t = math.min(top, other.top);
+    return WoImageRect(l, t, math.max(right, other.right) - l, math.max(bottom, other.bottom) - t);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is WoImageRect && other.left == left && other.top == top && other.width == width && other.height == height;
@@ -191,6 +200,88 @@ final class WoImage {
       pixels.setRange(to, to + area.width * 4, source.pixels, from);
     }
   }
+
+  /// Draws [source] with its top left corner at ([x], [y]): where it is
+  /// transparent, this image stays visible; what is outside is left out.
+  void blend(WoImage source, int x, int y) {
+    final WoImageRect area = WoImageRect(x, y, source.width, source.height).intersect(bounds);
+    final Uint8List from = source.pixels;
+    for (int row = area.top; row < area.bottom; row++) {
+      int s = ((row - y) * source.width + (area.left - x)) * 4;
+      int t = (row * width + area.left) * 4;
+      for (int column = 0; column < area.width; column++, s += 4, t += 4) {
+        final int alpha = from[s + 3];
+        if (alpha == 0) continue;
+        final int below = alpha == 255 ? 0 : pixels[t + 3] * (255 - alpha);
+        if (below == 0) {
+          pixels.setRange(t, t + 4, from, s);
+          continue;
+        }
+        final int sum = alpha * 255 + below;
+        for (int c = 0; c < 3; c++) {
+          pixels[t + c] = (from[s + c] * alpha * 255 + pixels[t + c] * below + sum ~/ 2) ~/ sum;
+        }
+        pixels[t + 3] = (sum + 127) ~/ 255;
+      }
+    }
+  }
+
+  /// Whether a pixel is not opaque.
+  bool get hasTransparency {
+    for (int i = 3; i < pixels.length; i += 4) {
+      if (pixels[i] != 255) return true;
+    }
+    return false;
+  }
+
+  /// The part [area] of this image at [percent] of its size, for the screen;
+  /// [area] is in pixels of the zoomed image, inside it ([zoomedSize]).
+  /// Enlarged, every pixel is a sharp square; reduced, it is the mean of the
+  /// pixels it stands for. What is transparent shows a chequered ground.
+  WoImage zoomed(WoImageRect area, int percent) {
+    final Uint8List to = Uint8List(area.width * area.height * 4);
+    // the first pixel of every column, and the one after its last
+    final Int32List from = Int32List(area.width);
+    final Int32List until = Int32List(area.width);
+    for (int i = 0; i < area.width; i++) {
+      from[i] = math.min((area.left + i) * 100 ~/ percent, width - 1);
+      until[i] = math.max(from[i] + 1, math.min((area.left + i + 1) * 100 ~/ percent, width));
+    }
+    int o = 0;
+    for (int row = area.top; row < area.bottom; row++) {
+      final int y0 = math.min(row * 100 ~/ percent, height - 1);
+      final int y1 = math.max(y0 + 1, math.min((row + 1) * 100 ~/ percent, height));
+      for (int column = 0; column < area.width; column++) {
+        final int x0 = from[column];
+        final int x1 = until[column];
+        int r = 0, g = 0, b = 0, a = 0;
+        for (int y = y0; y < y1; y++) {
+          int i = (y * width + x0) * 4;
+          for (int x = x0; x < x1; x++) {
+            final int alpha = pixels[i + 3];
+            r += pixels[i] * alpha;
+            g += pixels[i + 1] * alpha;
+            b += pixels[i + 2] * alpha;
+            a += alpha;
+            i += 4;
+          }
+        }
+        final int full = (y1 - y0) * (x1 - x0) * 255;
+        final int ground = ((area.left + column) >> 3) + (row >> 3) & 1 == 0 ? 255 : 208;
+        final int rest = (full - a) * ground;
+        to[o] = (r + rest) ~/ full;
+        to[o + 1] = (g + rest) ~/ full;
+        to[o + 2] = (b + rest) ~/ full;
+        to[o + 3] = 255;
+        o += 4;
+      }
+    }
+    return WoImage._(area.width, area.height, to);
+  }
+
+  /// The size of the image at [percent], at least one pixel.
+  ({int width, int height}) zoomedSize(int percent) =>
+      (width: math.max(1, width * percent ~/ 100), height: math.max(1, height * percent ~/ 100));
 
   /// A new image turned clockwise by [quarters] × 90° (negative: the other
   /// way).

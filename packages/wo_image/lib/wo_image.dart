@@ -12,11 +12,12 @@
 ///
 /// | Part | Contents |
 /// | --- | --- |
-/// | image | [WoColour], [WoImageRect], [WoImage] (pixels, PNG) |
-/// | edit | [WoImageEdit]: [WoDrawLine], [WoDrawRectangle] |
-/// | history | [WoImageHistory]: applies edits, undo and redo, modified flag |
+/// | image | [WoColour], [WoImageRect], [WoImage] (pixels, PNG, [WoImage.zoomed] for the screen) |
+/// | edit | [WoImageEdit]: [WoDrawLine], [WoDrawRectangle], [WoDrawEllipse], [WoDrawPath], [WoFloodFill], [WoPlaceImage], [WoClearRect], [WoCropImage] |
+/// | history | [WoImageHistory]: applies edits, undo and redo, modified flag, [WoImageHistory.preview] |
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;

@@ -22,6 +22,9 @@ abstract interface class WoPaintCommandHost {
 
   /// File commands, as in the word processor.
   void newImage();
+
+  /// Shows the image on the clipboard as a new one.
+  void newFromClipboard();
   void openImage();
 
   /// Lets the user open an image in a new browser tab (wxDart Web);
@@ -34,6 +37,20 @@ abstract interface class WoPaintCommandHost {
   void saveImageAs();
   void closeImage();
 
+  /// Whether a part of the image is selected.
+  bool get hasSelection;
+
+  /// The selected part and the clipboard.
+  void cut();
+  void copy();
+  void paste();
+  void deleteSelection();
+  void selectAll();
+  void deselect();
+
+  /// Leaves only the selected part of the image.
+  void crop();
+
   /// The ribbon and the status line show [state] again.
   void stateChanged();
 }
@@ -45,7 +62,13 @@ abstract interface class WoPaintCommandHost {
 /// | `file.new`, `file.open`, `file.save`, `file.save_as`, `file.close` | the image file (PNG) |
 /// | `file.open_in_tab` | open an image in a new browser tab (wxDart Web) |
 /// | `file.save_and_close` | puts the image into its document and goes back there |
+/// | `file.new_from_clipboard` | a new image with the picture on the clipboard |
 /// | `edit.undo`, `edit.redo` | the history of the image |
+/// | `edit.cut`, `edit.copy`, `edit.delete` | the selected part |
+/// | `edit.paste` | the picture on the clipboard, as a piece that can be moved |
+/// | `edit.select_all`, `edit.deselect` | the selection |
+/// | `paint.crop` | leaves only the selected part |
+/// | `paint.select` | choose the tool that selects and moves |
 /// | `paint.line`, `paint.rectangle`, `paint.filled_rectangle` | choose the tool |
 /// | `paint.colour` | the colour (`colour`: `#rrggbb`) |
 /// | `paint.width` | the width of lines (`pixels`) |
@@ -69,6 +92,13 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         icon: 'file.new',
         shortcut: const WoShortcut('N', primary: true),
         execute: host.newImage,
+        isEnabled: () => !host.isEmbedded),
+    WoSimpleCommand(
+        id: 'file.new_from_clipboard',
+        label: woTrMark('New from clipboard'),
+        icon: 'edit.paste',
+        shortcut: const WoShortcut('N', primary: true, shift: true),
+        execute: host.newFromClipboard,
         isEnabled: () => !host.isEmbedded),
     WoSimpleCommand(
         id: 'file.open',
@@ -127,6 +157,52 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         shortcut: const WoShortcut('Y', primary: true),
         execute: () => host.history.redo(),
         isEnabled: () => host.history.canRedo),
+    WoSimpleCommand(
+        id: 'edit.cut',
+        label: woTrMark('Cut'),
+        icon: 'edit.cut',
+        shortcut: const WoShortcut('X', primary: true),
+        execute: host.cut,
+        isEnabled: () => host.hasSelection),
+    WoSimpleCommand(
+        id: 'edit.copy',
+        label: woTrMark('Copy'),
+        icon: 'edit.copy',
+        shortcut: const WoShortcut('C', primary: true),
+        execute: host.copy,
+        isEnabled: () => host.hasSelection),
+    WoSimpleCommand(
+        id: 'edit.paste',
+        label: woTrMark('Paste'),
+        icon: 'edit.paste',
+        shortcut: const WoShortcut('V', primary: true),
+        execute: host.paste),
+    WoSimpleCommand(
+        id: 'edit.delete',
+        label: woTrMark('Delete'),
+        icon: 'edit.delete',
+        shortcut: const WoShortcut('Delete'),
+        execute: host.deleteSelection,
+        isEnabled: () => host.hasSelection),
+    WoSimpleCommand(
+        id: 'edit.select_all',
+        label: woTrMark('Select all'),
+        icon: 'paint.select_all',
+        shortcut: const WoShortcut('A', primary: true),
+        execute: host.selectAll),
+    WoSimpleCommand(
+        id: 'edit.deselect',
+        label: woTrMark('Select nothing'),
+        shortcut: const WoShortcut('Escape'),
+        execute: host.deselect,
+        isEnabled: () => host.hasSelection),
+    WoSimpleCommand(
+        id: 'paint.crop',
+        label: woTrMark('Crop'),
+        icon: 'paint.crop',
+        execute: host.crop,
+        isEnabled: () => host.hasSelection),
+    tool('paint.select', woTrMark('Select'), WoPaintTool.select),
     tool('paint.line', woTrMark('Line'), WoPaintTool.line),
     tool('paint.rectangle', woTrMark('Rectangle'), WoPaintTool.rectangle),
     tool('paint.filled_rectangle', woTrMark('Filled rectangle'), WoPaintTool.filledRectangle),
@@ -160,11 +236,20 @@ List<WoRibbonTab> woPaintRibbonTabs(WoPaintState state, {bool isEmbedded = false
               woTrMark('Document'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('file.save_and_close')]),
               icon: 'file.save'),
         WoRibbonGroup(
-            woTrMark('Undo'),
+            woTrMark('Clipboard'),
             const WoRibbonTools(<List<WoRibbonButton>>[
-              <WoRibbonButton>[WoRibbonButton('edit.undo'), WoRibbonButton('edit.redo')],
+              <WoRibbonButton>[WoRibbonButton('edit.undo'), WoRibbonButton('edit.copy'), WoRibbonButton('edit.cut')],
+              <WoRibbonButton>[WoRibbonButton('edit.redo'), WoRibbonButton('edit.paste'), WoRibbonButton('edit.delete')],
             ]),
-            icon: 'edit.undo'),
+            icon: 'edit.paste'),
+        WoRibbonGroup(
+            woTrMark('Selection'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('paint.select'),
+              WoRibbonButton('edit.select_all'),
+              WoRibbonButton('paint.crop'),
+            ]),
+            icon: 'paint.select'),
         WoRibbonGroup(
             woTrMark('Shapes'),
             const WoRibbonButtons(<WoRibbonButton>[

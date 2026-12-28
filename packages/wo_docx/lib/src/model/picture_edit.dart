@@ -5,7 +5,8 @@ part of '../../wo_docx.dart';
 
 /// Shows [image] in the picture at [offset] of [paragraph] in place of its
 /// image. The picture keeps its size, its place, and how it is turned,
-/// mirrored and cropped. Other pictures with the same image keep theirs.
+/// mirrored and cropped. An image with another number of pixels (a part was cut
+/// off) makes it smaller or larger to the same degree. Other pictures with the same image keep theirs.
 /// Refused ([WoDocxException]) if there is no picture.
 ///
 /// ```dart
@@ -52,6 +53,21 @@ extension WoPictures on WoDocument {
         _ => null,
       };
 
+  // Changes the size of the DrawingML picture in [object]: that of its box
+  // and that of the picture itself.
+  void _scale(XmlElement object, double wider, double higher) {
+    for (final XmlElement e in object.descendantElements) {
+      final bool box = e.name.local == 'extent' && e.name.namespaceUri == WoRun._nsWp;
+      final bool picture = e.name.local == 'ext' && e.name.namespaceUri == _woNsA && e.getAttribute('cx') != null;
+      if (!box && !picture) continue;
+      for (final (String name, double by) in <(String, double)>[('cx', wider), ('cy', higher)]) {
+        final XmlAttribute? size = e.getAttributeNode(name);
+        final int? value = int.tryParse(size?.value ?? '');
+        if (value != null) size!.value = '${max(1, (value * by).round())}';
+      }
+    }
+  }
+
   WoChange _replacePicture(WoReplacePicture edit) {
     final XmlElement p = edit.paragraph._element;
     final WoPicture? picture = pictureAt(edit.paragraph, edit.offset);
@@ -63,8 +79,13 @@ extension WoPictures on WoDocument {
       for (final WoRelationship r in package.relationshipsOf(part))
         if (!r.isExternal && r.targetPart == picture.part) r.id,
     };
+    final Uint8List? bytes = package.bytesOf(picture.part);
+    final WoImageData? before = bytes == null ? null : WoImageData.read(bytes);
+    final double wider = before == null ? 1 : edit.image.width / before.width;
+    final double higher = before == null ? 1 : edit.image.height / before.height;
     return _record(edit, p, p, (List<XmlElement> working) {
       final XmlElement object = _objectAt(working.first, edit.offset)!;
+      if (wider != 1 || higher != 1) _scale(object, wider, higher);
       for (final XmlElement e in object.descendantElements.toList()) {
         final bool blip = e.name.local == 'blip' && e.name.namespaceUri == _woNsA;
         if (!blip && !(e.name.local == 'imagedata' && e.name.namespaceUri == _nsVml)) continue;

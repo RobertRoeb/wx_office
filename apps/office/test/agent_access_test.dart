@@ -36,7 +36,11 @@ void main() {
 
     Future<void> choose(String id) async {
       frame.commands.executeById(id);
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // the setting and the address are written to the disk first
+      final Stopwatch time = Stopwatch()..start();
+      do {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      } while (!frame.commands.find(id)!.isChecked && time.elapsedMilliseconds < 5000);
       await tester.pump();
     }
 

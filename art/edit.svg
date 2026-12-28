@@ -36,6 +36,10 @@
   <symbol id="find_close" viewBox="0 0 16 16">
     <path d="M3.5 3.5l9 9 M12.5 3.5l-9 9"/>
   </symbol>
+  <symbol id="delete" viewBox="0 0 16 16">
+    <path d="M3.5 4.5h9l-.8 10h-7.4z M6.5 4.5v-2h3v2 M2 4.5h12"/>
+    <path d="M6.5 7v5M9.5 7v5" stroke="#3d7dca"/>
+  </symbol>
   <symbol id="select" viewBox="0 0 16 16">
     <path d="M4.5 1.5v11l3-2.5 2 4.5 1.5-.7-2-4.3h3.8z"/>
   </symbol>

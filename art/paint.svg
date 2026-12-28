@@ -5,6 +5,17 @@
     <path d="M4 26l8-10 6 7 4-4 6 7z" fill="#3d7dca" stroke="none"/>
     <path d="M24.5 11a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/>
   </symbol>
+  <symbol id="select" viewBox="0 0 32 32">
+    <path d="M4.5 6.5h23v19h-23z" stroke="#3d7dca" stroke-dasharray="3 2"/>
+  </symbol>
+  <symbol id="select_all" viewBox="0 0 32 32">
+    <path d="M7 9h18v14H7z" fill="#3d7dca" fill-opacity="0.35" stroke="none"/>
+    <path d="M4.5 6.5h23v19h-23z" stroke="#3d7dca" stroke-dasharray="3 2"/>
+  </symbol>
+  <symbol id="crop" viewBox="0 0 32 32">
+    <path d="M9 9h14v14H9z" fill="#3d7dca" fill-opacity="0.35" stroke="none"/>
+    <path d="M8.5 3v20.5h20.5 M3 8.5h20.5v20.5" stroke-width="2"/>
+  </symbol>
   <symbol id="line" viewBox="0 0 32 32">
     <path d="M6 26L26 6" stroke-width="2"/>
     <path d="M4 24h4v4H4z M24 4h4v4h-4z" fill="#3d7dca" stroke="none"/>

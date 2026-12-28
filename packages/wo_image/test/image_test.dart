@@ -15,6 +15,163 @@ void main() {
     expect(() => WoImage(0, 5), throwsA(isA<WoImageException>()));
   });
 
+  // rows of the image: # red, . white, o other
+  List<String> rows(WoImage image) => <String>[
+        for (int y = 0; y < image.height; y++)
+          <String>[
+            for (int x = 0; x < image.width; x++)
+              image.pixel(x, y) == red ? '#' : (image.pixel(x, y) == WoColour.white ? '.' : 'o'),
+          ].join(),
+      ];
+
+  test('ellipses: outline without gaps, filled, one pixel', () {
+    final WoImageHistory history = WoImageHistory(WoImage(9, 7));
+    history.apply(const WoDrawEllipse(0, 0, 8, 6, colour: red));
+    expect(rows(history.image),
+        <String>['..#####..', '.#.....#.', '#.......#', '#.......#', '#.......#', '.#.....#.', '..#####..']);
+    history.undo();
+    history.apply(const WoDrawEllipse(8, 6, 0, 0, colour: red, fill: blue, width: 2));
+    expect(rows(history.image)[3], '##ooooo##');
+    history.undo();
+    history.apply(const WoDrawEllipse(4, 4, 4, 4, colour: red));
+    expect(rows(history.image)[4], '....#....');
+    // an outline is closed: filling the inside leaves the corners white
+    for (final (int w, int h) in <(int, int)>[(40, 7), (7, 40), (33, 32), (60, 12)]) {
+      final WoImageHistory big = WoImageHistory(WoImage(w, h));
+      big.apply(WoDrawEllipse(0, 0, w - 1, h - 1, colour: red));
+      big.apply(WoFloodFill(w ~/ 2, h ~/ 2, colour: blue));
+      expect(big.image.pixel(w ~/ 2, h ~/ 2), blue);
+      expect(big.image.pixel(0, 0), WoColour.white, reason: '$w x $h');
+    }
+  });
+
+  test('drawing by hand', () {
+    final WoImageHistory history = WoImageHistory(WoImage(5, 4));
+    history.apply(const WoDrawPath(<({int x, int y})>[(x: 0, y: 0), (x: 0, y: 2), (x: 4, y: 2), (x: 9, y: 2)], colour: red));
+    expect(rows(history.image), <String>['#....', '#....', '#####', '.....']);
+    history.undo();
+    expect(rows(history.image).toSet(), <String>{'.....'});
+    history.apply(const WoDrawPath(<({int x, int y})>[(x: 4, y: 3)], colour: red));
+    expect(rows(history.image)[3], '....#');
+  });
+
+  test('filling an area', () {
+    final WoImageHistory history = WoImageHistory(WoImage(6, 4));
+    history.apply(const WoDrawLine(3, 0, 3, 3, colour: blue));
+    history.apply(const WoFloodFill(0, 0, colour: red));
+    expect(rows(history.image), List<String>.filled(4, '###o..'));
+    history.undo();
+    expect(rows(history.image), List<String>.filled(4, '...o..'));
+    history.redo();
+    expect(rows(history.image)[2], '###o..');
+    // nothing to do: no step
+    final int steps = history.savePoint;
+    history.apply(const WoFloodFill(0, 0, colour: red));
+    history.apply(const WoFloodFill(-1, 0, colour: red));
+    expect(history.savePoint, steps);
+    // nearly the same colour
+    final WoImageHistory photo = WoImageHistory(WoImage(3, 1)
+      ..fill(const WoImageRect(1, 0, 1, 1), const WoColour(250, 251, 252)));
+    photo.apply(const WoFloodFill(0, 0, colour: red, tolerance: 4));
+    expect(rows(photo.image), <String>['#o.']);
+    photo.undo();
+    photo.apply(const WoFloodFill(0, 0, colour: red, tolerance: 5));
+    expect(rows(photo.image), <String>['###']);
+  });
+
+  test('cropping, undo and redo', () {
+    final WoImageHistory history = WoImageHistory(WoImage(5, 4));
+    history.apply(const WoDrawLine(2, 1, 2, 1, colour: red));
+    history.apply(const WoCropImage(WoImageRect(2, 1, 9, 2)));
+    expect(rows(history.image), <String>['#..', '...']);
+    history.apply(const WoDrawLine(0, 1, 2, 1, colour: red));
+    history.undo();
+    history.undo();
+    expect(rows(history.image), <String>['.....', '..#..', '.....', '.....']);
+    history.redo();
+    history.redo();
+    expect(rows(history.image), <String>['#..', '###']);
+    final int steps = history.savePoint;
+    history.apply(const WoCropImage(WoImageRect(-1, -1, 10, 10))); // all of it
+    history.apply(const WoCropImage(WoImageRect(7, 7, 2, 2))); // outside
+    expect(history.savePoint, steps);
+  });
+
+  test('moving a part, one step while it is moved', () {
+    final WoImageHistory history = WoImageHistory(WoImage(6, 1));
+    history.apply(const WoDrawRectangle(0, 0, 1, 0, colour: red));
+    history.apply(const WoDrawLine(5, 0, 5, 0, colour: blue));
+    history.markSaved();
+    const WoImageRect part = WoImageRect(0, 0, 2, 1);
+    final WoPlaceImage move = WoPlaceImage(history.image.copyRect(part), 1, 0, clear: part);
+    history.apply(move);
+    expect(rows(history.image).single, '.##..o');
+    history.replaceLast(move.movedTo(4, 0));
+    expect(rows(history.image).single, '....##');
+    history.replaceLast(move.movedTo(3, 0));
+    expect(rows(history.image).single, '...##o', reason: 'what was below is there again');
+    expect(history.lastEdit, isA<WoPlaceImage>());
+    expect(history.isModified, isTrue);
+    history.undo();
+    expect((rows(history.image).single, history.isModified), ('##...o', false));
+    // saved in the middle of moving
+    history.redo();
+    history.markSaved();
+    history.replaceLast(move.movedTo(2, 0));
+    expect(history.isModified, isTrue);
+    history.apply(const WoClearRect(WoImageRect(3, 0, 9, 1), WoColour.white));
+    expect(rows(history.image).single, '..#...');
+  });
+
+  test('pasting: transparent parts, larger than the image', () {
+    final WoImageHistory history = WoImageHistory(WoImage(2, 2));
+    final WoImage pasted = WoImage(3, 1, background: red)
+      ..fill(const WoImageRect(1, 0, 1, 1), const WoColour(9, 9, 9, alpha: 0))
+      ..fill(const WoImageRect(0, 0, 1, 1), const WoColour(255, 0, 0, alpha: 128));
+    final WoPlaceImage edit = WoPlaceImage(pasted, 0, 0, size: (width: 3, height: 1));
+    history.apply(edit);
+    expect((history.image.width, history.image.height), (3, 2));
+    expect(history.image.pixel(0, 0), const WoColour(255, 127, 127));
+    expect(rows(history.image), <String>['o.#', '...']);
+    history.replaceLast(edit.movedTo(1, 1));
+    expect(rows(history.image), <String>['...', '.o.']);
+    history.undo();
+    expect(rows(history.image), <String>['..', '..']);
+    // on a transparent image
+    final WoImage clear = WoImage(1, 1, background: const WoColour(0, 0, 0, alpha: 0));
+    clear.blend(pasted, 0, 0);
+    expect(clear.pixel(0, 0), const WoColour(255, 0, 0, alpha: 128));
+  });
+
+  test('a preview is no step', () {
+    final WoImageHistory history = WoImageHistory(WoImage(4, 1));
+    final List<WoImageRect> changes = <WoImageRect>[];
+    history.addListener(changes.add);
+    history.preview(const WoDrawLine(0, 0, 1, 0, colour: red));
+    expect((rows(history.image).single, history.canUndo, history.isModified), ('##..', false, false));
+    history.preview(const WoDrawLine(3, 0, 3, 0, colour: red));
+    expect(rows(history.image).single, '...#');
+    expect(changes.last, const WoImageRect(0, 0, 4, 1));
+    history.apply(const WoDrawLine(1, 0, 1, 0, colour: red));
+    expect(rows(history.image).single, '.#..');
+    history.preview(const WoDrawLine(0, 0, 3, 0, colour: blue));
+    history.undo();
+    expect(rows(history.image).single, '....');
+  });
+
+  test('zoomed for the screen', () {
+    final WoImage image = WoImage(2, 1)..fill(const WoImageRect(0, 0, 1, 1), red);
+    expect(image.zoomedSize(300), (width: 6, height: 3));
+    expect(rows(image.zoomed(const WoImageRect(0, 0, 6, 3), 300)), List<String>.filled(3, '###...'));
+    expect(rows(image.zoomed(const WoImageRect(2, 1, 2, 1), 300)), <String>['#.']);
+    expect(image.zoomed(const WoImageRect(0, 0, 1, 1), 50).pixel(0, 0), const WoColour(255, 127, 127));
+    expect(image.hasTransparency, isFalse);
+    final WoImage clear = WoImage(20, 1, background: const WoColour(0, 0, 0, alpha: 0));
+    expect(clear.hasTransparency, isTrue);
+    final WoImage shown = clear.zoomed(const WoImageRect(0, 0, 20, 1), 100);
+    expect((shown.pixel(0, 0), shown.pixel(8, 0)), (WoColour.white, const WoColour(208, 208, 208)));
+  });
+
   test('turned and mirrored', () {
     final WoImage image = WoImage(3, 2)..fill(const WoImageRect(0, 0, 1, 1), red)..fill(const WoImageRect(2, 1, 1, 1), blue);
     final WoImage right = image.turned(1);

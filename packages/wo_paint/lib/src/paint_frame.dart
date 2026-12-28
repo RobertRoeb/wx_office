@@ -1,13 +1,13 @@
 // The main window of the paint program: one image at a time.
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_image/wo_image.dart';
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
+import 'image_files.dart';
 import 'paint_commands.dart';
 import 'paint_state.dart';
 import 'paint_view.dart';
@@ -25,13 +25,16 @@ class WoImageSession {
   /// [recoveredName].
   WoImageSession.recovered(WoImage image, String recoveredName) : this._(null, image, null, recoveredName: recoveredName);
 
+  /// A new image that is not empty: it counts as not saved.
+  WoImageSession.created(WoImage image) : this._(_nextNumber++, image, null, isSaved: false);
+
   /// The image of a document: it is saved into it.
   WoImageSession.embedded(WoImage image, WoEmbeddedImage embedded) : this._(null, image, null, embedded: embedded);
 
-  WoImageSession._(this.number, WoImage image, this.file, {this.recoveredName, this.embedded})
+  WoImageSession._(this.number, WoImage image, this.file, {this.recoveredName, this.embedded, bool isSaved = true})
       : history = WoImageHistory(image) {
     // (no state of the history is saved)
-    if (recoveredName != null) history.markSaved(-1);
+    if (recoveredName != null || !isSaved) history.markSaved(-1);
   }
 
   /// Where the image is if it is in a document, else null.
@@ -98,7 +101,7 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
         super(null, -1, '', size: const WxSize(1200, 800)) {
     woSetAppIcon(this);
     commands.addAll(woCreatePaintCommands(this));
-    _view = WxPaintView(this, state, onPosition: _showPosition);
+    _view = WxPaintView(this, state, onPosition: _showPosition, onSelection: _onSelection);
     // the ribbon after the view, so that the backstage is above it
     _ribbon = WxMainRibbon(this, commands, woPaintRibbonTabs(state, isEmbedded: isEmbedded),
         onError: showMessage, onClicked: (String command) => _view.setFocus());
@@ -168,12 +171,28 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
   void _showSession() {
     _session.history.addListener(_onImageChanged);
     _view.setHistory(_session.history);
-    final WoImage image = _session.history.image;
-    _size.setLabel(woTr('{width} × {height} px',
-        args: <String, String>{'width': '${image.width}', 'height': '${image.height}'}));
+    _showSize();
     _showTitle();
     _ribbon.update();
     getSizer()?.layout();
+  }
+
+  // the size of the selected part, else that of the image
+  void _showSize() {
+    final WoImage image = _session.history.image;
+    final WoImageRect shown = _view.selection ?? image.bounds;
+    final Map<String, String> size = <String, String>{'width': '${shown.width}', 'height': '${shown.height}'};
+    final String text = _view.selection == null
+        ? woTr('{width} × {height} px', args: size)
+        : woTr('Selected: {width} × {height} px', args: size);
+    if (text == _size.getLabel()) return;
+    _size.setLabel(text);
+    getSizer()?.layout();
+  }
+
+  void _onSelection() {
+    _showSize();
+    _ribbon.update();
   }
 
   // a dot shows changes that are not saved: on macOS in the close button
@@ -185,6 +204,7 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
 
   void _onImageChanged(WoImageRect changed) {
     _session.backup.changed();
+    _showSize();
     _showTitle();
     _ribbon.update();
   }
@@ -221,6 +241,9 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
       actions.add(action);
     }
 
+    newList.addEntry(woTr('From clipboard'),
+        subtitle: woTr('The picture on the clipboard'), icon: wxArtBitmap('paint.image', 32));
+    actions.add(() => commands.executeById('file.new_from_clipboard'));
     for (final (int width, int height) in _sizes) {
       final String size =
           woTr('{width} × {height} pixels', args: <String, String>{'width': '$width', 'height': '$height'});
@@ -325,6 +348,110 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
   @override
   void newImage() => _newImage(defaultWidth, defaultHeight);
 
+  @override
+  void newFromClipboard() => _takeClipboard((WoImage image) => _showOpened(WoImageSession.created(image)));
+
+  // Shows [session] here if nothing would be lost, else in a new window, or
+  // where there is only one after asking whether to save.
+  void _showOpened(WoImageSession session) {
+    if (_session.isUntouchedNew) {
+      _setSession(session);
+      return;
+    }
+    switch (woWindowModel) {
+      case WoWindowModel.windows:
+        WxPaintFrame.withSession(session).show();
+      case WoWindowModel.browserTabs:
+      case WoWindowModel.single:
+        _closeCurrentImage(() => _setSession(session));
+    }
+  }
+
+  // ---- Selection and clipboard ----
+
+  @override
+  bool get hasSelection => _view.selection != null;
+
+  @override
+  void selectAll() {
+    state.tool = WoPaintTool.select;
+    _view.select(_session.history.image.bounds);
+    stateChanged();
+  }
+
+  @override
+  void deselect() => _view.select(null);
+
+  @override
+  void deleteSelection() => _view.deleteSelection();
+
+  @override
+  void crop() => _view.crop();
+
+  @override
+  void copy() => _copySelection();
+
+  @override
+  void cut() {
+    if (_copySelection()) _view.deleteSelection();
+  }
+
+  bool _copySelection() {
+    final WoImage? part = _view.selectedImage;
+    if (part == null) return false;
+    final WxBitmap bitmap = WxBitmap.fromImage(WxImage.fromRGBA(part.width, part.height, part.pixels));
+    // at once where that is possible: browsers allow it only in the event of
+    // the key or the click
+    if (bitmap.isOk()) return _putOnClipboard(part, bitmap);
+    // wxDart Flutter: a little later
+    bitmap.waitUntilOk().then((_) => _putOnClipboard(part, bitmap));
+    return true;
+  }
+
+  bool _putOnClipboard(WoImage part, WxBitmap bitmap) {
+    final WxClipboard clipboard = wxGetClipboard();
+    if (!clipboard.open()) return false;
+    final bool ok = clipboard.setData(woImageDataObject(part, bitmap));
+    clipboard.close();
+    if (!ok && !isBeingDeleted()) showMessage(woTr('The picture could not be copied.'));
+    return ok;
+  }
+
+  @override
+  void paste() => _takeClipboard((WoImage image) {
+        state.tool = WoPaintTool.select;
+        _view.place(image);
+        stateChanged();
+      });
+
+  // The clipboard is open until it has been read (all windows): a second
+  // paste meanwhile is left out.
+  static bool _isPasting = false;
+
+  Future<void> _takeClipboard(void Function(WoImage image) use) async {
+    if (_isPasting) return;
+    final WoImageSession session = _session;
+    final WxClipboard clipboard = wxGetClipboard();
+    if (!clipboard.open()) return;
+    _isPasting = true;
+    WoImage? image;
+    try {
+      image = await woClipboardImage(clipboard);
+    } on WoImageException {
+      // the same as no image
+    } finally {
+      clipboard.close();
+      _isPasting = false;
+    }
+    if (isBeingDeleted() || !identical(session, _session)) return;
+    if (image == null) {
+      showMessage(woTr('The clipboard has no picture.'));
+      return;
+    }
+    showMessage('');
+    use(image);
+  }
+
   void _replaceByNew(int width, int height) =>
       _closeCurrentImage(() => _setSession(WoImageSession.blank(width, height)));
 
@@ -374,18 +501,7 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
       _showError(woTr('{name} could not be opened.', args: <String, String>{'name': file.name}), e);
       return;
     }
-    final WoImageSession session = WoImageSession.opened(image, file);
-    if (_session.isUntouchedNew) {
-      _setSession(session);
-    } else {
-      switch (woWindowModel) {
-        case WoWindowModel.windows:
-          WxPaintFrame.withSession(session).show();
-        case WoWindowModel.browserTabs:
-        case WoWindowModel.single:
-          _closeCurrentImage(() => _setSession(session));
-      }
-    }
+    _showOpened(WoImageSession.opened(image, file));
     unawaited(woRecentFiles.add(file));
     showMessage(woTr('Opened {name}', args: <String, String>{'name': file.name}));
   }
@@ -411,21 +527,12 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
   /// it cannot be read.
   static Future<WoImageEditor> openEmbedded(WoEmbeddedImage embedded) async {
     final ({int quarterTurns, bool flipHorizontal, bool flipVertical}) shown = embedded.shown;
-    WoImage image = await _read(embedded.bytes);
+    WoImage image = await woReadImage(embedded.bytes);
     if (shown.flipHorizontal || shown.flipVertical) {
       image = image.mirrored(horizontal: shown.flipHorizontal, vertical: shown.flipVertical);
     }
     if (shown.quarterTurns != 0) image = image.turned(shown.quarterTurns);
     return WxPaintFrame.withSession(WoImageSession.embedded(image, embedded))..show();
-  }
-
-  // PNG exactly, other formats as the platform reads them
-  static Future<WoImage> _read(Uint8List bytes) async {
-    if (bytes.length > 4 && bytes[0] == 0x89 && bytes[1] == 0x50) return WoImage.readPng(bytes);
-    final WxBitmap? bitmap = await wxLoadBitmapFromData(bytes);
-    final WxImage? pixels = bitmap == null || !await bitmap.waitUntilOk() ? null : await bitmap.convertToImage();
-    if (pixels == null) throw WoImageException('not an image that can be read');
-    return WoImage.fromRgba(pixels.getWidth(), pixels.getHeight(), pixels.getRGBA());
   }
 
   @override
@@ -647,19 +754,43 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
 
   void _onCharHook(WxKeyEvent event) {
     final int code = event.getKeyCode();
-    if (!((code >= 65 && code <= 90) || (code >= 48 && code <= 57))) {
+    final Object? target = event.getEventObject();
+    if (target is! WxComboBox && target is! WxTextCtrl && _nudge(event)) return;
+    final String? key = switch (code) {
+      WXK_DELETE || WXK_NUMPAD_DELETE || WXK_BACK => 'Delete',
+      WXK_ESCAPE => 'Escape',
+      >= 65 && <= 90 || >= 48 && <= 57 => String.fromCharCode(code),
+      _ => null,
+    };
+    if (key == null) {
       event.skip();
       return;
     }
     final WoShortcut shortcut =
-        WoShortcut(String.fromCharCode(code), primary: event.cmdDown(), shift: event.shiftDown(), alt: event.altDown());
+        WoShortcut(key, primary: event.cmdDown(), shift: event.shiftDown(), alt: event.altDown());
     final WoCommand<Object>? command = commands.findByShortcut(shortcut);
-    final Object? target = event.getEventObject();
-    if (command == null || target is WxComboBox || target is WxTextCtrl) {
+    if (command == null || !command.isEnabled && shortcut.key.length > 1 || target is WxComboBox || target is WxTextCtrl) {
       event.skip();
       return;
     }
     commands.executeById(command.id);
+  }
+
+  // The arrow keys move the selected part by one pixel, with Shift by ten.
+  bool _nudge(WxKeyEvent event) {
+    final WoImageRect? part = _view.selection;
+    if (part == null || state.tool != WoPaintTool.select || event.cmdDown() || event.altDown()) return false;
+    final int step = event.shiftDown() ? 10 : 1;
+    final (int, int)? by = switch (event.getKeyCode()) {
+      WXK_LEFT => (-step, 0),
+      WXK_RIGHT => (step, 0),
+      WXK_UP => (0, -step),
+      WXK_DOWN => (0, step),
+      _ => null,
+    };
+    if (by == null) return false;
+    _view.moveSelection(part.left + by.$1, part.top + by.$2);
+    return true;
   }
 }
 

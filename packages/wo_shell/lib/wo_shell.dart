@@ -27,6 +27,7 @@ export 'src/ribbon/ribbon_spec.dart';
 export 'src/view/resources.dart';
 export 'src/window/app_kinds.dart';
 export 'src/window/embedded_image.dart';
+export 'src/window/image_formats.dart';
 export 'src/window/new_tab.dart';
 export 'src/window/recent_files.dart';
 export 'src/window/recovery.dart';

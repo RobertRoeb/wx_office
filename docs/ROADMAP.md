@@ -2339,9 +2339,55 @@ Proposed 2026-12-20 (may change as the work shows):
   text (open; skipped on 2026-12-22 by the user's wish, back to the
   writer; plan: glyph outlines in wo_fonts, a rasterizer in wo_image,
   `wxLoadBytesFromResource` for the font files is already in wxDart)
-- Copy whole --> test how to insert into word processor main app
-- Need suggestions how image embedded into word precessor could be edited
-- Selection later
+- ☑ Copy whole --> test how to insert into word processor main app
+- ☑ Need suggestions how image embedded into word precessor could be edited (M9.7)
+- ☑ M6.2 WoPaint: selection, clipboard, crop, New from clipboard (2026-12-28;
+  the order was set by the user)
+    - The tool Select (`paint.select`): a drag selects a rectangle, a drag in
+      it moves the part, with Ctrl (Command) a copy; arrow keys move it by one
+      pixel, with Shift by ten. Select all, Escape, Delete, Crop (`paint.crop`).
+    - What was moved or pasted stays a piece of its own until something else is
+      done: moved on, it shows again what was below, all in one undo step
+      (`WoImageHistory.replaceLast`). So the image is always complete, also
+      when it is saved in between.
+    - Paste puts the picture at the top left of what is visible; an image too
+      small for it is enlarged. A place that was emptied is white, transparent
+      if the image has transparent pixels.
+    - New from clipboard (`file.new_from_clipboard`, File > New image): not
+      saved yet, so Close asks.
+    - On the clipboard: a bitmap, in Native on Windows and macOS also a PNG
+      file (keeps the transparency). wxDart Flutter has no pictures on the
+      clipboard of the system: only within wxoffice.
+    - Edits that change the size of the image: `WoCropImage`, `WoPlaceImage`;
+      `WoImageHistory.image` is another image then. A picture of a document
+      whose image was cropped gets smaller with it (`WoReplacePicture`; not
+      for old VML pictures).
+    - Tests: `image_test.dart`, `paint_selection_test.dart`,
+      `picture_test.dart` of wo_docx.
+      Checked by hand in Web, by a program in Native (Windows). Not
+      tried: macOS, Linux, a picture copied from another program.
+    - wxWidgets for Windows gives PNG files it receives its own format
+      (`wxDF_PNG`); a format made from the name "PNG" did not match, and
+      asking for its name showed an error message. Hence `woPngFormat` and
+      `woIsSameFormat` in wo_shell, used by the word processor too.
+- ◐ M6.3 WoPaint: zoom, pencil, eraser, fill, ellipse, picking a colour. Done in
+  wo_image, with tests: `WoDrawPath`, `WoDrawEllipse`, `WoFloodFill`,
+  `WoImage.zoomed` (only the visible part, the same in all ports),
+  `WoImageHistory.preview` (draws the edit itself while dragging). Open: view
+  and ribbon.
+- ☐ M6.4 WoPaint: selections of any shape and filters (proposal of the user,
+  2026-12-28)
+    - Filters and processing with package:image (pure Dart, already used by
+      wo_image for PNG and JPEG), applied to the selection, one undo step each:
+      an edit that keeps the pixels it changed, as the others do.
+    - More and more tools to select: lasso, magic wand (the search of
+      `WoFloodFill`), adding and taking away. The selection then is a mask with
+      its rectangle. It is used in few places: the frame, `selectedImage`,
+      Delete (`WoClearRect`), `clear` of `WoPlaceImage`. Pieces may already
+      have transparent pixels.
+    - The filters of the package take a mask (`mask:`, seen in 4.x). To be
+      checked first: the speed on large images in Web (a filter blocks the
+      window).
 
 ## M7 — PDF export ☑
 - European scripts first

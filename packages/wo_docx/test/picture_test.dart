@@ -305,6 +305,22 @@ void _replaceTests() {
     expect(second.replace(history.apply, grey), isNull);
   });
 
+  test('an image with fewer pixels makes the picture smaller', () {
+    final WoDocument d = WoDocument.blank();
+    final WoHistory history = WoHistory(d);
+    insert(history, 0, grey);
+    final WoObject before = objectOf(d);
+    history.apply(WoReplacePicture(d.paragraphs.first, 0, WoImageData.read(png(10, 10))!));
+    expect((objectOf(d).width, objectOf(d).height), (before.width! ~/ 2, before.height));
+    final String xml = utf8.decode(WoDocument.read(d.save()).package.bytesOf('word/document.xml')!);
+    final List<String?> widths = <String?>[
+      for (final RegExpMatch m in RegExp('<(?:wp:extent|a:ext) cx="([0-9]+)"').allMatches(xml)) m.group(1),
+    ];
+    expect((widths.length, widths.toSet().length), (2, 1));
+    history.undo();
+    expect((objectOf(d).width, objectOf(d).height), (before.width, before.height));
+  });
+
   test('a picture cut and pasted is found', () {
     final WoDocument d = WoDocument.blank();
     final WoHistory history = WoHistory(d);
@@ -320,6 +336,7 @@ void _replaceTests() {
 
   test('the size and the turn stay, other forms of the image go', () {
     final WoDocument d = withPicture(jpeg(400, 300, orientation: 6));
+    final WoImageData dark = WoImageData.read(png(400, 300, grey: 10))!;
     final WoObject before = objectOf(d);
     final XmlElement blip = d.package.xmlOf('word/document.xml').descendantElements
         .firstWhere((XmlElement e) => e.name.local == 'blip');

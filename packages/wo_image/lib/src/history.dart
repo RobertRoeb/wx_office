@@ -10,10 +10,12 @@ typedef WoImageListener = void Function(WoImageRect changed);
 /// puts them back; redo applies the edit again.
 class WoImageHistory {
   /// Creates the history of [image]; the image counts as saved.
-  WoImageHistory(this.image);
+  WoImageHistory(this._image);
 
-  /// The image the edits change.
-  final WoImage image;
+  /// The image the edits change. It is another one after an edit that changes
+  /// its size, or its undo.
+  WoImage get image => _image;
+  WoImage _image;
 
   final List<_WoImageStep> _done = <_WoImageStep>[];
   final List<_WoImageStep> _undone = <_WoImageStep>[];
@@ -29,21 +31,83 @@ class WoImageHistory {
   /// Stops calling [listener].
   void removeListener(WoImageListener listener) => _listeners.remove(listener);
 
+  // the pixels under the preview
+  (WoImageRect, WoImage)? _under;
+
+  /// Shows [edit] in the image without making it a step, in place of the
+  /// last preview; null shows none. Every step and undo ends it.
+  void preview(WoImageEdit? edit) {
+    WoImageRect changed = _endPreview();
+    if (edit != null) {
+      final WoImageRect rect = edit.bounds(image);
+      if (!rect.isEmpty) {
+        _under = (rect, image.copyRect(rect));
+        edit._apply(image);
+        changed = changed.union(rect);
+      }
+    }
+    if (!changed.isEmpty) _notify(changed);
+  }
+
+  // Puts the pixels under the preview back; returns where.
+  WoImageRect _endPreview() {
+    final (WoImageRect, WoImage)? under = _under;
+    if (under == null) return const WoImageRect(0, 0, 0, 0);
+    image.paste(under.$2, under.$1.left, under.$1.top);
+    _under = null;
+    return under.$1;
+  }
+
   /// Applies [edit] to the image as a new step; the steps that were undone
   /// can no longer be redone.
   void apply(WoImageEdit edit) {
+    preview(null);
+    final WoImageRect changed = _apply(edit);
+    if (!changed.isEmpty) _notify(changed);
+  }
+
+  /// The edit of the last step, null if there is none.
+  WoImageEdit? get lastEdit => _done.isEmpty ? null : _done.last.edit;
+
+  /// Applies [edit] in place of the last step: a pasted or moved part is
+  /// moved on.
+  void replaceLast(WoImageEdit edit) {
+    preview(null);
+    final WoImageRect undone = _revert(_done.removeLast());
+    final WoImageRect changed = _apply(edit).union(undone);
+    if (!changed.isEmpty) _notify(changed);
+  }
+
+  // Returns what has changed, empty if nothing (then there is no step).
+  WoImageRect _apply(WoImageEdit edit) {
     final WoImageRect rect = edit.bounds(image);
+    final WoImage? resized = rect.isEmpty ? null : edit._resized(image);
     if (rect.isEmpty) {
-      return;
+      return rect;
     }
-    final WoImage before = image.copyRect(rect);
-    edit._apply(image);
     if (_savedAt > _done.length) {
       _savedAt = -1;
     }
-    _done.add(_WoImageStep(edit, rect, before));
     _undone.clear();
-    _notify(rect);
+    if (resized != null) {
+      _done.add(_WoImageStep(edit, null, image));
+      _image = resized;
+      return resized.bounds;
+    }
+    _done.add(_WoImageStep(edit, rect, image.copyRect(rect)));
+    edit._apply(image);
+    return rect;
+  }
+
+  // Undoes [step]; returns what has changed.
+  WoImageRect _revert(_WoImageStep step) {
+    final WoImageRect? rect = step.rect;
+    if (rect == null) {
+      _image = step.before;
+      return image.bounds;
+    }
+    image.paste(step.before, rect.left, rect.top);
+    return rect;
   }
 
   /// Whether there is a step to undo or to redo.
@@ -52,24 +116,31 @@ class WoImageHistory {
 
   /// Undoes the last step.
   void undo() {
+    preview(null);
     if (_done.isEmpty) {
       return;
     }
     final _WoImageStep step = _done.removeLast();
-    image.paste(step.before, step.rect.left, step.rect.top);
+    final WoImageRect changed = _revert(step);
     _undone.add(step);
-    _notify(step.rect);
+    _notify(changed);
   }
 
   /// Applies the last undone step again.
   void redo() {
+    preview(null);
     if (_undone.isEmpty) {
       return;
     }
     final _WoImageStep step = _undone.removeLast();
-    step.edit._apply(image);
+    final WoImageRect? rect = step.rect;
+    if (rect == null) {
+      _image = step.edit._resized(image)!;
+    } else {
+      step.edit._apply(image);
+    }
     _done.add(step);
-    _notify(step.rect);
+    _notify(rect ?? image.bounds);
   }
 
   /// Whether the image differs from the one last saved (false again when
@@ -98,6 +169,8 @@ final class _WoImageStep {
   _WoImageStep(this.edit, this.rect, this.before);
 
   final WoImageEdit edit;
-  final WoImageRect rect;
+  // what it changed, and the pixels there before; null: the size of the
+  // image, [before] is the whole one
+  final WoImageRect? rect;
   final WoImage before;
 }

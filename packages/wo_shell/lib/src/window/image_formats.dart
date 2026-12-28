@@ -1,0 +1,35 @@
+// Images on the clipboard as files.
+
+import 'package:wx_dart/wx_dart.dart';
+
+/// PNG files on the clipboard of the system, null where wxDart has no such
+/// format or does not need it. In wxWidgets for Windows it is a format of its
+/// own: one made from the name "PNG" is not recognised when it is received.
+final WxDataFormat? woPngFormat = !wxUsesNative()
+    ? null
+    : wxIsMac()
+        ? WxDataFormat.fromId('public.png')
+        : wxIsMSW()
+            ? WxDataFormat(wxDF_PNG)
+            : null;
+
+/// The formats of image files on the clipboard, the best one first: their
+/// data is taken as it is (wxWidgets gives bitmaps only as pixels). In
+/// browsers, images are always PNG files.
+final List<WxDataFormat> woImageFormats = <WxDataFormat>[
+  if (wxUsesNative())
+    WxDataFormat.fromId(wxIsMac()
+        ? 'public.jpeg'
+        : wxIsMSW()
+            ? 'JFIF'
+            : 'image/jpeg'),
+  ?woPngFormat,
+];
+
+/// Whether [a] and [b] are the same format. Their names are compared only
+/// where the types do not tell: wxWidgets shows an error message for the name
+/// of a standard format.
+bool woIsSameFormat(WxDataFormat a, WxDataFormat b) {
+  if (a.getType() != b.getType()) return false;
+  return a.getType() != wxDF_PRIVATE || a.getId() == b.getId();
+}

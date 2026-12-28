@@ -4,6 +4,9 @@ import 'package:wo_image/wo_image.dart';
 
 /// What a drag with the mouse draws.
 enum WoPaintTool {
+  /// Nothing: selects a part of the image, or moves the selected one.
+  select,
+
   /// A straight line from where the mouse was pressed to where it was
   /// released.
   line,

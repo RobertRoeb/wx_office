@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 /// The clipboard format of formatted text: [WoFragment.toXml] in UTF-8.
@@ -55,19 +56,6 @@ enum WoTextFormats {
   /// from a browser has only its address.
   dropped,
 }
-
-// The names of image files on the clipboard, the best one first: their data
-// is taken as it is (wxWidgets gives bitmaps only as pixels). In
-// browsers, images are always PNG files.
-final List<WxDataFormat> _imageFormats = <WxDataFormat>[
-  if (wxUsesNative())
-    for (final String name in wxIsMac()
-        ? const <String>['public.jpeg', 'public.png']
-        : wxIsMSW()
-            ? const <String>['JFIF', 'PNG']
-            : const <String>['image/jpeg'])
-      WxDataFormat.fromId(name),
-];
 
 // Images Word puts beside the HTML in a temporary folder, the only files that
 // are read for HTML: it may come from any web page.
@@ -138,7 +126,7 @@ class WoTextReceiver {
   final WxFileDataObject _files = WxFileDataObject();
 
   final List<WxCustomDataObject> _imageFiles = <WxCustomDataObject>[
-    for (final WxDataFormat format in _imageFormats) WxCustomDataObject(format),
+    for (final WxDataFormat format in woImageFormats) WxCustomDataObject(format),
   ];
   late final WxBitmapDataObject _bitmap = WxBitmapDataObject(WxBitmap(1, 1));
 
@@ -149,10 +137,10 @@ class WoTextReceiver {
   bool get _isPicture {
     final WxDataFormat format = data.getReceivedFormat();
     return format.getType() == wxDF_BITMAP ||
-        _imageFormats.any((WxDataFormat image) => image.getId() == format.getId());
+        woImageFormats.any((WxDataFormat image) => woIsSameFormat(image, format));
   }
 
-  bool get _isFormatted => data.getReceivedFormat().getId() == woFragmentFormat.getId();
+  bool get _isFormatted => woIsSameFormat(data.getReceivedFormat(), woFragmentFormat);
 
   /// The formatted text, null if plain [text] was received, or if it cannot
   /// be read (see [otherFormats]). A picture for [WoTextFormats.picture].
@@ -189,9 +177,9 @@ class WoTextReceiver {
   }
 
   Future<WoFragment?> _readPicture() async {
-    final String id = data.getReceivedFormat().getId();
+    final WxDataFormat received = data.getReceivedFormat();
     for (int i = 0; i < _imageFiles.length; i++) {
-      if (_imageFormats[i].getId() != id) continue;
+      if (!woIsSameFormat(woImageFormats[i], received)) continue;
       final WoImageData? image = WoImageData.read(_imageFiles[i].getCustomData());
       if (image != null) return WoFragment.picture(image);
     }
