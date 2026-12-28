@@ -19,7 +19,8 @@ and the agents are described: they are the same.
 cd helper_mcp && mkdir -p build
 dart compile exe bin/wxoffice_mcp.dart -o build/wxoffice-mcp
 python3 ../helper/test_helper.py build/wxoffice-mcp      # (shared with the C++ program)
-python3 ../helper/test_setup.py build/wxoffice-mcp
+python3 ../helper/test_setup.py build/wxoffice-mcp       # macOS, Linux
+python ../helper/test_setup_windows.py build/wxoffice-mcp.exe
 ```
 
 It must be compiled: with `dart run` the program that is entered in the settings

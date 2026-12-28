@@ -89,6 +89,48 @@ String get _dataHome => Platform.isWindows
 // Where programs keep their settings, on Linux.
 String get _configHome => _linuxFolder('XDG_CONFIG_HOME', <String>['.config']);
 
+// The folders in [folder] whose names begin with [start], in any case.
+Iterable<String> _foldersIn(String folder, String start) {
+  try {
+    return <String>[
+      for (final FileSystemEntity entry in Directory(folder).listSync())
+        if (entry is Directory && entry.path.substring(folder.length + 1).toLowerCase().startsWith(start)) entry.path,
+    ]..sort();
+  } on FileSystemException {
+    return const <String>[];
+  }
+}
+
+// Where Claude Desktop keeps its settings. On Windows that depends on how it was
+// installed: as a package (MSIX) it has a folder of its own, in older versions
+// the private one that Windows gives a package in place of %APPDATA%. Folders of
+// an earlier installation may be left, so the one used last counts.
+String get _claudeDesktopFolder {
+  if (Platform.isLinux) return _join(<String>[_configHome, 'Claude']);
+  final String usual = _join(<String>[_dataHome, 'Claude']);
+  final String local = _variable('LOCALAPPDATA');
+  if (!Platform.isWindows || local.isEmpty) return usual;
+  final List<String> folders = <String>[
+    ..._foldersIn(_join(<String>[local, 'Claude-Data']), 'claude'),
+    for (final String package in _foldersIn(_join(<String>[local, 'Packages']), 'claude_'))
+      _join(<String>[package, 'LocalCache', 'Roaming', 'Claude']),
+    usual,
+  ];
+  String? found;
+  DateTime? last;
+  for (final String folder in folders) {
+    if (!_exists(folder)) continue;
+    // written each time Claude Desktop runs
+    final FileStat state = FileStat.statSync(_join(<String>[folder, 'Local State']));
+    final DateTime? used = state.type == FileSystemEntityType.notFound ? null : state.modified;
+    if (found == null || used != null && (last == null || used.isAfter(last))) {
+      found = folder;
+      last = used;
+    }
+  }
+  return found ?? usual;
+}
+
 String get _ownProgram => Platform.resolvedExecutable;
 
 // The program with this name, null if it is not found. A program started from
@@ -143,7 +185,7 @@ final List<_Agent> _agents = <_Agent>[
     'claude-desktop',
     'Claude Desktop',
     const JsonSettings(),
-    () => _join(<String>[Platform.isLinux ? _configHome : _dataHome, 'Claude', 'claude_desktop_config.json']),
+    () => _join(<String>[_claudeDesktopFolder, 'claude_desktop_config.json']),
   ),
   _Agent(
     'claude-code',

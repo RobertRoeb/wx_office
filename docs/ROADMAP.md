@@ -45,6 +45,13 @@ documents without losing anything, with identical layout in all three ports.
     The button that opens the list of all (table) styles did nothing.
   - ☐ 100 % is 25 % smaller in Native than in Flutter on a screen with 125 %.
   - ☐ The title of the window is not set in wxDart Flutter on Windows.
+- ☑ (2026-12-28) Agents on Windows: wxoffice did not find Claude Desktop. As a
+  package (MSIX) it keeps its settings in `%LOCALAPPDATA%\Claude-Data\claude_…`,
+  older ones in `%LOCALAPPDATA%\Packages\Claude_…`, not in `%APPDATA%\Claude`.
+  `wxoffice-mcp` now takes the folder of these that was used last. Users need not
+  change the settings for developers. New test for Windows:
+  `helper/test_setup_windows.py`. The helper read a document in wxDart Native on
+  Windows; ☐ not tried yet: Claude Desktop itself as the client.
 - ☑ (2026-12-27) Start window, wishes of the user:
   - "Delete all ..." in the dialog "Recover documents", with one question
     (only if there are several documents).

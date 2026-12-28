@@ -71,6 +71,7 @@ cd apps/office && dart tool/port.dart web   # or flutter, native; writes pubspec
 
 # the program for AI agents (agent_link_test.dart uses it if it is built):
 (cd helper_mcp && mkdir -p build && dart compile exe bin/wxoffice_mcp.dart -o build/wxoffice-mcp) && python3 helper/test_helper.py helper_mcp/build/wxoffice-mcp && python3 helper/test_setup.py helper_mcp/build/wxoffice-mcp
+#   on Windows helper/test_setup_windows.py in place of test_setup.py
 
 # tests of the app (PDF export), only with the Flutter port:
 cd apps/office && dart tool/port.dart flutter && flutter test   # PDF_OUT=DIR saves the PDFs; afterwards: dart tool/port.dart web

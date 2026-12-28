@@ -37,7 +37,7 @@ wxoffice-mcp --uninstall claude-desktop
 
 | Agent | How |
 | --- | --- |
-| `claude-desktop` | `claude_desktop_config.json` in macOS `~/Library/Application Support/Claude`, Windows `%APPDATA%\Claude`, Linux `~/.config/Claude` |
+| `claude-desktop` | `claude_desktop_config.json` in macOS `~/Library/Application Support/Claude`, Windows `%LOCALAPPDATA%\Claude-Data\claude_…` (installed as a package; older ones `%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming\Claude`) or `%APPDATA%\Claude`, the one used last, Linux `~/.config/Claude` |
 | `claude-code` | `claude mcp add --scope user`, since Claude Code changes its settings all the time. If `claude` is not found, `--status` has the command to type. |
 | `copilot` | `mcp-config.json` in `~/.copilot` (or `COPILOT_HOME`): for Copilot in VS Code and in the terminal |
 | `chatgpt` | `config.toml` in `~/.codex` (or `CODEX_HOME`): the ChatGPT app for the desktop and Codex share it. ChatGPT in a browser cannot start a program. |
