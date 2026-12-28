@@ -3276,6 +3276,21 @@ Best there before an AI works on important documents.
   account with credit at the provider and keeps the key in the browser, a
   hurdle for most. First step when it is taken up again: a small trial of 3,
   only with the tools that read, tested with Claude Code.
+- Agents on Android and iOS (looked up on the web on 2026-12-28, nothing tried
+  or built). The Claude app calls only remote MCP servers, from the cloud; no
+  way was found for it or ChatGPT to reach another app on the device, and a
+  helper program like `wxoffice-mcp` cannot be started by another app there.
+  1. Through the assistant of the system: AppFunctions on Android 16 and later
+     (Gemini, in October 2026 still a private preview; other agents need a
+     permission that is hardly given), App Intents on iOS (Siri, developer beta
+     in iOS 27.3; according to blogs, not checked with Apple). Needs code in
+     Kotlin and Swift that calls the commands; suits short tasks.
+  2. The chat pane with the key of the user, as in the browser.
+  3. The relay as in the browser. The system may suspend wxoffice as soon as
+     the user changes to the app of the agent, which cuts the connection.
+  4. Without a connection: share the .docx with the agent, open the result.
+  To be taken up when Google and Apple open 1 to all apps; first trial: make a
+  new document with a given text.
 - Agents: tried with Claude Code as the client (☑ Claude Desktop, 2026-12-28); two wxoffice that run
   at the same time (Windows, Linux: the one started last has the connection
   file); the helper program built and tried on Windows and Linux; registered in
