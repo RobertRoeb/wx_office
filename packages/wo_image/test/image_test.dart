@@ -15,6 +15,28 @@ void main() {
     expect(() => WoImage(0, 5), throwsA(isA<WoImageException>()));
   });
 
+  test('turned and mirrored', () {
+    final WoImage image = WoImage(3, 2)..fill(const WoImageRect(0, 0, 1, 1), red)..fill(const WoImageRect(2, 1, 1, 1), blue);
+    final WoImage right = image.turned(1);
+    expect((right.width, right.height), (2, 3));
+    expect((right.pixel(1, 0), right.pixel(0, 2)), (red, blue));
+    expect(image.turned(-1).pixel(0, 2), red);
+    expect(image.turned(2).pixel(2, 1), red);
+    expect(image.mirrored(horizontal: true).pixel(2, 0), red);
+    expect(image.mirrored(vertical: true).pixel(0, 1), red);
+    for (int q = 0; q < 4; q++) {
+      expect(image.mirrored(horizontal: true).turned(q).turned(-q).mirrored(horizontal: true).pixels, image.pixels);
+    }
+  });
+
+  test('JPEG', () {
+    final WoImage image = WoImage(16, 16, background: blue);
+    final img.Image read = img.decodeJpg(image.writeJpeg())!;
+    expect((read.width, read.height), (16, 16));
+    expect(read.getPixel(8, 8).b, greaterThan(245));
+    expect(read.getPixel(8, 8).r, lessThan(10));
+  });
+
   test('line of width 1 and 3, clipped at the border', () {
     final WoImage image = WoImage(10, 10);
     final WoImageHistory history = WoImageHistory(image);

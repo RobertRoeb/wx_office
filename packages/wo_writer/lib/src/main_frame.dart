@@ -33,6 +33,7 @@ import 'window/find_panel.dart';
 import 'window/link_dialog.dart';
 import 'window/margins_dialog.dart';
 import 'window/page_dialog.dart';
+import 'window/picture_editing.dart';
 import 'window/progress_panel.dart';
 import 'window/status_bar.dart';
 import 'window/table_size_dialog.dart';
@@ -201,6 +202,11 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   /// not called and nothing changes. Every way of closing or replacing a
   /// document goes through here.
   void _closeCurrentDocument(void Function() then) {
+    // first the pictures edited in the paint program: they are saved into it
+    if (_editedPictures.isNotEmpty) {
+      _editedPictures.first.finish(() => _closeCurrentDocument(then));
+      return;
+    }
     final WoDocumentSession session = _session;
     if (!session.isModified) {
       then();
@@ -277,6 +283,10 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     add('edit.paste');
     add('edit.paste_text');
     menu.appendSeparator();
+    if (isPictureSelected) {
+      add('picture.edit');
+      menu.appendSeparator();
+    }
     if (state.inLink) add('link.open');
     add('insert.link');
     if (state.inLink) add('link.remove');
@@ -445,6 +455,49 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     dialog.showModal((int ret, Object? _) {
       final WxFileStoreFile? file = ret == wxID_OK ? dialog.getStoreFile() : null;
       if (file != null) unawaited(_insertPicture(file));
+    });
+  }
+
+  // The pictures that are open in the paint program.
+  final List<WoPictureEditing> _editedPictures = <WoPictureEditing>[];
+
+  @override
+  bool get isPictureSelected => woEditImage != null && _document.selectedPicture != null;
+
+  @override
+  void editPicture() {
+    final WoTextPosition? at = _document.selectedPicture;
+    if (at == null) return;
+    for (final WoPictureEditing editing in _editedPictures) {
+      final WoTextPoint? place = editing.reference.find();
+      if (place != null && place.paragraph == at.paragraph && place.offset == at.offset) {
+        editing.show();
+        return;
+      }
+    }
+    final WoDocumentSession session = _session;
+    final Uint8List? bytes =
+        session.document.package.bytesOf(session.document.pictureAt(at.paragraph, at.offset)!.part);
+    final WoImageData? image = bytes == null ? null : WoImageData.read(bytes);
+    if (image == null) {
+      _refuse(woTr('Only PNG, JPEG, GIF and BMP images can be edited.'));
+      return;
+    }
+    final WoPictureEditing editing =
+        WoPictureEditing(session, WoPictureReference(session.document, at.paragraph, at.offset), image,
+            change: (void Function() change) {
+      if (isBeingDeleted() || !identical(session, _session)) throw const WoImageGoneException();
+      edit(change);
+    }, onClosed: (WoPictureEditing editing) {
+      _editedPictures.remove(editing);
+      if (isBeingDeleted()) return;
+      raise();
+      _document.setFocus();
+    });
+    _editedPictures.add(editing);
+    editing.open().then((_) {}, onError: (Object error) {
+      _editedPictures.remove(editing);
+      if (!isBeingDeleted()) _showError(woTr('The picture could not be opened.'), error);
     });
   }
 
@@ -1044,6 +1097,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
 
   Object _formatShown() => (
         hasSelection, // Cut and Copy
+        isPictureSelected,
         state.bullets,
         state.numbering,
         state.style,

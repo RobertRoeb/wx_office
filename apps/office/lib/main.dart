@@ -49,6 +49,7 @@ class WxOfficeApp extends WxApp {
         newDocument: () => _withPaint(() async => woNewPaintFrame().show()),
         openFile: (WxFileStoreFile file) => _withPaint(() => woOpenPaintFile(file)),
         openRecovered: (WoRecovered document) => _withPaint(() => woOpenRecoveredPaint(document))));
+    woEditImage = (WoEmbeddedImage image) => _withPaint(() => woOpenEmbeddedImage(image));
     if (woAgentLink.isPossible) {
       woAgentLink.createDocument = WxMainFrame.createForAgent;
       unawaited(woAgentLink.load());
@@ -92,7 +93,7 @@ class WxOfficeApp extends WxApp {
 
   // Runs [action] once the paint program is loaded (wxDart Web loads it
   // when it is first needed).
-  Future<void> _withPaint(Future<void> Function() action) {
+  Future<T> _withPaint<T>(Future<T> Function() action) {
     if (woPaintLoaded) return action();
     final Completer<void> loaded = Completer<void>();
     woLoadPaint(loaded.complete);

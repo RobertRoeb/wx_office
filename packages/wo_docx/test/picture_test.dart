@@ -60,6 +60,8 @@ WoDocument withPicture(Uint8List bytes, {String? description}) {
 }
 
 void main() {
+  _replaceTests();
+
   test('image headers', () {
     WoImageData read(Uint8List b) => WoImageData.read(b)!;
     final WoImageData a = read(png(30, 20, perMetre: 5669));
@@ -262,5 +264,72 @@ void main() {
       // the character itself is no picture
       expect((await woFragmentFromHtml('a\uFFFCb<img src="a.png">', loadImage: load))!.text, 'ab$woObjectCharacter');
     });
+  });
+}
+
+void _replaceTests() {
+  final WoImageData grey = WoImageData.read(png(20, 10))!;
+  final WoImageData dark = WoImageData.read(png(20, 10, grey: 10))!;
+
+  WoTextPoint insert(WoHistory history, int offset, WoImageData image) {
+    final WoParagraph p = history.document.paragraphs.first;
+    final WoTextPoint after = history.apply(WoInsertFragment(p, offset, WoFragment.picture(image))).caret;
+    return (paragraph: after.paragraph, offset: offset);
+  }
+
+  Uint8List shown(WoDocument d, int offset) =>
+      d.package.bytesOf(d.pictureAt(d.paragraphs.first, offset)!.part)!;
+
+  test('replacing the image of one of two equal pictures', () {
+    final WoDocument d = WoDocument.blank();
+    final WoHistory history = WoHistory(d);
+    history.apply(WoInsertText(d.paragraphs.first, 0, 'ab'));
+    insert(history, 1, grey);
+    insert(history, 3, grey);
+    expect(d.pictureAt(d.paragraphs.first, 0), isNull);
+    final WoPictureReference second = WoPictureReference(d, d.paragraphs.first, 3);
+    // text typed before it meanwhile
+    history.apply(WoInsertText(d.paragraphs.first, 0, 'xy'));
+    expect(second.find()!.offset, 5);
+    expect(second.replace(history.apply, dark), isNotNull);
+    expect(<Uint8List>[shown(d, 3), shown(d, 5)], <Uint8List>[grey.bytes, dark.bytes]);
+    history.undo();
+    expect(<Uint8List>[shown(d, 3), shown(d, 5)], <Uint8List>[grey.bytes, grey.bytes]);
+    expect(second.find()!.offset, 5);
+    history.redo();
+    final WoDocument read = WoDocument.read(d.save());
+    expect(<Uint8List>[shown(read, 3), shown(read, 5)], <Uint8List>[grey.bytes, dark.bytes]);
+    // deleted: the other one is not taken for it
+    history.apply(WoDeleteText((paragraph: d.paragraphs.first, offset: 5), (paragraph: d.paragraphs.first, offset: 6)));
+    expect(second.find(), isNull);
+    expect(second.replace(history.apply, grey), isNull);
+  });
+
+  test('a picture cut and pasted is found', () {
+    final WoDocument d = WoDocument.blank();
+    final WoHistory history = WoHistory(d);
+    history.apply(WoInsertText(d.paragraphs.first, 0, 'ab'));
+    final WoTextPoint at = insert(history, 0, grey);
+    final WoPictureReference reference = WoPictureReference(d, at.paragraph, 0);
+    final WoFragment cut = d.copyFragment(at, (paragraph: at.paragraph, offset: 1));
+    history.apply(WoDeleteText(at, (paragraph: at.paragraph, offset: 1)));
+    expect(reference.find(), isNull);
+    history.apply(WoInsertFragment(d.paragraphs.first, 2, cut));
+    expect(reference.find()!.offset, 2);
+  });
+
+  test('the size and the turn stay, other forms of the image go', () {
+    final WoDocument d = withPicture(jpeg(400, 300, orientation: 6));
+    final WoObject before = objectOf(d);
+    final XmlElement blip = d.package.xmlOf('word/document.xml').descendantElements
+        .firstWhere((XmlElement e) => e.name.local == 'blip');
+    blip.children.add(XmlDocument.parse('<a:extLst xmlns:a="${blip.name.namespaceUri}"/>').rootElement.copy());
+    final WoParagraph p = d.paragraphs.single;
+    d.apply(WoReplacePicture(p, p.text.indexOf(woObjectCharacter), dark));
+    final WoObject after = objectOf(d);
+    expect((after.width, after.height, after.picture!.rotation), (before.width, before.height, 90));
+    expect(d.package.bytesOf(after.picture!.part), dark.bytes);
+    expect(utf8.decode(WoDocument.read(d.save()).package.bytesOf('word/document.xml')!), isNot(contains('extLst')));
+    expect(() => d.apply(WoReplacePicture(d.paragraphs.single, 0, dark)), throwsA(isA<WoDocxException>()));
   });
 }

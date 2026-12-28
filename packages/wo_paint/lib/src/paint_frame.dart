@@ -1,6 +1,7 @@
 // The main window of the paint program: one image at a time.
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_image/wo_image.dart';
@@ -24,10 +25,17 @@ class WoImageSession {
   /// [recoveredName].
   WoImageSession.recovered(WoImage image, String recoveredName) : this._(null, image, null, recoveredName: recoveredName);
 
-  WoImageSession._(this.number, WoImage image, this.file, {this.recoveredName}) : history = WoImageHistory(image) {
+  /// The image of a document: it is saved into it.
+  WoImageSession.embedded(WoImage image, WoEmbeddedImage embedded) : this._(null, image, null, embedded: embedded);
+
+  WoImageSession._(this.number, WoImage image, this.file, {this.recoveredName, this.embedded})
+      : history = WoImageHistory(image) {
     // (no state of the history is saved)
     if (recoveredName != null) history.markSaved(-1);
   }
+
+  /// Where the image is if it is in a document, else null.
+  final WoEmbeddedImage? embedded;
 
   /// The name of a recovered image until it is saved, else null.
   final String? recoveredName;
@@ -48,16 +56,22 @@ class WoImageSession {
   WxFileStoreFile? file;
 
   /// The file name, or "Image 1" for a new image.
-  String get name => file?.name ?? recoveredName ?? woTr('Image {number}', args: <String, String>{'number': '$number'});
+  String get name =>
+      embedded?.name ??
+      file?.name ??
+      recoveredName ??
+      woTr('Image {number}', args: <String, String>{'number': '$number'});
 
   /// The name proposed when the image is saved under a new name.
-  String get fileName => file?.name ?? (name.toLowerCase().endsWith('.png') ? name : '$name.png');
+  String get fileName => embedded != null
+      ? '${woTr('Picture')}.png'
+      : file?.name ?? (name.toLowerCase().endsWith('.png') ? name : '$name.png');
 
   /// Whether it has changes that are not saved.
   bool get isModified => history.isModified;
 
   /// Whether this is a new image that was neither saved nor changed.
-  bool get isUntouchedNew => file == null && !isModified;
+  bool get isUntouchedNew => file == null && embedded == null && !isModified;
 }
 
 /// The window of the paint program: ribbon (File opens the backstage with
@@ -69,7 +83,11 @@ class WoImageSession {
 /// (the query `app=paint` makes the app start with an image), in place of
 /// the image in wxDart Flutter. When the last document window is closed, the start
 /// page comes back.
-class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHost {
+///
+/// With an image of a document ([openEmbedded]) Save puts it back there, Save
+/// as writes a copy, and New and Open are missing. On top of the window with
+/// the document where only one can be seen.
+class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHost, WoImageEditor {
   /// Creates a window with a new image of [width] × [height] pixels.
   WxPaintFrame({int width = defaultWidth, int height = defaultHeight})
       : this.withSession(WoImageSession.blank(width, height));
@@ -82,7 +100,7 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
     commands.addAll(woCreatePaintCommands(this));
     _view = WxPaintView(this, state, onPosition: _showPosition);
     // the ribbon after the view, so that the backstage is above it
-    _ribbon = WxMainRibbon(this, commands, woPaintRibbonTabs(state),
+    _ribbon = WxMainRibbon(this, commands, woPaintRibbonTabs(state, isEmbedded: isEmbedded),
         onError: showMessage, onClicked: (String command) => _view.setFocus());
     _buildBackstage();
     final WxPanel status = WxPanel(this, -1);
@@ -134,6 +152,9 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
 
   @override
   WoImageHistory get history => _session.history;
+
+  @override
+  bool get isEmbedded => _session.embedded != null;
 
   // ---- The image shown ----
 
@@ -264,8 +285,9 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
     backstage.addItem(backId, woTr('Back'), icon: wxArtBitmap('file.back', 24));
     bindRibbonBackstageItemClickedEvent((_) {}, backId);
     backstage.addSeparator();
-    for (final String command in _backstageCommands) {
-      if (command == 'file.save' || command == 'file.close') backstage.addSeparator();
+    final List<String> shown = isEmbedded ? _embeddedCommands : _backstageCommands;
+    for (final String command in shown) {
+      if (command == 'file.save' && !isEmbedded || command == 'file.close') backstage.addSeparator();
       addCommand(command,
           page: switch (command) {
             'file.new' => newList,
@@ -276,7 +298,7 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
     }
     final List<(int, String)> icons = <(int, String)>[
       (backId, 'file.back'),
-      for (int item = backId + 1; item < id; item++) (item, commands.find(_backstageCommands[item - backId - 1])?.icon ?? ''),
+      for (int item = backId + 1; item < id; item++) (item, commands.find(shown[item - backId - 1])?.icon ?? ''),
     ];
     _ribbon.addIconMaker(() {
       for (final (int item, String icon) in icons) {
@@ -296,6 +318,7 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
     'file.save_as',
     'file.close',
   ];
+  static const List<String> _embeddedCommands = <String>['file.save', 'file.save_as', 'file.close'];
 
   // ---- New, open, close ----
 
@@ -384,8 +407,61 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
     await session.backup.takeOver(recovered);
   }
 
+  /// Shows the image of a document in a new window; completes with an error if
+  /// it cannot be read.
+  static Future<WoImageEditor> openEmbedded(WoEmbeddedImage embedded) async {
+    final ({int quarterTurns, bool flipHorizontal, bool flipVertical}) shown = embedded.shown;
+    WoImage image = await _read(embedded.bytes);
+    if (shown.flipHorizontal || shown.flipVertical) {
+      image = image.mirrored(horizontal: shown.flipHorizontal, vertical: shown.flipVertical);
+    }
+    if (shown.quarterTurns != 0) image = image.turned(shown.quarterTurns);
+    return WxPaintFrame.withSession(WoImageSession.embedded(image, embedded))..show();
+  }
+
+  // PNG exactly, other formats as the platform reads them
+  static Future<WoImage> _read(Uint8List bytes) async {
+    if (bytes.length > 4 && bytes[0] == 0x89 && bytes[1] == 0x50) return WoImage.readPng(bytes);
+    final WxBitmap? bitmap = await wxLoadBitmapFromData(bytes);
+    final WxImage? pixels = bitmap == null || !await bitmap.waitUntilOk() ? null : await bitmap.convertToImage();
+    if (pixels == null) throw WoImageException('not an image that can be read');
+    return WoImage.fromRgba(pixels.getWidth(), pixels.getHeight(), pixels.getRGBA());
+  }
+
   @override
   void closeImage() => close();
+
+  @override
+  void saveAndClose() {
+    _save().then((bool saved) {
+      if (saved && !isBeingDeleted()) close();
+    });
+  }
+
+  // ---- WoImageEditor ----
+
+  @override
+  void showEditor() {
+    raise();
+    _view.setFocus();
+  }
+
+  // to be called when the window goes
+  final List<void Function()> _whenClosed = <void Function()>[];
+
+  @override
+  void finish(void Function() then) {
+    // (asked again while the question whether to save is shown)
+    if (_whenClosed.isEmpty) _whenClosed.add(then);
+    showEditor();
+    close();
+  }
+
+  // The user cancelled the question whether to save, or saving failed.
+  void _staysOpen() {
+    _whenClosed.clear();
+    woQuitCancelled();
+  }
 
   // ---- Saving ----
 
@@ -399,6 +475,8 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
   /// once it is written.
   Future<bool> _save({bool askForFile = false}) async {
     final WoImageSession session = _session;
+    final WoEmbeddedImage? embedded = session.embedded;
+    if (embedded != null && !askForFile) return _writeEmbedded(session, embedded);
     final WxFileStoreFile? known = askForFile ? null : session.file;
     if (known != null) {
       return _write(session, known);
@@ -418,6 +496,34 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
     return _write(session, named, newFile: true);
   }
 
+  // Puts the image into its document: a JPEG image as JPEG (as PNG a photo
+  // would be many times as large), all others as PNG.
+  bool _writeEmbedded(WoImageSession session, WoEmbeddedImage embedded) {
+    if (!session.isModified) return true;
+    final int savePoint = session.history.savePoint;
+    final ({int quarterTurns, bool flipHorizontal, bool flipVertical}) shown = embedded.shown;
+    try {
+      WoImage image = session.history.image;
+      if (shown.quarterTurns != 0) image = image.turned(-shown.quarterTurns);
+      if (shown.flipHorizontal || shown.flipVertical) {
+        image = image.mirrored(horizontal: shown.flipHorizontal, vertical: shown.flipVertical);
+      }
+      final bool isJpeg = embedded.bytes[0] == 0xFF && embedded.bytes[1] == 0xD8;
+      embedded.replace(isJpeg ? image.writeJpeg() : image.writePng());
+    } on WoImageGoneException {
+      _showError(woTr('The picture is not in the document any more.'),
+          woTr('With Save as you can keep the image in a file.'));
+      return false;
+    } on Object catch (e) {
+      _showError(woTr('{name} could not be saved.', args: <String, String>{'name': session.name}), e);
+      return false;
+    }
+    session.history.markSaved(savePoint);
+    _showTitle();
+    showMessage(woTr('The picture in the document has been changed.'));
+    return true;
+  }
+
   Future<bool> _write(WoImageSession session, WxFileStoreFile file, {bool newFile = false}) async {
     showMessage(woTr('Saving {name} ...', args: <String, String>{'name': file.name}));
     final int savePoint = session.history.savePoint;
@@ -428,11 +534,12 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
       _showError(woTr('{name} could not be saved.', args: <String, String>{'name': file.name}), e);
       return false;
     }
-    if (newFile) {
-      session.file = file;
-      unawaited(woRecentFiles.add(file));
+    if (newFile) unawaited(woRecentFiles.add(file));
+    // (of an image in a document the file is a copy)
+    if (session.embedded == null) {
+      if (newFile) session.file = file;
+      session.history.markSaved(savePoint);
     }
-    session.history.markSaved(savePoint);
     showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
     await woNoticeBrowserStorage(this, file.store);
     return true;
@@ -470,13 +577,13 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
           if (saved) {
             then();
           } else {
-            woQuitCancelled();
+            _staysOpen();
           }
         });
       } else if (ret == wxID_NO) {
         then();
       } else {
-        woQuitCancelled();
+        _staysOpen();
       }
     });
   }
@@ -521,12 +628,19 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
   // (the start page comes back after the last document window, before
   // this one goes)
   void _destroyFrame() {
+    // (at the end of the session it may be asked to close twice)
+    if (!_openFrames.contains(this)) return;
     _session.backup.end();
     _session.history.removeListener(_onImageChanged);
     _openFrames.remove(this);
     woRecentFiles.removeListener(_showRecent);
     woDocumentWindowClosed(this);
     destroy();
+    _session.embedded?.editorClosed();
+    // after the events of this window
+    for (final void Function() then in _whenClosed) {
+      Timer.run(then);
+    }
   }
 
   // ---- Keyboard ----

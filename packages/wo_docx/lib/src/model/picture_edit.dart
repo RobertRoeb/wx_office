@@ -1,0 +1,167 @@
+// Editing the image of a picture in the document, and finding the picture
+// again while its image is edited elsewhere.
+
+part of '../../wo_docx.dart';
+
+/// Shows [image] in the picture at [offset] of [paragraph] in place of its
+/// image. The picture keeps its size, its place, and how it is turned,
+/// mirrored and cropped. Other pictures with the same image keep theirs.
+/// Refused ([WoDocxException]) if there is no picture.
+///
+/// ```dart
+/// document.apply(WoReplacePicture(paragraph, 3, WoImageData.read(png)!));
+/// ```
+final class WoReplacePicture extends WoEdit {
+  /// Creates the edit.
+  const WoReplacePicture(this.paragraph, this.offset, this.image);
+
+  /// The paragraph.
+  final WoParagraph paragraph;
+
+  /// The place of the picture in the text (its [woObjectCharacter]).
+  final int offset;
+
+  /// The new image.
+  final WoImageData image;
+}
+
+/// The pictures in the text of a document.
+extension WoPictures on WoDocument {
+  /// The picture at [offset] of [paragraph], null if there is none.
+  WoPicture? pictureAt(WoParagraph paragraph, int offset) {
+    final XmlElement? element = _objectAt(paragraph._element, offset);
+    return element == null ? null : _objectPicture(element);
+  }
+
+  // The element with the object at [offset] of the paragraph [p].
+  XmlElement? _objectAt(XmlElement p, int offset) {
+    for (final (XmlElement run, int start) in _runsWithStarts(p)) {
+      int at = start;
+      if (offset < at || offset >= at + _lengthOf(run)) continue;
+      for (final XmlElement child in run.childElements) {
+        if (at == offset && WoRun._textOfElement(child) == woObjectCharacter) return child;
+        at += _lengthOf(child);
+      }
+    }
+    return null;
+  }
+
+  WoPicture? _objectPicture(XmlElement element) => switch (element.name.local) {
+        'drawing' || 'pict' || 'object' || 'AlternateContent' =>
+          WoRun._objectOf(this, element.name.local, element).picture,
+        _ => null,
+      };
+
+  WoChange _replacePicture(WoReplacePicture edit) {
+    final XmlElement p = edit.paragraph._element;
+    final WoPicture? picture = pictureAt(edit.paragraph, edit.offset);
+    if (picture == null) throw const WoDocxException('there is no picture');
+    final String part = _partOf(p);
+    final String id = _imageRelationship(part, edit.image);
+    // the ids of the image shown until now
+    final Set<String> old = <String>{
+      for (final WoRelationship r in package.relationshipsOf(part))
+        if (!r.isExternal && r.targetPart == picture.part) r.id,
+    };
+    return _record(edit, p, p, (List<XmlElement> working) {
+      final XmlElement object = _objectAt(working.first, edit.offset)!;
+      for (final XmlElement e in object.descendantElements.toList()) {
+        final bool blip = e.name.local == 'blip' && e.name.namespaceUri == _woNsA;
+        if (!blip && !(e.name.local == 'imagedata' && e.name.namespaceUri == _nsVml)) continue;
+        final XmlAttribute? shown = _attribute(e, blip ? 'embed' : 'id', woNsR);
+        if (shown == null || !old.contains(shown.value)) continue;
+        shown.value = id;
+        if (!blip) continue;
+        // the same image in other forms, which Word would show instead: the
+        // file it is linked to, an SVG image, the original of an effect
+        e.attributes.removeWhere((XmlAttribute a) => a.name.local == 'link' && a.name.namespaceUri == woNsR);
+        e.children.removeWhere((XmlNode n) => n is XmlElement && n.name.local == 'extLst');
+      }
+      return (working, (0, edit.offset), (0, edit.offset + 1));
+    });
+  }
+}
+
+/// A picture of a document that is to be found again after the document has
+/// changed: while its image is edited in another window.
+///
+/// ```dart
+/// final WoPictureReference reference = WoPictureReference(document, paragraph, offset);
+/// // later
+/// final WoTextPoint? at = reference.find();
+/// if (at != null) reference.replace(history.apply, image);
+/// ```
+final class WoPictureReference {
+  /// Refers to the picture at [offset] of [paragraph]; throws a
+  /// [WoDocxException] if there is none.
+  WoPictureReference(this.document, WoParagraph paragraph, int offset) {
+    final XmlElement? element = document._objectAt(paragraph._element, offset);
+    final WoPicture? picture = element == null ? null : document._objectPicture(element);
+    if (picture == null) throw const WoDocxException('there is no picture');
+    _parts.add(picture.part);
+    _id = _idOf(element!);
+    _paraId = paragraph.paraId;
+    _alone = _places().length == 1;
+  }
+
+  /// The document.
+  final WoDocument document;
+
+  // the images it has shown since then: undo brings an earlier one back
+  final Set<String> _parts = <String>{};
+  // its number (`wp:docPr`), which Word may have given twice
+  late final String? _id;
+  late final String? _paraId;
+  // whether no other picture showed the same image
+  late final bool _alone;
+
+  static String? _idOf(XmlElement element) {
+    for (final XmlElement e in element.descendantElements) {
+      if (e.name.local == 'docPr' && e.name.namespaceUri == WoRun._nsWp) return e.getAttribute('id');
+    }
+    return null;
+  }
+
+  // The pictures that show one of the images.
+  List<({WoTextPoint at, String? id})> _places() {
+    final List<({WoTextPoint at, String? id})> result = <({WoTextPoint at, String? id})>[];
+    for (final String part in document.storyParts) {
+      for (final XmlElement p in document.package.xmlOf(part).rootElement.descendantElements) {
+        if (!_isW(p, 'p') || p.ancestors.any((XmlNode a) => _isW(a, 'txbxContent'))) continue;
+        for (final (XmlElement run, int start) in _runsWithStarts(p)) {
+          int at = start;
+          for (final XmlElement child in run.childElements) {
+            final WoPicture? picture = document._objectPicture(child);
+            if (picture != null && _parts.contains(picture.part)) {
+              result.add((at: (paragraph: WoParagraph._(document, p), offset: at), id: _idOf(child)));
+            }
+            at += _lengthOf(child);
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /// Where the picture is now, null if it is not in the document any more.
+  WoTextPoint? find() {
+    final List<({WoTextPoint at, String? id})> places = _places();
+    bool same(({WoTextPoint at, String? id}) p) => _id != null && p.id == _id;
+    bool here(({WoTextPoint at, String? id}) p) => _paraId != null && p.at.paragraph.paraId == _paraId;
+    final ({WoTextPoint at, String? id})? found = places.where((p) => same(p) && here(p)).firstOrNull ??
+        places.where(same).firstOrNull ??
+        // cut and pasted, which gives it another number
+        (_alone && places.length == 1 ? places.single : null);
+    return found?.at;
+  }
+
+  /// Shows [image] in the picture with [apply] (that of a `WoHistory`);
+  /// returns null if the picture is not there any more.
+  WoChange? replace(WoChange Function(WoEdit edit) apply, WoImageData image) {
+    final WoTextPoint? at = find();
+    if (at == null) return null;
+    final WoChange change = apply(WoReplacePicture(at.paragraph, at.offset, image));
+    _parts.add(document.pictureAt(change.caret.paragraph, at.offset)!.part);
+    return change;
+  }
+}

@@ -192,6 +192,49 @@ final class WoImage {
     }
   }
 
+  /// A new image turned clockwise by [quarters] × 90° (negative: the other
+  /// way).
+  WoImage turned(int quarters) {
+    final int q = quarters % 4;
+    final Uint32List from = Uint32List.sublistView(pixels);
+    final Uint32List to = Uint32List(width * height);
+    int i = 0;
+    for (int y = 0; y < height; y++) {
+      for (int x = 0; x < width; x++) {
+        to[switch (q) {
+          1 => x * height + height - 1 - y,
+          2 => (height - 1 - y) * width + width - 1 - x,
+          3 => (width - 1 - x) * height + y,
+          _ => i,
+        }] = from[i];
+        i++;
+      }
+    }
+    return WoImage._(q.isOdd ? height : width, q.isOdd ? width : height, Uint8List.sublistView(to));
+  }
+
+  /// A new image mirrored left to right, top to bottom, or both.
+  WoImage mirrored({bool horizontal = false, bool vertical = false}) {
+    final Uint32List from = Uint32List.sublistView(pixels);
+    final Uint32List to = Uint32List(width * height);
+    int i = 0;
+    for (int y = 0; y < height; y++) {
+      final int row = (vertical ? height - 1 - y : y) * width;
+      for (int x = 0; x < width; x++) {
+        to[row + (horizontal ? width - 1 - x : x)] = from[i++];
+      }
+    }
+    return WoImage._(width, height, Uint8List.sublistView(to));
+  }
+
+  /// The image as a JPEG file: smaller than PNG for photos, but not exactly
+  /// the same pixels, and without transparency.
+  Uint8List writeJpeg({int quality = 95}) {
+    final img.Image image = img.Image.fromBytes(
+        width: width, height: height, bytes: pixels.buffer, numChannels: 4, order: img.ChannelOrder.rgba);
+    return img.encodeJpg(image, quality: quality);
+  }
+
   /// The image as a PNG file.
   Uint8List writePng() {
     final img.Image image = img.Image.fromBytes(

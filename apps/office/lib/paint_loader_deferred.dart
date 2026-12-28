@@ -30,6 +30,9 @@ WxFrame woNewPaintFrame([(int, int)? size]) =>
 /// See `WxPaintFrame.openFile`; the paint program must have been loaded.
 Future<void> woOpenPaintFile(WxFileStoreFile file) => paint.WxPaintFrame.openFile(file);
 
+/// See `WxPaintFrame.openEmbedded`; the paint program must have been loaded.
+Future<WoImageEditor> woOpenEmbeddedImage(WoEmbeddedImage image) => paint.WxPaintFrame.openEmbedded(image);
+
 /// See `WxPaintFrame.openRecovered`; the paint program must have been loaded.
 Future<void> woOpenRecoveredPaint(WoRecovered document) => paint.WxPaintFrame.openRecovered(document);
 

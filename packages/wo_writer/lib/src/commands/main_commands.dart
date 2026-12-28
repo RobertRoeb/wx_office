@@ -180,6 +180,13 @@ abstract interface class WoMainCommandHost {
   /// Asks for an image file and inserts it at the caret.
   void insertPictureFromFile();
 
+  /// Whether a picture alone is selected that [editPicture] can open.
+  bool get isPictureSelected;
+
+  /// Opens the image of the selected picture in the paint program, which puts
+  /// it back when it is saved.
+  void editPicture();
+
   /// Character formatting: gives the selected text [format]; with nothing
   /// selected, the text typed next.
   void formatCharacters(WoCharacterFormat format);
@@ -899,6 +906,13 @@ class _MainCommandFactory {
             codec: const WoStringParamCodec('source', description: 'file; url is not implemented yet'),
             execute: (String source) =>
                 source == 'file' ? host.insertPictureFromFile() : _notImplemented(woTrMark('Picture'))),
+        WoSimpleCommand(
+            id: 'picture.edit',
+            use: WoCommandUse.user,
+            label: woTrMark('Edit picture'),
+            icon: 'insert.edit_picture',
+            execute: host.editPicture,
+            isEnabled: () => host.isPictureSelected),
         todoString('insert.shape', woTrMark('Shape'), 'kind', icon: 'insert.shape'),
         todoString('insert.chart', woTrMark('Chart'), 'kind', icon: 'insert.chart'),
         WoSimpleCommand(

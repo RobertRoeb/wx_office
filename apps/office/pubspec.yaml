@@ -29,6 +29,8 @@ dev_dependencies:
     sdk: flutter
   wo_docx:
     path: ../../packages/wo_docx
+  wo_image:
+    path: ../../packages/wo_image
   wo_layout:
     path: ../../packages/wo_layout
   # for tool/app_icons.dart

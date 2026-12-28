@@ -14,6 +14,12 @@ abstract interface class WoPaintCommandHost {
   /// The image shown and its undo history.
   WoImageHistory get history;
 
+  /// Whether the image is in a document: Save puts it there.
+  bool get isEmbedded;
+
+  /// Saves the image, then closes the window.
+  void saveAndClose();
+
   /// File commands, as in the word processor.
   void newImage();
   void openImage();
@@ -38,6 +44,7 @@ abstract interface class WoPaintCommandHost {
 /// | --- | --- |
 /// | `file.new`, `file.open`, `file.save`, `file.save_as`, `file.close` | the image file (PNG) |
 /// | `file.open_in_tab` | open an image in a new browser tab (wxDart Web) |
+/// | `file.save_and_close` | puts the image into its document and goes back there |
 /// | `edit.undo`, `edit.redo` | the history of the image |
 /// | `paint.line`, `paint.rectangle`, `paint.filled_rectangle` | choose the tool |
 /// | `paint.colour` | the colour (`colour`: `#rrggbb`) |
@@ -61,24 +68,28 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         label: woTrMark('New image'),
         icon: 'file.new',
         shortcut: const WoShortcut('N', primary: true),
-        execute: host.newImage),
+        execute: host.newImage,
+        isEnabled: () => !host.isEmbedded),
     WoSimpleCommand(
         id: 'file.open',
         label: woTrMark('Open'),
         icon: 'file.open',
         shortcut: const WoShortcut('O', primary: true),
-        execute: host.openImage),
+        execute: host.openImage,
+        isEnabled: () => !host.isEmbedded),
     WoSimpleCommand(
         id: 'file.open_in_tab',
         label: woTrMark('Open in a new tab'),
         icon: 'file.open',
-        execute: host.openInNewTab),
+        execute: host.openInNewTab,
+        isEnabled: () => !host.isEmbedded),
     WoCommand<String>(
         id: 'file.open_recent',
         label: woTrMark('Open recent'),
         icon: 'file.recent',
         codec: const WoStringParamCodec('path'),
-        execute: host.openRecent),
+        execute: host.openRecent,
+        isEnabled: () => !host.isEmbedded),
     WoSimpleCommand(
         id: 'file.save',
         label: woTrMark('Save'),
@@ -97,6 +108,11 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         icon: 'file.close',
         shortcut: const WoShortcut('W', primary: true),
         execute: host.closeImage),
+    WoSimpleCommand(
+        id: 'file.save_and_close',
+        label: woTrMark('Save and close'),
+        icon: 'file.save',
+        execute: host.saveAndClose),
     WoSimpleCommand(
         id: 'edit.undo',
         label: woTrMark('Undo'),
@@ -135,9 +151,14 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
   ];
 }
 
-/// The ribbon of a paint window.
-List<WoRibbonTab> woPaintRibbonTabs(WoPaintState state) => <WoRibbonTab>[
+/// The ribbon of a paint window. [isEmbedded]: for an image in a document,
+/// with a button that goes back there.
+List<WoRibbonTab> woPaintRibbonTabs(WoPaintState state, {bool isEmbedded = false}) => <WoRibbonTab>[
       WoRibbonTab(woTrMark('Home'), <WoRibbonGroup>[
+        if (isEmbedded)
+          WoRibbonGroup(
+              woTrMark('Document'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('file.save_and_close')]),
+              icon: 'file.save'),
         WoRibbonGroup(
             woTrMark('Undo'),
             const WoRibbonTools(<List<WoRibbonButton>>[

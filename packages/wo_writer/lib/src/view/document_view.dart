@@ -1316,8 +1316,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     return true;
   }
 
-  // Whether [position] is in the selection (not at its ends).
-  bool _inSelection(WoTextPosition position) {
+  // Whether [position] is in the selection (not at its ends; with
+  // [character] whether the character after it is).
+  bool _inSelection(WoTextPosition position, {bool character = false}) {
     final WoTextMap? map = _map;
     final WoTextPosition? caret = _caret;
     final WoTextPosition? anchor = _anchor;
@@ -1327,7 +1328,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final bool forward = map.compare(anchor, caret) <= 0;
     final WoTextPosition start = forward ? anchor : caret;
     final WoTextPosition end = forward ? caret : anchor;
-    return map.compare(start, position) < 0 && map.compare(position, end) < 0;
+    return map.compare(start, position) < (character ? 1 : 0) && map.compare(position, end) < 0;
   }
 
   void _cancelTextDrag() {
@@ -1550,6 +1551,11 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     // the drag of the first click ends here
     _endDrag();
     if (_followNote(hit, event.getPosition())) return;
+    if (_selectPicture(event.getPosition())) {
+      _cancelTextDrag();
+      onCommand?.call('picture.edit');
+      return;
+    }
     _selectWord(map, hit);
   }
 
@@ -1572,8 +1578,12 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final bool touch = wxTheApp.isTouch();
     // (on a phone the focus would open the on-screen keyboard)
     if (!touch) setFocus();
-    if (map != null && hit != null && !_inSelection(hit)) {
-      if (touch) {
+    // (the nearest place in the text may be behind the picture)
+    final WoTextPosition? picture = hit == null ? null : _pictureAt(event.getPosition());
+    if (map != null && hit != null && !_inSelection(picture ?? hit, character: picture != null)) {
+      if (picture != null) {
+        _selectPicture(event.getPosition());
+      } else if (touch) {
         _selectWord(map, hit);
       } else {
         _caret = hit;
@@ -2017,6 +2027,16 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// are not drawn any more.
   void dropPictures() => _pictures = null;
 
+  /// The place of the picture that is selected alone, null if there is none.
+  WoTextPosition? get selectedPicture {
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    if (_document == null || caret == null || anchor == null || caret.paragraph != anchor.paragraph) return null;
+    if ((caret.offset - anchor.offset).abs() != 1) return null;
+    final WoTextPosition start = caret.offset < anchor.offset ? caret : anchor;
+    return _document!.pictureAt(start.paragraph, start.offset) == null ? null : start;
+  }
+
   /// The image of the picture that is selected alone, if it is shown whole
   /// and upright, else null.
   WxBitmap? get selectedBitmap {
@@ -2038,17 +2058,24 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   // Selects the picture at [point] (as Word does); false if there is none.
   bool _selectPicture(WxPoint point) {
-    final (int index, int x, int y)? at = _pagePoint(point);
+    final WoTextPosition? at = _pictureAt(point);
     if (at == null) return false;
+    _anchor = at;
+    _caret = WoTextPosition(at.paragraph, at.offset + 1);
+    _goalX = null;
+    _caretMoved(scroll: false);
+    return true;
+  }
+
+  // The place in the text of the picture at [point], null if there is none.
+  WoTextPosition? _pictureAt(WxPoint point) {
+    final (int index, int x, int y)? at = _pagePoint(point);
+    if (at == null) return null;
     for (final ({WoParagraph paragraph, WoLayoutBox box, int x, int y}) p in _picturesOn(at.$1)) {
       if (at.$2 < p.x || at.$2 >= p.x + p.box.width || at.$3 < p.y || at.$3 >= p.y + p.box.objectHeight) continue;
-      _anchor = WoTextPosition(p.paragraph, p.box.start);
-      _caret = WoTextPosition(p.paragraph, p.box.start + 1);
-      _goalX = null;
-      _caretMoved(scroll: false);
-      return true;
+      return WoTextPosition(p.paragraph, p.box.start);
     }
-    return false;
+    return null;
   }
 
   void _fillRects(WxGraphicsContext gc, WxColour colour, Iterable<WoSelectionRect> rects, double left, double top) {

@@ -45,6 +45,7 @@ const Map<String, ({int grid, String body})> woIcons = <String, ({int grid, Stri
   'insert.breaks': (grid: 32, body: r'''<path d="M8.5 12.5v-9h15v9 M8.5 19.5v9h15v-9"/><path d="M4 16h24" stroke="#3d7dca" stroke-dasharray="2 2"/>'''),
   'insert.table': (grid: 32, body: r'''<path d="M4.5 6.5h23v6h-23z" fill="#3d7dca" fill-opacity="0.35" stroke="none"/><path d="M4.5 6.5h23v19h-23z M4.5 12.5h23M4.5 18.5h23M12.5 6.5v19M20.5 6.5v19"/>'''),
   'insert.picture': (grid: 32, body: r'''<path d="M3.5 6.5h25v19h-25z"/><path d="M3.5 23.5l7-8 5 5 4-4 9 8" stroke="#3d7dca"/><path d="M23.5 11.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" fill="#f2c14e"/>'''),
+  'insert.edit_picture': (grid: 32, body: r'''<path d="M17 25.5h-13.5v-19h25v7"/><path d="M3.5 21.5l6-7 5 5 3-3" stroke="#3d7dca"/><path d="M23.5 11.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" fill="#f2c14e"/><path d="M19.5 28.5l1-4 7.5-7.5 3 3-7.5 7.5z" fill="#3d7dca" fill-opacity="0.35"/>'''),
   'insert.shape': (grid: 32, body: r'''<path d="M27.5 12a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0z" fill="#3d7dca" fill-opacity="0.35"/><path d="M4.5 12.5h13v13h-13z"/>'''),
   'insert.chart': (grid: 32, body: r'''<path d="M7 16h4v11H7z M14 9h4v18h-4z M21 13h4v14h-4z" fill="#3d7dca" stroke="none"/><path d="M4.5 27.5h23"/>'''),
   'insert.comment': (grid: 32, body: r'''<path d="M4.5 6.5h23v14h-12l-6 5v-5h-5z"/><path d="M9.5 11.5h13M9.5 15.5h9" stroke="#3d7dca"/>'''),

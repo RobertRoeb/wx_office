@@ -2953,11 +2953,36 @@ Split into steps on 2026-12-23; the order may change.
     - Limits: not on the ribbon and the status bar; Flutter takes no files
       from outside; files copied in the file manager cannot be pasted.
 
-- ☐ M9.7 Edit an embedded picture with the paint program (goal of the user,
-  2026-12-28): from the selected picture into WoPaint, and back into the
-  document as one change that can be undone. To be decided: in a window of its
-  own or in place, and in the single-window model. The paint program reads and
-  writes PNG only; the document may have JPEG and others.
+- ☑ M9.7 Edit an embedded picture with the paint program (goal of the user,
+  2026-12-28)
+    - Double click on a picture, Edit picture in the context menu or in
+      Insert > Illustrations (`picture.edit`): the image opens in a paint
+      window of its own (decided by the user). Save puts it back into the
+      document, as one step that can be undone; Save and close goes back
+      there. New and Open are missing in that window, Save as writes a copy.
+    - Where only one window can be seen (Web, phones) the paint program is
+      on top of the document until it is closed.
+    - `WoReplacePicture`: a new image for one picture; size, turn, mirroring
+      and cropping stay, and other pictures with the same image keep it.
+      `WoPictureReference` finds the picture again after changes of the
+      document. If it is gone, a message says so and the image stays in the
+      paint program, to be saved as a file.
+    - The writer does not know the paint program: `woEditImage`,
+      `WoEmbeddedImage` and `WoImageEditor` of wo_shell, set in `main.dart`.
+    - A turned or mirrored picture is edited as it is shown and saved as it
+      was. JPEG stays JPEG (quality 95, each saving loses a little), all
+      others become PNG; of an animated GIF one picture is left.
+    - Closing the document closes the paint windows of its pictures first,
+      which ask whether to save.
+    - A right click on a picture selects it (it set the caret beside it).
+    - Tests: `picture_test.dart` of wo_docx, `image_test.dart`,
+      `edit_picture_test.dart`. Checked in Native on Windows (by a program)
+      and in Web (Chromium, with the mouse). Not tested: macOS, Linux, a
+      phone, transparent images on the screen of the paint program, Quit
+      while a picture is edited.
+    - Limits: a cropped picture is shown whole; one turned by another angle
+      than 90° is edited upright; EMF, WMF, SVG and TIFF cannot be edited; the paint
+      program still has only lines and rectangles, and no zoom.
 - ☐ Later the same for inserted drawings (vector graphics).
 
 ## M9b
@@ -3265,7 +3290,7 @@ A large project of its own (2026-12-24, by the user), after the comments:
 show insertions and deletions, record them while editing, accept and reject.
 Best there before an AI works on important documents.
 Split into steps on 2026-12-28; the order may change. After M14.1 it goes on
-with M9 (M9.6, then M9.7), decided by the user.
+with M9 (M9.6, then M9.7, both done), decided by the user.
 
 - ☑ M14.1 Read and show the changes of a document (2026-12-28)
   - `wo_docx/lib/src/model/revision.dart`: `WoRevision` (kind, author, date),
