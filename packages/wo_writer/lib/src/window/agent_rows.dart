@@ -74,12 +74,13 @@ class WxAgentRows {
     final WxStaticText title = WxStaticText(_parent, -1, program.name, size: const WxSize(120, -1));
     final int? width = _width;
     final WxStaticText state =
-        WxStaticText(_parent, -1, '', size: WxSize(width == null ? 160 : width - 120 - 8 - _buttonWidth, -1));
+        WxStaticText(_parent, -1, '', size: WxSize(width == null ? 165 : width - 120 - 8 - _buttonWidth, -1));
     final WxButton button = WxButton(_parent, id, woTr('Set up'), size: WxSize(_buttonWidth, -1));
     button.bindButtonEvent((_) => _pressed(program.id), id);
     final WxBoxSizer row = WxBoxSizer(wxHORIZONTAL);
     row.add(title, flag: wxALIGN_CENTER_VERTICAL);
-    row.add(state, proportion: 1, flag: wxALIGN_CENTER_VERTICAL | wxRIGHT, border: 8);
+    // (the button is next to the state, not at the right of a wide window)
+    row.add(state, flag: wxALIGN_CENTER_VERTICAL | wxRIGHT, border: 8);
     row.add(button, flag: wxALIGN_CENTER_VERTICAL);
     sizer.addSizer(row, flag: wxEXPAND | wxTOP, border: 6);
     _rows[program.id] = (state, button);

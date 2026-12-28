@@ -147,7 +147,7 @@ class _WxCloudSettings extends _WxSettingsGroup {
     final WxButton button = WxButton(this, id, woTr('Connect'), size: const WxSize(110, -1));
     final WxBoxSizer row = WxBoxSizer(wxHORIZONTAL);
     row.add(WxStaticText(this, -1, name, size: const WxSize(120, -1)), flag: wxALIGN_CENTER_VERTICAL);
-    row.add(state, proportion: 1, flag: wxALIGN_CENTER_VERTICAL | wxRIGHT, border: 8);
+    row.add(state, flag: wxALIGN_CENTER_VERTICAL | wxRIGHT, border: 8);
     row.add(button, flag: wxALIGN_CENTER_VERTICAL);
     sizer.addSizer(row, flag: wxEXPAND | wxLEFT | wxRIGHT | wxTOP, border: _border);
 
