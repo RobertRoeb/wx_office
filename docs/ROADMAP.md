@@ -63,7 +63,11 @@ documents without losing anything, with identical layout in all three ports.
   `wxoffice-mcp` now takes the folder of these that was used last. Users need not
   change the settings for developers. New test for Windows:
   `helper/test_setup_windows.py`. The helper read a document in wxDart Native on
-  Windows; ☐ not tried yet: Claude Desktop itself as the client.
+  Windows; ☑ tried by the user with Claude Desktop itself as the client.
+- ☑ (2026-12-28) Agents that may only read: every other command is refused, also
+  through `run_command` (tried with all of them in wxDart Native on Windows; the
+  document stayed the same). `find_command` and `run_command` are not offered
+  then, since there is nothing for them.
 - ☑ (2026-12-27) Start window, wishes of the user:
   - "Delete all ..." in the dialog "Recover documents", with one question
     (only if there are several documents).
@@ -3247,7 +3251,7 @@ Best there before an AI works on important documents.
   3. WebMCP (`document.modelContext`): the page offers its tools to the agent
      of the browser. As of 2026-12 an origin trial in Chrome with a changing
      interface and hardly an agent that uses it.
-- Agents: tried with Claude Code or Claude Desktop as the client; two wxoffice that run
+- Agents: tried with Claude Code as the client (☑ Claude Desktop, 2026-12-28); two wxoffice that run
   at the same time (Windows, Linux: the one started last has the connection
   file); the helper program built and tried on Windows and Linux; registered in
   the agent registry of Windows (needs an MSIX package)

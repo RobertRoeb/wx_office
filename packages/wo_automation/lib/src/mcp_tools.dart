@@ -19,7 +19,8 @@ abstract interface class WoAgentWindow {
 ///
 /// The commands `doc.…` and `file.…` that return data are tools of their own
 /// (`doc.find` is `doc_find`: names of tools have no dots). All others are
-/// reached with `find_command` and `run_command`, so that the list stays short.
+/// reached with `find_command` and `run_command`, so that the list stays short;
+/// these two are left out if the level allows no other command (reading only).
 /// With several windows a tool needs the parameter `window`, see
 /// `list_windows`; it is never guessed.
 ///
@@ -83,22 +84,24 @@ class WoMcpTools {
       for (final WoCommand<Object> command in _own(windows.first))
         _tool(_toolName(command), command.description.isEmpty ? command.label : command.description,
             schema: command.codec.jsonSchema, readOnly: command.isReadOnly, own: windows.first),
-      _tool('find_command', 'Finds commands of the ribbon and the keyboard by a part of their id or description, e.g. "bold", "table"',
-          schema: _schemaOf(const <WoParamSpec>[WoParamSpec('text', WoParamType.string, description: 'Empty for all commands')]),
-          readOnly: true),
-      _tool(
-          'run_command',
-          'Runs a command from find_command. Most work on the selection: use doc_select before, or better '
-              'one of the doc_ tools, which leave the selection of the user alone',
-          schema: <String, Object?>{
-            'type': 'object',
-            'properties': <String, Object?>{
-              'command': <String, Object?>{'type': 'string', 'description': 'The id, e.g. "format.bold"'},
-              'parameters': <String, Object?>{'type': 'object', 'description': 'As find_command describes them'},
-            },
-            'required': <String>['command'],
-            'additionalProperties': false,
-          }),
+      if (_hasOthers(windows.first)) ...<Map<String, Object?>>[
+        _tool('find_command', 'Finds commands of the ribbon and the keyboard by a part of their id or description, e.g. "bold", "table"',
+            schema: _schemaOf(const <WoParamSpec>[WoParamSpec('text', WoParamType.string, description: 'Empty for all commands')]),
+            readOnly: true),
+        _tool(
+            'run_command',
+            'Runs a command from find_command. Most work on the selection: use doc_select before, or better '
+                'one of the doc_ tools, which leave the selection of the user alone',
+            schema: <String, Object?>{
+              'type': 'object',
+              'properties': <String, Object?>{
+                'command': <String, Object?>{'type': 'string', 'description': 'The id, e.g. "format.bold"'},
+                'parameters': <String, Object?>{'type': 'object', 'description': 'As find_command describes them'},
+              },
+              'required': <String>['command'],
+              'additionalProperties': false,
+            }),
+      ],
     ];
   }
 
@@ -142,6 +145,10 @@ class WoMcpTools {
       command is WoDataCommand && (command.id.startsWith('doc.') || command.id.startsWith('file.'));
 
   Iterable<WoCommand<Object>> _own(WoAgentWindow window) => window.commands.commandsFor(_grant().access).where(_isOwn);
+
+  // Whether there is something for find_command and run_command.
+  bool _hasOthers(WoAgentWindow window) =>
+      window.commands.commandsFor(_grant().access).any((WoCommand<Object> command) => !_isOwn(command));
 
   // ---- Calls ----
 

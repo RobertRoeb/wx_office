@@ -76,6 +76,8 @@ void main() {
     expect(names().where((String n) => n.contains('bold')), isEmpty);
     grant = WoGrant.read;
     expect(names(), isNot(contains('doc_insert_text')));
+    // nothing for them to find or run
+    expect(names(), isNot(anyOf(contains('find_command'), contains('run_command'))));
     grant = const WoGrant(WoAccess.files);
     expect(names(), contains('file_save_to'));
     // names that all agents accept, and schemas that are JSON
