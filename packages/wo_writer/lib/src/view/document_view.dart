@@ -705,6 +705,19 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     showPage(index + 1);
   }
 
+  /// Shows the tracked changes of the document, or the text as if all of them
+  /// had been accepted.
+  void showRevisions({bool show = true}) {
+    if (show == _showRevisions) return;
+    _showRevisions = show;
+    if (_document == null) return;
+    _layoutDocument(firstSlice: _editSliceMilliseconds);
+    _caretMoved();
+    refresh();
+  }
+
+  bool _showRevisions = true;
+
   /// Marks places in the text: those of each paragraph in [matches] (what a
   /// search has found), none with null. Paragraphs that are changed lose
   /// their marks.
@@ -733,7 +746,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoHyphenation? hyphenation = WoHyphenation.of(document,
         (String language) => WxBundledResources.hyphenatorFor(language, () => _onPatternsLoaded(document)));
     _hyphenation = hyphenation;
-    final WoLayoutJob job = WoLayoutJob(document, hyphenation: hyphenation, reuse: reuse ? _job : null);
+    final WoLayoutJob job = WoLayoutJob(document, hyphenation: hyphenation, reuse: reuse ? _job : null, showRevisions: _showRevisions);
     _job = job;
     _map = null;
     _pageTops.clear();
@@ -819,7 +832,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     for (int i = from; i < pages.length; i++) {
       final WoPage page = pages[i];
       for (final WoPlacedLine placed in page.contents.expand((WoPlacedContent c) => c.lines)) {
-        for (final WoLayoutBox box in placed.line.boxes) {
+        for (final WoLayoutBox box in <WoLayoutBox>[...placed.line.boxes, ?placed.line.trackedMark]) {
           if (box.kind != WoBoxKind.text && box.kind != WoBoxKind.hyphen) continue;
           final String? file = WxBundledResources.fontFile(box.metrics.family,
               bold: box.format.bold || box.metrics.bold, italic: box.format.italic || box.metrics.italic);

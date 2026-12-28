@@ -1913,6 +1913,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     _ribbon.bar.showPanels(state.alwaysShowToolbar);
     layout();
     _document.showMarginMarks(show: state.marginMarks);
+    _document.showRevisions(show: state.trackedChanges);
     _document.setZoom(state.zoom);
   }
 

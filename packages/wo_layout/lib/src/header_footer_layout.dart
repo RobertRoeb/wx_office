@@ -50,9 +50,11 @@ class _SectionPages {
 }
 
 class _HeaderFooterLayouter {
-  _HeaderFooterLayouter(this.document, this._plainLayoutOf, this._reuse, this.expectedPages);
+  _HeaderFooterLayouter(this.document, this._plainLayoutOf, this._reuse, this.expectedPages, {required this.showRevisions});
 
   final WoDocument document;
+
+  final bool showRevisions;
 
   // The layout of a paragraph without page number fields.
   final WoParagraphLayout Function(WoParagraph, int, {bool inTable}) _plainLayoutOf;
@@ -154,7 +156,7 @@ class _HeaderFooterLayouter {
               old.frame == WoParagraphFrame.of(document, paragraph, old.format, width, previous: previous, next: next)
           ? old
           : woLayoutDocumentParagraph(document, paragraph, width,
-              inTable: inTable, pageNumbers: key.numbers, previous: previous, next: next);
+              inTable: inTable, pageNumbers: key.numbers, previous: previous, next: next, showRevisions: showRevisions);
     }
 
     final _TableLayouter tables = _TableLayouter(

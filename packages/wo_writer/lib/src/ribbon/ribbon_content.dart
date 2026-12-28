@@ -486,6 +486,8 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
               WoRibbonButton('review.delete'),
               WoRibbonButton('review.pane'),
             ])),
+        WoRibbonGroup(
+            woTrMark('Changes'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('review.show_changes')])),
       ]),
 
       // ---------------------------------------------------------------- View

@@ -2896,8 +2896,7 @@ Split into steps on 2026-12-23; the order may change.
     - Limits: links give only their text; number formats
       and first numbers of lists are not read; Flutter: HTML only within
       the program.
-- ☐ M9.4 RTF (`WxCustomDataObject`: `public.rtf`, `Rich Text Format`,
-  `text/rtf`).
+- M9.4 RTF: moved to "Later" (2026-12-28, by the user).
 - ☑ M9.5 Images (2026-12-23): pictures are shown, copied and pasted, and
   inserted from files. Until now they were grey placeholders. Dropping them
   into the document needs the drop target of M9.2 (files: M9.6).
@@ -2936,6 +2935,13 @@ Split into steps on 2026-12-23; the order may change.
 - ☐ M9.6 Files dropped on the window: images into the text; documents open in a new window, or here if the
   document is new and empty.
   (The start page has a field for it, 2026-12-24.)
+
+- ☐ M9.7 Edit an embedded picture with the paint program (goal of the user,
+  2026-12-28): from the selected picture into WoPaint, and back into the
+  document as one change that can be undone. To be decided: in a window of its
+  own or in place, and in the single-window model. The paint program reads and
+  writes PNG only; the document may have JPEG and others.
+- ☐ Later the same for inserted drawings (vector graphics).
 
 ## M9b
 - Evaluate free floating images, how to attach image to either page or text.
@@ -3241,8 +3247,43 @@ Order decided on 2026-12-24, by the user.
 A large project of its own (2026-12-24, by the user), after the comments:
 show insertions and deletions, record them while editing, accept and reject.
 Best there before an AI works on important documents.
+Split into steps on 2026-12-28; the order may change. After M14.1 it goes on
+with M9 (M9.6, then M9.7), decided by the user.
+
+- ☑ M14.1 Read and show the changes of a document (2026-12-28)
+  - `wo_docx/lib/src/model/revision.dart`: `WoRevision` (kind, author, date),
+    `paragraph.trackedRuns` (also the deleted runs), `paragraph.trackedMark`,
+    `paragraph.hasTrackedFrame`, `document.revisionAuthorIndex()`. Deleted text
+    is still no part of `WoParagraph.text`, so all offsets, the search and the
+    commands of programs stay as they are.
+  - `wo_layout`: `showRevisions` of `WoLayoutJob` and `woLayoutDocument` (off
+    unless asked for). Deleted text gets boxes of length 0
+    (`WoLayoutBox.isDeleted`): the caret goes over it, a click into it goes to
+    its place. Without the setting the layout is as before.
+  - Shown as in Word: inserted text underlined, deleted text struck through,
+    in a colour for each author; moved text green with two lines; a grey bar
+    beside every line with a change, also for changed formatting and for
+    inserted or deleted table rows; ¶ where a paragraph mark was inserted or
+    deleted. In headers, footers and notes, too, and in the PDF as in the view.
+  - Review > Show changes (`review.show_changes`), on at first: off shows the
+    text as if all changes had been accepted.
+  - Limits: paragraphs with a deleted mark are not joined when the changes are
+    hidden; deleted note references and floating pictures are not shown; who
+    changed something and when is not shown yet (with M14.2); where a
+    paragraph goes on in a column of another width, deleted text right at the
+    break is left out. Editing in a document with changes is not recorded
+    (M14.3).
+- ☐ M14.2 Accept and reject, one or all, with undo
+- ☐ M14.3 Record while editing: typing, deleting, pasting, formatting
+- ☐ M14.4 Agents: their changes as suggestions, if the user wants that
 
 ## Later
+- RTF on the clipboard (was M9.4; `WxCustomDataObject`: `public.rtf`, `Rich
+  Text Format`, `text/rtf`). HTML and the format of wxoffice cover Word,
+  LibreOffice, Google Docs, browsers and mail, and browsers hardly pass RTF on.
+  Reason to do it: formatted text from the programs of macOS (TextEdit, Notes,
+  Pages) may arrive as plain text; to be tried on a Mac first. Then only
+  reading: bold, italic, font, colour, paragraphs, lists.
 - wxDart (noted 2026-12-22, by the user): on a tablet (a large touch
   device) all touch rules apply, but dialogs should be classic centred
   dialogs, not bottom sheets (they look tiny at the bottom edge).

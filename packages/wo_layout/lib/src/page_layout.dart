@@ -393,8 +393,8 @@ const int _defaultMargin = 1440;
 ///   after the text of the document or section, see [WoNoteSettings].
 ///
 /// Not yet: floating objects.
-WoDocumentLayout woLayoutDocument(WoDocument document, {WoHyphenation? hyphenation}) {
-  final WoLayoutJob job = WoLayoutJob(document, hyphenation: hyphenation);
+WoDocumentLayout woLayoutDocument(WoDocument document, {WoHyphenation? hyphenation, bool showRevisions = false}) {
+  final WoLayoutJob job = WoLayoutJob(document, hyphenation: hyphenation, showRevisions: showRevisions);
   while (!job.step(1 << 30)) {}
   return job.layout;
 }
@@ -427,15 +427,21 @@ WoDocumentLayout woLayoutDocument(WoDocument document, {WoHyphenation? hyphenati
 class WoLayoutJob {
   /// Prepares the layout of [document]; nothing is laid out before [step].
   /// With [reuse], the paragraph layouts of that job are used again for
-  /// the paragraphs not in [changed] (see above).
+  /// the paragraphs not in [changed] (see above). With [showRevisions]
+  /// tracked changes are shown (see [woLayoutDocumentParagraph]); a job with
+  /// another setting is not used again.
   WoLayoutJob(this.document,
-      {WoHyphenation? hyphenation, WoLayoutJob? reuse, Iterable<WoParagraph> changed = const <WoParagraph>[]})
+      {WoHyphenation? hyphenation,
+      WoLayoutJob? reuse,
+      Iterable<WoParagraph> changed = const <WoParagraph>[],
+      this.showRevisions = false})
       : _paginator = _Paginator(document, hyphenation,
-            reuse: reuse == null
+            showRevisions: showRevisions,
+            reuse: reuse == null || reuse.showRevisions != showRevisions
                 ? null
                 : (Map<(WoParagraph, int), WoParagraphLayout>.of(reuse._paginator._layouts)
                   ..removeWhere(((WoParagraph, int) key, WoParagraphLayout _) => changed.contains(key.$1))),
-            reuseFields: reuse == null
+            reuseFields: reuse == null || reuse.showRevisions != showRevisions
                 ? null
                 : (Map<_FieldKey, WoParagraphLayout>.of(reuse._paginator._stories.fieldLayouts)
                   ..removeWhere((_FieldKey key, WoParagraphLayout _) => changed.contains(key.$1))),
@@ -443,6 +449,9 @@ class WoLayoutJob {
 
   /// The document laid out.
   final WoDocument document;
+
+  /// Whether tracked changes are shown.
+  final bool showRevisions;
 
   final _Paginator _paginator;
   int _section = -1;
@@ -594,10 +603,11 @@ class _Paginator {
   _Paginator(this.document, this.hyphenation,
       {Map<(WoParagraph, int), WoParagraphLayout>? reuse,
       Map<_FieldKey, WoParagraphLayout>? reuseFields,
-      int expectedPages = 0})
+      int expectedPages = 0,
+      this.showRevisions = false})
       : _reuse = reuse {
     _stories = _HeaderFooterLayouter(
-        document, _layoutOf, reuseFields, expectedPages);
+        document, _layoutOf, reuseFields, expectedPages, showRevisions: showRevisions);
   }
 
   // The headers and footers.
@@ -608,6 +618,7 @@ class _Paginator {
 
   final WoDocument document;
   final WoHyphenation? hyphenation;
+  final bool showRevisions;
   final List<WoPage> pages = <WoPage>[];
 
   // The paragraph layouts made or taken over so far, by paragraph and
@@ -630,7 +641,7 @@ class _Paginator {
             old.frame == _frameOf(paragraph, old)
         ? old
         : woLayoutDocumentParagraph(document, paragraph, width,
-            hyphenation: hyphenation, inTable: inTable, noteMarks: noteMarks,
+            hyphenation: hyphenation, inTable: inTable, noteMarks: noteMarks, showRevisions: showRevisions,
             previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next);
   }
 
@@ -1398,7 +1409,7 @@ class _Paginator {
         layout = start == 0
             ? _layoutOf(paragraph, _width)
             : woLayoutDocumentParagraph(document, paragraph, _width,
-                hyphenation: hyphenation, noteMarks: _pageMarks[paragraph], from: start,
+                hyphenation: hyphenation, noteMarks: _pageMarks[paragraph], from: start, showRevisions: showRevisions,
                 previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next);
         index = 0;
       } else if (start == 0) {
@@ -1528,7 +1539,7 @@ class _Paginator {
   }
 
   static int _startOf(WoLayoutLine line) =>
-      line.boxes.where((WoLayoutBox b) => b.length > 0).firstOrNull?.start ?? 0;
+      line.boxes.where((WoLayoutBox b) => b.length > 0).firstOrNull?.start ?? line.boxes.firstOrNull?.start ?? 0;
 
   // ------------------------------------------------------------- tables
 

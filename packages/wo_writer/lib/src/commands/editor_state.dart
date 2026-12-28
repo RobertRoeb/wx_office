@@ -231,6 +231,9 @@ class WoEditorState {
   /// Formatting marks (¶) shown.
   bool formattingMarks = false;
 
+  /// Tracked changes shown.
+  bool trackedChanges = true;
+
   /// Status bar shown.
   bool statusBar = true;
 

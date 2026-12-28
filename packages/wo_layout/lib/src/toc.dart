@@ -113,7 +113,7 @@ WoChange? _settle(WoHistory history, List<int> indexes, WoChange? change, WoLayo
   WoTextPoint? at = caret ?? change?.caret;
   WoLayoutJob? job = layout;
   for (int round = 0; round < 5; round++) {
-    job = WoLayoutJob(document, hyphenation: hyphenation, reuse: job);
+    job = WoLayoutJob(document, hyphenation: hyphenation, reuse: job, showRevisions: layout?.showRevisions ?? false);
     while (!job.step(1 << 30)) {}
     final WoPageTextOf pageText = woPageTextOf(job.pages);
     bool right = true;

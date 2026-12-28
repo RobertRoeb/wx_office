@@ -151,6 +151,7 @@ abstract class WxPagePainter {
         }
       }
       _drawLines(placed, left, top);
+      _drawChanges(placed, page.cells, left, top);
     }
     for (final _ParagraphBox box in boxes) {
       if (box.borders != null) _drawParagraphBorders(box, left, top);
@@ -407,6 +408,63 @@ abstract class WxPagePainter {
       }
     }
     flush();
+  }
+
+  // Tracked changes: a paragraph mark that was inserted or deleted, a line
+  // through deleted pictures, and the bar beside the line, a quarter of an
+  // inch from the text or the table.
+  void _drawChanges(WoPlacedLine placed, List<WoPlacedCell> cells, double left, double top) {
+    final WoLayoutLine line = placed.line;
+    if (!line.isChanged) return;
+    final double baseline = top + _pixels(placed.y + line.baseline);
+    final WoLayoutBox? mark = line.trackedMark;
+    if (mark != null) {
+      final double x = left + _pixels(placed.x + mark.x);
+      final double y = baseline - _pixels(mark.baselineShift);
+      final double reach = _pixels(mark.fontSize * 15);
+      if (!_isHidden(y - reach, y + reach)) drawText(mark, x, y);
+      if (mark.isDeleted) {
+        final double size = _pixels(mark.metrics.unitsToTwips(mark.metrics.strikeoutSize, mark.fontSize));
+        final double up = _pixels(mark.metrics.unitsToTwips(mark.metrics.strikeoutPosition, mark.fontSize));
+        _decorationLine('single', textColour(mark.format), x, x + _pixels(mark.width), y - up, size);
+      }
+    }
+    for (final WoLayoutBox box in line.boxes) {
+      if (!box.isDeleted || box.kind != WoBoxKind.object) continue;
+      final double x = left + _pixels(placed.x + box.x);
+      final double height = _pixels(box.objectHeight);
+      if (_isHidden(baseline - height, baseline)) continue;
+      gc.setPen(WxPen(textColour(box.format), width: max(1, (2 * minThickness).round())));
+      gc.strokeLine(x, baseline - height, x + _pixels(box.width), baseline);
+      gc.setPen(wxTRANSPARENT_PEN);
+    }
+    final double width = max(minThickness, _pixels(15));
+    _fill(_shown(0x80, 0x80, 0x80), _round(left + _pixels(_leftOf(placed, cells) - 360)), top + _pixels(placed.y), width,
+        _pixels(line.height));
+  }
+
+  // The left edge of [placed], or of the table row that holds it.
+  static int _leftOf(WoPlacedLine placed, List<WoPlacedCell> cells) {
+    bool inRow(WoPlacedCell c) => c.y <= placed.y && placed.y < c.y + c.height;
+    // (the cells of a nested table come after the one that holds it)
+    WoPlacedCell? cell;
+    for (final WoPlacedCell c in cells) {
+      if (inRow(c) && c.x <= placed.x && placed.x < c.x + c.width) {
+        cell = c;
+        break;
+      }
+    }
+    if (cell == null) return placed.x;
+    int x = cell.x;
+    for (bool moved = true; moved;) {
+      moved = false;
+      for (final WoPlacedCell c in cells) {
+        if (!inRow(c) || c.x >= x || (c.x + c.width - x).abs() > 2) continue;
+        x = c.x;
+        moved = true;
+      }
+    }
+    return x;
   }
 
   // A horizontal line from [x1] to [x2] centred on [y] in the style of an

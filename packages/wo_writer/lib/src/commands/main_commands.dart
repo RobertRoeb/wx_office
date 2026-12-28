@@ -1059,6 +1059,11 @@ class _MainCommandFactory {
             execute: host.toggleComments,
             isChecked: () => state.rightPanel),
 
+        // ---- Tracked changes ----
+        toggle('review.show_changes', woTrMark('Show changes'), () => state.trackedChanges,
+            (bool v) => state.trackedChanges = v,
+            icon: 'review.show_changes', applyView: true),
+
         // ---- Header and footer ----
         WoSimpleCommand(
             id: 'header.page_count',

@@ -121,6 +121,35 @@ class WoRunFormat {
   /// Whether pairs of characters are kerned at this size.
   bool get kerning => kern > 0 && fontSize >= kern;
 
+  /// The same text as a tracked change shows it: in [color], underlined
+  /// ([underline] in [underlineColor]) or struck through, whatever the text
+  /// itself has of these.
+  WoRunFormat tracked({required String color, String? underline, String? underlineColor, bool strike = false, bool doubleStrike = false}) =>
+      WoRunFormat(
+        font: font,
+        fontOther: fontOther,
+        fontKind: fontKind,
+        fontSize: fontSize,
+        bold: bold,
+        italic: italic,
+        caps: caps,
+        smallCaps: smallCaps,
+        hidden: hidden,
+        strike: strike || this.strike && !doubleStrike,
+        doubleStrike: doubleStrike || this.doubleStrike && !strike,
+        underline: underline ?? this.underline,
+        underlineColor: underline == null ? this.underlineColor : underlineColor,
+        color: color,
+        highlight: highlight,
+        shading: shading,
+        verticalAlign: verticalAlign,
+        kern: kern,
+        characterSpacing: characterSpacing,
+        scale: scale,
+        position: position,
+        language: language,
+      );
+
   @override
   bool operator ==(Object other) =>
       other is WoRunFormat &&

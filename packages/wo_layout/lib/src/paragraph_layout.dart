@@ -12,6 +12,11 @@ import 'symbols.dart';
 /// [woLayoutParagraph].
 typedef WoLayoutRun = ({String text, WoRunFormat format});
 
+/// The tracked changes of a [WoLayoutRun]. With a [deletion] the run is only
+/// shown: its boxes have no length in the text of the paragraph. [objects]
+/// are then the objects in it (not in those of the paragraph).
+typedef WoLayoutTrack = ({WoRevision? insertion, WoRevision? deletion, bool formatChanged, List<WoObject> objects});
+
 /// What a [WoLayoutBox] holds.
 enum WoBoxKind {
   /// Text without break opportunity inside.
@@ -52,6 +57,7 @@ class WoLayoutBox {
     required this.width,
     required this.baselineShift,
     this.object,
+    this.track,
   });
 
   /// What the box holds.
@@ -89,6 +95,13 @@ class WoLayoutBox {
 
   /// The object of an [WoBoxKind.object] box, if known.
   final WoObject? object;
+
+  /// The tracked changes of the text, null for none.
+  final WoLayoutTrack? track;
+
+  /// Whether the box shows deleted text, which is not part of the text of the
+  /// paragraph ([length] is 0).
+  bool get isDeleted => track?.deletion != null;
 
   /// The height of an inline object with a size (twips above the
   /// baseline); 0 for other boxes.
@@ -141,6 +154,16 @@ class WoLayoutLine {
 
   /// See [ascent].
   int descent = 0;
+
+  /// Whether something on the line is a tracked change: a bar beside the
+  /// text shows it.
+  bool isChanged = false;
+
+  /// The paragraph mark, shown on the last line where it was inserted or
+  /// deleted as a tracked change; null otherwise. It is not one of [boxes]
+  /// and may stand beyond the text area.
+  WoLayoutBox? get trackedMark => _trackedMark;
+  WoLayoutBox? _trackedMark;
 
   /// Right edge of the last box that is not a trailing space.
   int get contentRight {
@@ -261,13 +284,21 @@ class WoHyphenation {
 /// References to notes show [noteMarks] by their place in the text; without
 /// it the numbers that the document gives them
 /// ([WoDocumentNotes.noteReferencesOf]).
+///
+/// With [showRevisions] tracked changes are shown: deleted text is there,
+/// struck through, inserted text is underlined, both in the colour of their
+/// author ([woRevisionColor]); [WoLayoutLine.isChanged] and
+/// [WoLayoutLine.trackedMark] are set. Without it the text is laid out as if
+/// all changes had been accepted (but paragraphs with a deleted mark are not
+/// joined).
 WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph paragraph, int width,
     {WoHyphenation? hyphenation, bool inTable = false, WoPageNumbers? pageNumbers, Map<int, String>? noteMarks,
-    int from = 0, WoParagraph? previous, WoParagraph? next}) {
+    int from = 0, WoParagraph? previous, WoParagraph? next, bool showRevisions = false}) {
   noteMarks ??= woNoteMarks(document, paragraph);
   final WoFormats formats = document.formats;
   final List<WoLayoutRun> runs = <WoLayoutRun>[];
   final Map<int, WoObject> objects = <int, WoObject>{};
+  final Map<int, WoLayoutTrack> tracks = <int, WoLayoutTrack>{};
   // where the fields are in the text shown
   final List<int> shownAt = <int>[];
   final List<_FieldText> fields =
@@ -288,14 +319,46 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     shown += field.text.length;
   }
 
-  for (final WoRun run in paragraph.runs) {
-    final String text = run.text;
+  final Iterable<WoTrackedRun> shownRuns = showRevisions
+      ? paragraph.trackedRuns
+      : paragraph.runs.map((WoRun r) =>
+          (run: r, text: r.text, insertion: null, deletion: null, formatChanged: false));
+  for (final WoTrackedRun tracked in shownRuns) {
+    final WoRun run = tracked.run;
+    final String text = tracked.text;
+    final WoRevision? deletion = tracked.deletion;
+    if (deletion != null) {
+      while (nextField < fields.length && fields[nextField].end <= offset) {
+        addField();
+      }
+      // (not within a field that shows something else)
+      if (text.isEmpty || nextField < fields.length && fields[nextField].begin < offset) continue;
+      final WoLayoutTrack track = (
+        insertion: tracked.insertion,
+        deletion: deletion,
+        formatChanged: tracked.formatChanged,
+        objects: text.contains(woObjectCharacter) ? run.objects : const <WoObject>[],
+      );
+      tracks[runs.length] = track;
+      runs.add((text: text, format: _trackedFormat(document, formats.runFormat(paragraph, run), track)));
+      continue;
+    }
+    final WoLayoutTrack? track = tracked.insertion == null && !tracked.formatChanged
+        ? null
+        : (
+            insertion: tracked.insertion,
+            deletion: null,
+            formatChanged: tracked.formatChanged,
+            objects: const <WoObject>[],
+          );
     final List<WoObject> list = text.contains(woObjectCharacter) ? run.objects : const <WoObject>[];
     int k = 0;
     final StringBuffer kept = StringBuffer();
     void flush() {
       if (kept.isEmpty) return;
-      runs.add((text: kept.toString(), format: formats.runFormat(paragraph, run)));
+      final WoRunFormat format = formats.runFormat(paragraph, run);
+      if (track != null) tracks[runs.length] = track;
+      runs.add((text: kept.toString(), format: track == null ? format : _trackedFormat(document, format, track)));
       kept.clear();
     }
 
@@ -336,12 +399,68 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     pageBreaks: !inTable,
     noteMarks: noteMarks,
     from: from,
+    tracks: tracks,
   );
+  if (showRevisions) _showParagraphChanges(document, paragraph, layout);
   if (fields.isNotEmpty) _placeInParagraph(layout, fields, shownAt);
   final WoParagraphFrame? frame = layout._frame =
       WoParagraphFrame.of(document, paragraph, layout.format, width, previous: previous, next: next);
   if (frame != null && layout.lines.isNotEmpty) _makeSpace(layout, from == 0 ? frame.above : 0, frame.below);
   return layout;
+}
+
+// The colours of people for their tracked changes, dark enough for text.
+const List<String> _revisionColors = <String>[
+  'C00000', '1F6FC4', '7B3FA8', 'B45F06', '00797A', 'A61C6B', '4B5BC9', '7A6500', //
+];
+
+/// The colour (`RRGGBB`) in which the changes of the author of [revision] are
+/// shown; moved text is green, whoever moved it, as in Word.
+String woRevisionColor(WoDocument document, WoRevision revision) => revision.isMove
+    ? '1E7B34'
+    : _revisionColors[document.revisionAuthorIndex(revision.author) % _revisionColors.length];
+
+// [format] as [track] shows it: what was moved with two lines.
+WoRunFormat _trackedFormat(WoDocument document, WoRunFormat format, WoLayoutTrack track) {
+  final WoRevision? insertion = track.insertion;
+  final WoRevision? deletion = track.deletion;
+  if (insertion == null && deletion == null) return format;
+  return format.tracked(
+    color: woRevisionColor(document, deletion ?? insertion!),
+    underline: insertion == null ? null : (insertion.isMove ? 'double' : 'single'),
+    underlineColor: insertion == null ? null : woRevisionColor(document, insertion),
+    strike: deletion != null && !deletion.isMove,
+    doubleStrike: deletion != null && deletion.isMove,
+  );
+}
+
+// Marks the lines of [layout] with tracked changes, and shows a paragraph
+// mark that was inserted or deleted.
+void _showParagraphChanges(WoDocument document, WoParagraph paragraph, WoParagraphLayout layout) {
+  final bool all = paragraph.hasTrackedFrame;
+  for (final WoLayoutLine line in layout.lines) {
+    line.isChanged = all || line.boxes.any((WoLayoutBox b) => b.track != null);
+  }
+  final WoTrackedMark mark = paragraph.trackedMark;
+  if (mark.insertion == null && mark.deletion == null || layout.lines.isEmpty) return;
+  final WoLayoutTrack track =
+      (insertion: mark.insertion, deletion: mark.deletion, formatChanged: false, objects: const <WoObject>[]);
+  final WoRunFormat format = _trackedFormat(document, document.formats.paragraphMarkFormat(paragraph), track);
+  final WoFontMetrics metrics = woLayoutMetrics(format, 0xB6);
+  final int size = _sizeOf(format);
+  final WoLayoutLine last = layout.lines.last..isChanged = true;
+  final WoParagraphFormat f = layout.format;
+  final WoLayoutBox? before = last.boxes.lastOrNull;
+  final int left = f.indentLeft + (layout.lines.length == 1 ? f.indentFirstLine : 0);
+  final int right = layout.width - f.indentRight;
+  last._trackedMark = WoLayoutBox._(
+    kind: WoBoxKind.text, text: '\u00B6', start: before == null ? 0 : before.start + before.length, length: 0,
+    format: format, metrics: metrics, fontSize: size,
+    x: before != null
+        ? before.x + before.width
+        : switch (f.alignment) { 'center' => (left + right) ~/ 2, 'right' || 'end' => right, _ => left },
+    width: _width('\u00B6', format, metrics, size), baselineShift: _shiftOf(format), track: track,
+  );
 }
 
 // Adds the space for borders to the first and the last line of [layout].
@@ -474,6 +593,11 @@ List<_FieldText> _fieldTexts(WoParagraph paragraph, WoPageNumbers numbers) {
 /// Without [pageBreaks], `\f` and U+000E in the text take no space
 /// and end no line.
 ///
+/// [tracks] are the tracked changes of the [runs] by their index. Deleted
+/// runs take no place in the offsets: the runs without them are the text of
+/// the paragraph. A break in one breaks nothing, and note references and
+/// floating drawings in it are not shown.
+///
 /// With [from] the layout begins with the text at that offset, as in the
 /// middle of the paragraph: for the rest of one that goes on in a column of
 /// another width.
@@ -493,12 +617,13 @@ WoParagraphLayout woLayoutParagraph({
   bool pageBreaks = true,
   Map<int, String> noteMarks = const <int, String>{},
   int from = 0,
+  Map<int, WoLayoutTrack> tracks = const <int, WoLayoutTrack>{},
 }) {
   final _LineBreaker breaker = _LineBreaker(
       format, markFormat, width, defaultTabStop, format.suppressAutoHyphens ? null : hyphenation,
       compressSpaces: compressSpaces && (format.alignment == 'both' || format.alignment == 'distribute'),
       word2013: compressSpaces);
-  List<_Fragment> fragments = _fragments(runs, objects, noteMarks, pageBreaks: pageBreaks);
+  List<_Fragment> fragments = _fragments(runs, objects, noteMarks, tracks, pageBreaks: pageBreaks);
   if (from > 0) {
     breaker.atStart = false;
     fragments = <_Fragment>[
@@ -515,7 +640,7 @@ WoParagraphLayout woLayoutParagraph({
 // A piece of text that is measured as a whole.
 class _Fragment {
   _Fragment(this.kind, this.text, this.start, this.length, this.format, this.metrics, this.fontSize,
-      this.shift);
+      this.shift, this.track);
 
   final WoBoxKind kind;
   final String text;
@@ -525,6 +650,7 @@ class _Fragment {
   final WoFontMetrics metrics;
   final int fontSize;
   final int shift;
+  final WoLayoutTrack? track;
 
   // A break is allowed after this fragment.
   bool breakAfter = false;
@@ -553,7 +679,7 @@ class _Fragment {
   // The part from [offset] in the text on.
   _Fragment from(int offset) => offset <= start || text.length != length
       ? this
-      : (_Fragment(kind, text.substring(offset - start), offset, length - (offset - start), format, metrics, fontSize, shift)
+      : (_Fragment(kind, text.substring(offset - start), offset, length - (offset - start), format, metrics, fontSize, shift, track)
         ..breakAfter = breakAfter);
 
   WoLayoutBox box() => WoLayoutBox._(
@@ -568,6 +694,7 @@ class _Fragment {
         width: width,
         baselineShift: shift,
         object: object,
+        track: track,
       );
 }
 
@@ -596,13 +723,18 @@ bool _breaksAfter(int c) => c == 0x2D || c == 0x2013 || c == 0x2014;
 // Splits the runs into fragments: text in one font without a break
 // opportunity inside, spaces, tabs, line ends, objects.
 List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, Map<int, String> noteMarks,
-    {required bool pageBreaks}) {
+    Map<int, WoLayoutTrack> tracks, {required bool pageBreaks}) {
   final List<_Fragment> result = <_Fragment>[];
   int offset = 0;
-  for (final WoLayoutRun run in runs) {
+  for (int r = 0; r < runs.length; r++) {
+    final WoLayoutRun run = runs[r];
     final WoRunFormat format = run.format;
     final int runStart = offset;
-    offset += run.text.length;
+    final WoLayoutTrack? track = tracks[r];
+    // deleted text takes no place
+    final bool deleted = track?.deletion != null;
+    int deletedObjects = 0;
+    if (!deleted) offset += run.text.length;
     if (format.hidden) continue;
     final StringBuffer text = StringBuffer();
     WoBoxKind? kind;
@@ -618,7 +750,7 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, M
         return;
       }
       final int shift = _shiftOf(format);
-      result.add(_Fragment(kind!, text.toString(), start, position - start, format, metrics!, size, shift));
+      result.add(_Fragment(kind!, text.toString(), start, position - start, format, metrics!, size, shift, track));
       text.clear();
       kind = null;
     }
@@ -626,7 +758,7 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, M
     final List<int> runes = run.text.runes.toList();
     for (int index = 0; index < runes.length; index++) {
       final int c = runes[index];
-      final int length = c > 0xFFFF ? 2 : 1;
+      final int length = deleted ? 0 : (c > 0xFFFF ? 2 : 1);
       // A combining accent belongs to the letter before it.
       if (kind == WoBoxKind.text && woIsCombiningMark(c)) {
         text.writeCharCode(c);
@@ -635,17 +767,30 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, M
       }
       if (c == 0x09 || c == 0x0A || c == 0x0C || c == 0x0E || c == 0xAD || c == 0xFFFC) {
         flush();
+        if (deleted && c != 0x09) {
+          if (c == 0xFFFC) {
+            final WoObject? object = deletedObjects < track!.objects.length ? track.objects[deletedObjects] : null;
+            deletedObjects++;
+            if (object?.width == null || object!.floating) continue;
+            result.add(_Fragment(WoBoxKind.object, '', position, 0, format, woLayoutMetrics(format, 0x20),
+                format.fontSize, _shiftOf(format), track)
+              ..object = object);
+          } else if (result.isNotEmpty) {
+            result.last.breakAfter = true;
+          }
+          continue;
+        }
         final String? mark = c == 0xFFFC ? noteMarks[position] : null;
         if (mark != null) {
           final WoFontMetrics m = _metricsOfAll(format, mark);
-          result.add(_Fragment(WoBoxKind.text, mark, position, length, format, m, _sizeOf(format), _shiftOf(format)));
+          result.add(_Fragment(WoBoxKind.text, mark, position, length, format, m, _sizeOf(format), _shiftOf(format), track));
           position += length;
           start = position;
           continue;
         }
         final WoFontMetrics m = woLayoutMetrics(format, 0x20);
         final WoBoxKind k = c == 0xFFFC ? WoBoxKind.object : (c == 0x09 ? WoBoxKind.tab : WoBoxKind.text);
-        final _Fragment f = _Fragment(k, '', position, length, format, m, format.fontSize, _shiftOf(format));
+        final _Fragment f = _Fragment(k, '', position, length, format, m, format.fontSize, _shiftOf(format), track);
         if (c == 0xFFFC) f.object = objects[position];
         if (c == 0x0A) f.lineEnd = 'break';
         if (c == 0x0C && pageBreaks) f.lineEnd = 'page';
@@ -847,7 +992,7 @@ class _LineBreaker {
           fontSize: format.fontSize, x: 0, width: _width(' ', format, spaceMetrics, format.fontSize), baselineShift: 0,
         ));
       default:
-        _tab(_Fragment(WoBoxKind.tab, '', 0, 0, format, spaceMetrics, format.fontSize, 0));
+        _tab(_Fragment(WoBoxKind.tab, '', 0, 0, format, spaceMetrics, format.fontSize, 0, null));
     }
   }
 
@@ -918,14 +1063,14 @@ class _LineBreaker {
       final String head = f.text.substring(0, at);
       final int headWidth = _width(head, f.format, f.metrics, f.fontSize);
       if (_x + headWidth + hyphenWidth > _right) continue;
-      _place(_Fragment(f.kind, head, f.start, at, f.format, f.metrics, f.fontSize, f.shift).box());
+      _place(_Fragment(f.kind, head, f.start, at, f.format, f.metrics, f.fontSize, f.shift, f.track).box());
       _place(WoLayoutBox._(
         kind: WoBoxKind.hyphen, text: '-', start: f.start + at, length: 0, format: f.format,
-        metrics: f.metrics, fontSize: f.fontSize, x: 0, width: hyphenWidth, baselineShift: f.shift,
+        metrics: f.metrics, fontSize: f.fontSize, x: 0, width: hyphenWidth, baselineShift: f.shift, track: f.track,
       ));
       _endLine('wrap');
       fragments[index] = _Fragment(
-          f.kind, f.text.substring(at), f.start + at, f.length - at, f.format, f.metrics, f.fontSize, f.shift)
+          f.kind, f.text.substring(at), f.start + at, f.length - at, f.format, f.metrics, f.fontSize, f.shift, f.track)
         ..breakAfter = f.breakAfter;
       return true;
     }
@@ -953,14 +1098,14 @@ class _LineBreaker {
           partStart = position;
         }
         part.writeCharCode(c);
-        position += c > 0xFFFF ? 2 : 1;
+        if (f.length > 0) position += c > 0xFFFF ? 2 : 1;
       }
       if (part.isNotEmpty) _placePart(f, part.toString(), partStart, position);
     }
   }
 
   void _placePart(_Fragment f, String text, int start, int end) {
-    final _Fragment part = _Fragment(f.kind, text, start, end - start, f.format, f.metrics, f.fontSize, f.shift);
+    final _Fragment part = _Fragment(f.kind, text, start, end - start, f.format, f.metrics, f.fontSize, f.shift, f.track);
     _place(part.box());
   }
 
@@ -1065,7 +1210,7 @@ class _LineBreaker {
           final int w = _width('-', b.format, b.metrics, b.fontSize);
           _boxes[i] = WoLayoutBox._(
             kind: WoBoxKind.hyphen, text: '-', start: b.start, length: b.length, format: b.format,
-            metrics: b.metrics, fontSize: b.fontSize, x: b.x, width: w, baselineShift: b.baselineShift,
+            metrics: b.metrics, fontSize: b.fontSize, x: b.x, width: w, baselineShift: b.baselineShift, track: b.track,
           );
         }
         break;

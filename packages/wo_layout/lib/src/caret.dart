@@ -128,7 +128,14 @@ class WoTextMap {
 
   // Whether [placed] is text for the caret: not the copy of a header row,
   // nor the line above the notes.
-  bool _isText(WoPlacedLine placed) => !placed.repeated && _paragraphs.containsKey(placed.paragraph);
+  // Nor a line with only deleted text that wraps: its place in the text is
+  // that of the next line.
+  bool _isText(WoPlacedLine placed) =>
+      !placed.repeated &&
+      _paragraphs.containsKey(placed.paragraph) &&
+      !(placed.line.end == 'wrap' &&
+          placed.line.boxes.isNotEmpty &&
+          placed.line.boxes.every((WoLayoutBox b) => b.isDeleted));
 
   // Its columns of text.
   List<({int x, int width, int line})> _columns(int page) =>

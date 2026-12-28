@@ -119,6 +119,9 @@ class WoDocument {
   Map<XmlElement, WoListLabel>? _labels;
   int _labelsAt = -1;
 
+  // see [WoRevisionAuthors.revisionAuthorIndex]
+  List<String>? _revisionAuthors;
+
   // The references to notes, kept in the same way.
   _WoNotes? _notes;
   int _notesAt = -1;
