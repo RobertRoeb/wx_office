@@ -4,7 +4,24 @@ import 'dart:io';
 
 import 'package:wx_dart/wx_dart.dart';
 
+// only in tests
+String? _testFolder;
+
+/// Keeps the data and the settings in [folder] in place of the folders of the
+/// user. Only for tests, before anything is read or written.
+void woUseTestFolder(String folder) => _testFolder = folder;
+
+/// Lets go of the files that [woHoldInstance] keeps open: Windows deletes no
+/// folder with such a file. Only for tests.
+void woReleaseInstances() {
+  for (final RandomAccessFile file in _held) {
+    file.closeSync();
+  }
+  _held.clear();
+}
+
 String? _folder() {
+  if (_testFolder != null) return _testFolder;
   final Map<String, String> env = Platform.environment;
   final String? home = env['HOME'];
   if (Platform.isWindows) {
@@ -38,6 +55,7 @@ WxFileStore? woRecoveryStore() {
 /// (`WxStandardPaths.getConfigDir` is not it: in wxDart Native it is the folder
 /// for all users.)
 String? woSettingsFolder({Map<String, String>? environment, bool? isLinux}) {
+  if (_testFolder != null && environment == null) return _testFolder;
   if (!(isLinux ?? Platform.isLinux)) return _folder();
   final Map<String, String> env = environment ?? Platform.environment;
   final String config = env['XDG_CONFIG_HOME'] ?? '';

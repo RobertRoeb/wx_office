@@ -1,6 +1,6 @@
 // Backups of unsaved documents. Needs the Flutter port (see
-// pdf_export_test.dart). The backups are made in the folder of the user, in
-// that of this run, and deleted.
+// pdf_export_test.dart). The backups are made in the folder for tests, see
+// flutter_test_config.dart.
 
 import 'dart:io';
 

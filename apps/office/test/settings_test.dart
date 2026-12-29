@@ -21,6 +21,13 @@ void main() {
       previous: withPrevious ? () => WxFileStoreFile(store('old'), '/settings.json') : null);
   File file(String name) => File('${folder.path}/$name/settings.json');
 
+  // see flutter_test_config.dart
+  test('the tests keep away from the folders of the user', () {
+    final String temp = Directory.systemTemp.path;
+    expect(woDataFolder(), startsWith(temp));
+    expect(woSettingsFolder(), startsWith(temp));
+  });
+
   test('no browser deletes files here', () => expect(woBrowserForgets, isFalse));
 
   test('a setting that was never set is null', () async {

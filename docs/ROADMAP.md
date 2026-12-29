@@ -3419,6 +3419,9 @@ Order decided on 2026-12-24, by the user.
     in, saved, inserted into a document from its window and from a file, wrong
     input and other folders refused. Web: compiled only. Not tried: macOS,
     Linux, the saved document in Word, a real agent.
+  - The tests of the app keep settings, backups and the address for agents in a
+    temporary folder now (`test/flutter_test_config.dart`): they had written into
+    the folder of the user.
   - `corpus_roundtrip_test.dart` has one test that fails on Windows, before this
     step too: it looks for `/libreoffice/` in a path with `\`.
   - Limits: no text in images and no smooth edges (paint has neither yet); an
