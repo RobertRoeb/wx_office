@@ -2460,32 +2460,47 @@ Proposed 2026-12-20 (may change as the work shows):
       in Native (Windows) and Web, there also in the size of a phone, upright
       and turned. Not tried: with a real finger, macOS, Linux; the pages of the
       dialog, which came last, not in Native.
-- ☐ M6.4 WoPaint: selections of any shape and filters (proposal of the user,
-  2026-12-28)
-    - Filters and processing with package:image (pure Dart, already used by
-      wo_image for PNG and JPEG), applied to the selection, one undo step each:
-      an edit that keeps the pixels it changed, as the others do.
-    - More and more tools to select: lasso, magic wand (the search of
+- ◐ M6.4 WoPaint: selections of any shape and filters (proposal of the user,
+  2026-12-28); the filters are done (2026-12-29), the selections are open
+    - ☑ Filters, tab "Filters": brightness, contrast and saturation, greyscale,
+      invert, blur, pixelate, for the selected part or else the whole image, one
+      undo step each. Commands `filter.*` with numbers, also for agents, and
+      `filter.choose_*` for the user. Model: `WoImageFilter` and the edit
+      `WoFilterImage` in wo_image (`filter.dart`).
+    - The settings are in a panel below the image (`WxFilterPanel`, described by
+      `woFilterKinds`), not in a dialog, which would cover the image; it can be
+      scrolled meanwhile, but not drawn on. Enter is OK, Escape is Cancel.
+    - The preview is drawn by `WxPaintView` above the image, for the visible
+      part only; it is equal to the result, a blur looks at a margin around the
+      part. Not `WoImageHistory.preview`, as proposed before: the image does not
+      change, so that saving, the backup and agents never get a preview.
+    - The filters work on the bytes and do not use those of package:image: in
+      the browser those took 3.5 s for the three colour settings and 7.0 s for a
+      blur of radius 20 (3000 × 2000 pixels, JavaScript). Pixels that are mixed
+      count by their alpha: a transparent one has no colour.
+    - Measured on the weak Windows computer, 3000 × 2000 pixels, and in brackets
+      a preview of 1200 × 800 (milliseconds, two or three runs, no other load):
+
+      | Filter | AOT (as Native) | JavaScript (V8) | WASM (V8) |
+      | --- | --- | --- | --- |
+      | colours | 80 (14) | 245 (35) | 730 (19) |
+      | blur, radius 20 | 665 (120) | 1420 (235) | 2540 (440) |
+      | pixelate | 50 (7) | 115 (17) | 92 (7) |
+
+      The WASM numbers are of one run; the first call of a filter is slow there.
+      The simple filters are up to twice as fast as in JavaScript after that,
+      the blur is slower: no reason to change the target for the filters.
+    - Tests: `filter_test.dart` (wo_image), `paint_filter_test.dart` (app).
+      Tried by hand in Web, also in the size of a phone, and in Native
+      (Windows). Not tried: with a real finger, macOS, Linux. Sideways on a
+      phone the three sliders and the ribbon leave little of the image.
+    - ☐ Later: sharpen, sepia, edges, vignette, noise and more.
+    - ☐ More and more tools to select: lasso, magic wand (the search of
       `WoFloodFill`), adding and taking away. The selection then is a mask with
       its rectangle. It is used in few places: the frame, `selectedImage`,
-      Delete (`WoClearRect`), `clear` of `WoPlaceImage`. Pieces may already
-      have transparent pixels.
-    - The filters of the package take a mask (`mask:`, seen in 4.x). To be
-      checked first: the speed on large images in Web (a filter blocks the
-      window).
-    - Plan of the user (2026-12-29): a filter works on the whole image, or on
-      the selection if there is one; the preview is shown in the window of the
-      image itself, for slow filters perhaps only in a part of it.
-    - First filters, proposed to test with: `grayscale` and `invert` (no
-      settings: selection and undo), brightness, contrast and saturation
-      (`adjustColor`: fast, preview while a slider moves), `gaussianBlur`
-      (slow with a large radius: the case for a preview of a part) and
-      `pixelate`. Later: sharpen, sepia, edges, vignette, noise and more.
-    - Preview, proposed: `WoImageHistory.preview`, which shows an edit without
-      an undo step. For slow filters only the visible part or a rectangle in
-      it; the whole image or selection is computed with OK. A filter that looks
-      at its neighbours (blur) needs a margin around the part, so that the
-      preview is equal to the result.
+      Delete (`WoClearRect`), `clear` of `WoPlaceImage`, and `WoFilterImage`,
+      which then puts back only the pixels in the mask. Pieces may already have
+      transparent pixels.
 
 ## M7 — PDF export ☑
 - European scripts first

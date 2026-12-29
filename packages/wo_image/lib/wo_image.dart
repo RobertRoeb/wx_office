@@ -13,7 +13,8 @@
 /// | Part | Contents |
 /// | --- | --- |
 /// | image | [WoColour], [WoImageRect], [WoImage] (pixels, PNG, [WoImage.zoomed] for the screen) |
-/// | edit | [WoImageEdit]: [WoDrawLine], [WoDrawRectangle], [WoDrawEllipse], [WoDrawPolygon], [WoDrawPath], [WoFloodFill], [WoPlaceImage], [WoClearRect], [WoCropImage], [WoEditGroup] |
+/// | edit | [WoImageEdit]: [WoDrawLine], [WoDrawRectangle], [WoDrawEllipse], [WoDrawPolygon], [WoDrawPath], [WoFloodFill], [WoPlaceImage], [WoClearRect], [WoCropImage], [WoFilterImage], [WoEditGroup] |
+/// | filter | [WoImageFilter]: [WoGrayscaleFilter], [WoInvertFilter], [WoAdjustFilter], [WoBlurFilter], [WoPixelateFilter] |
 /// | history | [WoImageHistory]: applies edits, undo and redo, modified flag, [WoImageHistory.preview] |
 library;
 
@@ -23,5 +24,6 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 
 part 'src/edit.dart';
+part 'src/filter.dart';
 part 'src/history.dart';
 part 'src/image.dart';

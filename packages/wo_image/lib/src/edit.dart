@@ -13,6 +13,7 @@ part of '../wo_image.dart';
 /// | [WoClearRect] | nothing: the background |
 /// | [WoCropImage] | nothing: only a part is left |
 /// | [WoFloodFill] | fills an area of one colour |
+/// | [WoFilterImage] | nothing: changes the pixels with a [WoImageFilter] |
 /// | [WoEditGroup] | several edits as one step |
 ///
 /// Coordinates are pixels and may lie outside the image: what is outside

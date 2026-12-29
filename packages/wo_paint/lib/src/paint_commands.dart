@@ -5,6 +5,7 @@ import 'package:wo_core/wo_core.dart';
 import 'package:wo_image/wo_image.dart';
 import 'package:wo_shell/wo_shell.dart';
 
+import 'filters.dart';
 import 'paint_state.dart';
 
 /// What the commands of [woCreatePaintCommands] act on: the paint window.
@@ -55,6 +56,16 @@ abstract interface class WoPaintCommandHost {
   /// Leaves only the selected part of the image.
   void crop();
 
+  /// Applies [filter] to the selected part, or to the image if nothing is
+  /// selected.
+  void applyFilter(WoImageFilter filter);
+
+  /// Lets the user set [kind] while the image shows it.
+  void chooseFilter(WoFilterKind kind);
+
+  /// Whether the user is setting [kind].
+  bool isChoosingFilter(WoFilterKind kind);
+
   /// What agents may do in this window, null if they may not work in it.
   WoAccess? get agentAccess;
   void setAgentAccess(WoAccess? access);
@@ -84,6 +95,10 @@ abstract interface class WoPaintCommandHost {
 /// | `paint.choose_colour`, `paint.choose_background` | the same in a dialog |
 /// | `paint.swap_colours` | exchanges the two colours |
 /// | `paint.width` | the width of lines, or of the eraser if that is the tool (`pixels`) |
+/// | `filter.grayscale`, `filter.invert` | filters without settings, for the selected part or else the image |
+/// | `filter.adjust` | `brightness`, `contrast` and `saturation`, -100 to 100 |
+/// | `filter.blur`, `filter.pixelate` | `radius` or `size` in pixels |
+/// | `filter.choose_adjust`, `_blur`, `_pixelate` | the same, set by the user with a preview |
 /// | `file.agents_off`, `_read`, `_edit` | what AI agents may do in this window |
 ///
 /// The commands for programs (`image.*`) are in `package:wo_automation/image.dart`
@@ -302,6 +317,27 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
           state.width = pixels.clamp(1, 100);
           host.stateChanged();
         }),
+    for (final (String name, String label, WoImageFilter filter) in <(String, String, WoImageFilter)>[
+      ('grayscale', woTrMark('Greyscale'), const WoGrayscaleFilter()),
+      ('invert', woTrMark('Invert'), const WoInvertFilter()),
+    ])
+      WoSimpleCommand(
+          id: 'filter.$name', label: label, icon: 'filter.$name', execute: () => host.applyFilter(filter)),
+    for (final WoFilterKind kind in woFilterKinds) ...<WoCommand<Object>>[
+      WoCommand<List<int>>(
+          id: 'filter.${kind.name}',
+          label: kind.label,
+          icon: 'filter.${kind.name}',
+          codec: WoFilterCodec(kind),
+          execute: (List<int> values) => host.applyFilter(kind.create(values))),
+      WoSimpleCommand(
+          id: 'filter.choose_${kind.name}',
+          use: WoCommandUse.user,
+          label: kind.label,
+          icon: 'filter.${kind.name}',
+          execute: () => host.chooseFilter(kind),
+          isChecked: () => host.isChoosingFilter(kind)),
+    ],
   ];
 }
 
@@ -386,6 +422,23 @@ List<WoRibbonTab> woPaintRibbonTabs(WoPaintState state, {bool isEmbedded = false
               ]),
             ]),
             icon: 'paint.width'),
+      ]),
+      WoRibbonTab(woTrMark('Filters'), <WoRibbonGroup>[
+        WoRibbonGroup(
+            woTrMark('Colours'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('filter.choose_adjust'),
+              WoRibbonButton('filter.grayscale'),
+              WoRibbonButton('filter.invert'),
+            ]),
+            icon: 'filter.adjust'),
+        WoRibbonGroup(
+            woTrMark('Effects'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('filter.choose_blur'),
+              WoRibbonButton('filter.choose_pixelate'),
+            ]),
+            icon: 'filter.blur'),
       ]),
     ];
 

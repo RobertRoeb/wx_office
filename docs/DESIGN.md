@@ -122,6 +122,9 @@ Adhere strictly to the following core principles and requirements:
    principle be usable to edit text and tables. Dialogs get either a
    space-saving design for mobile devices or a completely different design
    suited to the limited screen space.
+   On phones the upright format (portrait) comes first: everything offered there
+   has to work in it. Sideways (landscape) some things may be missing or not
+   work (decided 2026-12-29).
 10. The usual paper formats such as DIN A4 or US Legal can be chosen.
 11. All functions can be controlled by AI through the MCP protocol.
 12. All essential functions are reachable through the ribbon. There are no

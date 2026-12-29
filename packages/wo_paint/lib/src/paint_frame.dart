@@ -10,6 +10,7 @@ import 'package:wo_image/wo_image.dart';
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
+import 'filters.dart';
 import 'image_files.dart';
 import 'paint_commands.dart';
 import 'paint_state.dart';
@@ -136,9 +137,20 @@ class WxPaintFrame extends WxFrame
     final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
     sizer.add(_ribbon.bar, flag: wxEXPAND);
     sizer.add(_view, proportion: 1, flag: wxEXPAND);
+    for (final WoFilterKind kind in woFilterKinds) {
+      late final WxFilterPanel panel;
+      panel = WxFilterPanel(this, kind,
+          onChanged: () => _view.showFilter(panel.filter), onDone: (bool ok) => _endFilter(apply: ok));
+      _filterPanels[kind] = panel;
+      sizer.add(panel, flag: wxEXPAND);
+    }
     sizer.add(status, flag: wxEXPAND);
     setSizer(sizer);
 
+    bindSizeEvent((WxSizeEvent event) {
+      if (_openFilter?.arrangeFor(getClientSize().x) ?? false) layout();
+      event.skip();
+    });
     _ribbon.realize();
     // Web: no bar with a back arrow above the ribbon, File has Close
     enableBackHeader(enable: false);
@@ -181,6 +193,7 @@ class WxPaintFrame extends WxFrame
   // ---- The image shown ----
 
   void _setSession(WoImageSession session) {
+    _endFilter(apply: false);
     _session.history.removeListener(_onImageChanged);
     _session.backup.end();
     _session = session;
@@ -514,6 +527,46 @@ class WxPaintFrame extends WxFrame
 
   @override
   void crop() => _view.crop();
+
+  // ---- Filters ----
+
+  final Map<WoFilterKind, WxFilterPanel> _filterPanels = <WoFilterKind, WxFilterPanel>{};
+  WxFilterPanel? _openFilter;
+
+  @override
+  bool isChoosingFilter(WoFilterKind kind) => _openFilter?.kind == kind;
+
+  @override
+  void applyFilter(WoImageFilter filter) => _view.applyFilter(filter);
+
+  // (the button of the filter that is set now closes its panel)
+  @override
+  void chooseFilter(WoFilterKind kind) {
+    final bool isOpen = isChoosingFilter(kind);
+    _endFilter(apply: false);
+    if (isOpen) return;
+    final WxFilterPanel panel = _openFilter = _filterPanels[kind]!;
+    panel.arrangeFor(getClientSize().x);
+    panel.open();
+    layout();
+    _view.showFilter(panel.filter);
+    _ribbon.update();
+  }
+
+  // Closes the panel of the filter that is set, with [apply] after applying it.
+  void _endFilter({required bool apply}) {
+    final WxFilterPanel? panel = _openFilter;
+    if (panel == null) return;
+    _openFilter = null;
+    panel.hidePanel();
+    _view.showFilter(null);
+    layout();
+    if (apply) {
+      commands.executeById('filter.${panel.kind.name}', WoFilterCodec(panel.kind).encode(panel.values));
+    }
+    _ribbon.update();
+    _view.setFocus();
+  }
 
   @override
   void copy() => _copySelection();
@@ -888,6 +941,21 @@ class WxPaintFrame extends WxFrame
   void _onCharHook(WxKeyEvent event) {
     final int code = event.getKeyCode();
     final Object? target = event.getEventObject();
+    if (_openFilter != null) {
+      // (the arrow keys are for the sliders; Enter on a button presses it)
+      if (code == WXK_ESCAPE) {
+        _endFilter(apply: false);
+        return;
+      }
+      if (code == WXK_RETURN && target is! WxButton && target is! WxComboBox) {
+        _endFilter(apply: true);
+        return;
+      }
+      if (!event.cmdDown()) {
+        event.skip();
+        return;
+      }
+    }
     if (target is! WxComboBox && target is! WxTextCtrl && _nudge(event)) return;
     final String? key = switch (code) {
       WXK_DELETE || WXK_NUMPAD_DELETE || WXK_BACK => 'Delete',

@@ -1,5 +1,7 @@
 // The view of a paint window: the image, and drawing on it with the mouse.
 
+import 'dart:async';
+
 import 'package:wo_image/wo_image.dart';
 import 'package:wx_dart/wx_dart.dart';
 
@@ -22,6 +24,10 @@ import 'paint_state.dart';
 /// Such a piece has a bitmap of its own, drawn above the bitmap of the image
 /// without it. While it is dragged neither of them is made again, and the
 /// image itself changes when the button is released.
+///
+/// While a filter is set ([showFilter]) the visible part shows its result, in a
+/// bitmap above the others. The image does not change before [applyFilter]:
+/// what is saved meanwhile has no preview in it. Nothing is drawn then.
 ///
 /// ```dart
 /// final WxPaintView view = WxPaintView(frame, state, onPosition: (WxPoint? pixel) {});
@@ -82,6 +88,7 @@ class WxPaintView extends WxScrolledWindow {
     _shown = null;
     _pending = null;
     _sized = null;
+    _forgetFilter();
     _updateSize();
     _dropDrag();
     _setSelection(null);
@@ -90,6 +97,7 @@ class WxPaintView extends WxScrolledWindow {
   }
 
   void _onImageChanged(WoImageRect changed) {
+    if (!changed.isEmpty) _computeFilterSoon();
     if (_placing) {
       // drawn above the bitmap; only the size may be new
       _updateSize();
@@ -117,6 +125,122 @@ class WxPaintView extends WxScrolledWindow {
     } else {
       _refreshPixels(changed);
     }
+  }
+
+  // ---- Filters ----
+
+  WoImageFilter? _filter;
+
+  // its result, and the next one until its bitmap is ready (see [_shown])
+  _FilterPart? _filtered;
+  _FilterPart? _nextFiltered;
+  Timer? _filterTimer;
+
+  /// What a filter changes: the selected part, as far as it is in the image,
+  /// else all of it.
+  WoImageRect get filterArea {
+    final WoImageRect all = _history!.image.bounds;
+    return _selection?.intersect(all) ?? all;
+  }
+
+  /// Shows what [filter] would do, without changing the image; null shows the
+  /// image again. It follows the selection and the changes of the image.
+  void showFilter(WoImageFilter? filter) {
+    if (filter == null) {
+      _forgetFilter();
+      refresh();
+      return;
+    }
+    if (_filter == null) _finishDrag();
+    _filter = filter;
+    _computeFilter();
+  }
+
+  /// Applies [filter] to [filterArea], which stays selected. A piece that was
+  /// moved is a part of the image from then on.
+  void applyFilter(WoImageFilter filter) {
+    _finishDrag();
+    final WoImageRect area = filterArea;
+    final WoImageRect? part = _selection;
+    _setSelection(part == null ? null : _clipped(part));
+    if (!area.isEmpty) _history!.apply(WoFilterImage(filter, area));
+  }
+
+  void _forgetFilter() {
+    _filterTimer?.cancel();
+    _filterTimer = null;
+    _filter = null;
+    _filtered = null;
+    _nextFiltered = null;
+  }
+
+  // The visible pixels of the image.
+  WoImageRect get _visible {
+    final WxPoint start = getViewStartPixels();
+    final WxSize size = getClientSize();
+    return WoImageRect(start.x - _margin, start.y - _margin, size.x, size.y).intersect(_history!.image.bounds);
+  }
+
+  void _computeFilter() {
+    final WoImageFilter? filter = _filter;
+    if (filter == null) return;
+    final WoImageRect area = filterArea;
+    final WoImageRect part = _visible.intersect(area);
+    if (part.isEmpty) {
+      _filtered = null;
+      _nextFiltered = null;
+    } else {
+      final _FilterPart next = _FilterPart(area, part, _bitmapOf(filter.filtered(_history!.image, part, area)));
+      if (next.bitmap.isOk()) {
+        _filtered = next;
+        _nextFiltered = null;
+      } else {
+        _nextFiltered = next;
+      }
+    }
+    refresh();
+  }
+
+  // After the events that are there now: the view was scrolled, the image or
+  // the selection has changed.
+  void _computeFilterSoon() {
+    if (_filter == null) return;
+    _filterTimer ??= Timer(const Duration(milliseconds: 30), () {
+      _filterTimer = null;
+      _computeFilter();
+    });
+  }
+
+  void _drawFilter(WxDC dc) {
+    if (_filter == null) return;
+    final WoImageRect area = filterArea;
+    final WoImageRect visible = _visible.intersect(area);
+    final _FilterPart? newest = _nextFiltered ?? _filtered;
+    if (!visible.isEmpty && (newest == null || newest.area != area || newest.part.union(visible) != newest.part)) {
+      _computeFilterSoon();
+    }
+    final _FilterPart? next = _nextFiltered;
+    if (next != null && next.bitmap.isOk()) {
+      _filtered = next;
+      _nextFiltered = null;
+    }
+    final _FilterPart? shown = _filtered;
+    if (shown != null) {
+      _clip(dc, shown.part);
+      _fillGround(dc, shown.part, const WoColour(0, 0, 0, alpha: 0));
+      _clip(dc, shown.part);
+      dc.drawBitmap(shown.bitmap, shown.part.left + _margin, shown.part.top + _margin);
+      dc.destroyClippingRegion();
+    }
+    // (not ready: wxDart Flutter repaints the window when it is)
+    final _FilterPart? waiting = _nextFiltered;
+    if (waiting != null) dc.drawBitmap(waiting.bitmap, waiting.part.left + _margin, waiting.part.top + _margin);
+  }
+
+  @override
+  void dispose() {
+    _filterTimer?.cancel();
+    super.dispose();
   }
 
   // the size of the image shown; cropping and pasting change it
@@ -367,6 +491,7 @@ class WxPaintView extends WxScrolledWindow {
     if (waiting != null) {
       dc.drawBitmap(waiting.bitmap, _margin, _margin);
     }
+    _drawFilter(dc);
     _drawPreview(dc);
     final WoImageRect? frame = _selecting ?? _selection;
     if (frame != null) _drawFrame(dc, frame);
@@ -510,7 +635,7 @@ class WxPaintView extends WxScrolledWindow {
 
   void _onLeftDown(WxMouseEvent event) {
     setFocus();
-    if (_history == null) {
+    if (_history == null || _filter != null) {
       return;
     }
     // (a drag whose end was not seen)
@@ -682,6 +807,15 @@ class WxPaintView extends WxScrolledWindow {
     // the preview goes also when the edit changed nothing
     refresh();
   }
+}
+
+// What a filter makes of [part] of the image if it is applied to [area].
+class _FilterPart {
+  _FilterPart(this.area, this.part, this.bitmap);
+
+  final WoImageRect area;
+  final WoImageRect part;
+  final WxBitmap bitmap;
 }
 
 // The bitmap of the image, and above it the piece that was moved or pasted
