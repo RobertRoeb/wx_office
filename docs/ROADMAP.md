@@ -2412,8 +2412,54 @@ Proposed 2026-12-20 (may change as the work shows):
 - ◐ M6.3 WoPaint: zoom, pencil, eraser, fill, ellipse, picking a colour. Done in
   wo_image, with tests: `WoDrawPath`, `WoDrawEllipse`, `WoFloodFill`,
   `WoImage.zoomed` (only the visible part, the same in all ports),
-  `WoImageHistory.preview` (draws the edit itself while dragging). Open: view
-  and ribbon.
+  `WoImageHistory.preview` (draws the edit itself while dragging). Open in the
+  view and the ribbon: zoom, fill, ellipse, picking a colour from the image.
+    - ☑ Pencil and eraser (2026-12-29, before the filters by wish of the user):
+      they change the image while the mouse moves (`WoImageHistory.extendPreview`,
+      piece by piece), one `WoDrawPath` and one undo step when the button is
+      released. The eraser has a width of its own (16), and its outline is shown
+      at the mouse. Keys P and E.
+    - ☑ Foreground and background colour. **The eraser always paints the
+      background colour, and that may be "Transparent"**: no mode of its own to
+      choose. Deleting and moving a part leave the same colour. At the start the
+      background is white, or transparent if the image has transparent pixels.
+      Key X exchanges the two colours. Transparent places show a chequered
+      ground; saved as JPEG (images of a document) they become white.
+    - ☑ `WxColourDialog` (wo_shell, `colour/colour_dialog.dart`), drawn by itself
+      with wxDart only: field of saturation and brightness, strip of hues, table,
+      the colours chosen last, numbers. A click on a colour button of the ribbon
+      opens it, the arrow beside it the common colours. On a touch device it
+      fills the screen, with the pages Mixer, Palette, RGB and HSV of a
+      `WxNotebook` (proposal of the user). The colours before and now and the
+      hexadecimal number are always visible: above the pages, or on their left
+      if the screen is low (a phone held sideways, also turned while it is open).
+    - ☐ To be moved into wxDart (all three ports, `lib/generic/`; only `woTr` has
+      to go), then with `WxColourPickerCtrl` if wanted; alpha is not offered yet.
+      The writer can use it for the colours of text.
+    - Found in wxDart Flutter and corrected there (not committed by Claude):
+      the windows of a modal dialog were disposed while it still faded out. In
+      debug builds every dialog with a text field failed on closing
+      (`dialog.dart`, `toplevel_window.dart`: the dialog has a `_route` now, as
+      the frames). The pages of a `WxNotebook` on a touch device no longer follow
+      a finger that moves something in a window with the mouse captured
+      (`notebook.dart`, `_BookPagePhysics`). A window with the focus is disposed
+      after its children (`window.dart`): the focus went to a child that was no
+      longer in the tree, an error in debug builds.
+    - The same in wxDart Web: an open dialog on a touch device is fitted to the
+      screen again when the phone is turned; it kept its old width
+      (`dialog.dart`, `toplevel_window.dart`, `_onScreenResized`).
+    - Open in wxDart Flutter: a dialog that fills the screen gets no size event
+      (the dialog uses a panel instead).
+    - Ribbon on a phone: the popup of a small group closes before a command
+      opens its dialog; it covered the OK of the dialog (`WxMainRibbon._click`).
+      On a touch device it closes after every choice, also Bold or Pencil; with
+      a mouse it stays open (wish of the user). Only the number fields with
+      arrows keep it open, for several steps.
+    - Tests: `image_test.dart`, `paint_draw_test.dart` (`PICTURES=DIR` saves
+      pictures of the windows, also in the sizes of a phone). Tried by hand
+      in Native (Windows) and Web, there also in the size of a phone, upright
+      and turned. Not tried: with a real finger, macOS, Linux; the pages of the
+      dialog, which came last, not in Native.
 - ☐ M6.4 WoPaint: selections of any shape and filters (proposal of the user,
   2026-12-28)
     - Filters and processing with package:image (pure Dart, already used by

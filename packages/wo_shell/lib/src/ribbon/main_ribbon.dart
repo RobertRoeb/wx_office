@@ -1,6 +1,8 @@
 // Builds the WxRibbonBar of a main window from the WoRibbonTab description
 // and keeps its controls in step with the state of the commands.
 
+import 'dart:async';
+
 import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
 
@@ -214,8 +216,26 @@ class WxMainRibbon {
 
   // A button, tool or menu item: the command, then [onClicked].
   void _click(String command, [Map<String, Object?> params = const <String, Object?>{}]) {
-    _execute(command, params);
-    onClicked(command);
+    void run() {
+      _execute(command, params);
+      onClicked(command);
+    }
+
+    // a dialog opens after the popup of a small group has gone, which would
+    // cover it on a phone (the button in it is still handling its click)
+    if (registry.find(command)?.use == WoCommandUse.user && bar.dismissExpandedPanel()) {
+      Timer.run(run);
+    } else {
+      run();
+      _chosen();
+    }
+  }
+
+  // Something was chosen in the ribbon: on a touch device the popup of a small
+  // group, which covers much of the document, closes. With a mouse it stays
+  // open for the next choice. (Later: the control is still handling its click.)
+  void _chosen() {
+    if (wxTheApp.isTouch()) Timer.run(bar.dismissExpandedPanel);
   }
 
   String _tooltip(WoCommand<Object> command) {
@@ -474,6 +494,7 @@ class WxMainRibbon {
         combo.setValue(spec.value());
       } else {
         _execute(spec.command, params);
+        _chosen();
       }
     }
 
@@ -513,7 +534,10 @@ class WxMainRibbon {
     final WoCommand<Object> command = _command(spec.command);
     final int id = _newId();
     final WxCheckBox check = WxCheckBox(parent, id, woTr(command.label));
-    check.bindCheckboxEvent((_) => _execute(spec.command), id);
+    check.bindCheckboxEvent((_) {
+      _execute(spec.command);
+      _chosen();
+    }, id);
     _updaters.add(() {
       if (check.getValue() != command.isChecked) {
         check.setValue(command.isChecked);

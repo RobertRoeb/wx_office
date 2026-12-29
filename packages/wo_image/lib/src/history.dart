@@ -31,31 +31,44 @@ class WoImageHistory {
   /// Stops calling [listener].
   void removeListener(WoImageListener listener) => _listeners.remove(listener);
 
-  // the pixels under the preview
-  (WoImageRect, WoImage)? _under;
+  // the pixels under the edits of the preview, in their order
+  final List<(WoImageRect, WoImage)> _under = <(WoImageRect, WoImage)>[];
+
+  /// Whether the image shows a preview, which is no step.
+  bool get isPreview => _under.isNotEmpty;
 
   /// Shows [edit] in the image without making it a step, in place of the
   /// last preview; null shows none. Every step and undo ends it.
   void preview(WoImageEdit? edit) {
     WoImageRect changed = _endPreview();
-    if (edit != null) {
-      final WoImageRect rect = edit.bounds(image);
-      if (!rect.isEmpty) {
-        _under = (rect, image.copyRect(rect));
-        edit._apply(image);
-        changed = changed.union(rect);
-      }
-    }
+    if (edit != null) changed = changed.union(_showPreview(edit));
     if (!changed.isEmpty) _notify(changed);
+  }
+
+  /// Shows [edit] above the preview: the next piece of a line drawn by hand,
+  /// without drawing all of it again.
+  void extendPreview(WoImageEdit edit) {
+    final WoImageRect changed = _showPreview(edit);
+    if (!changed.isEmpty) _notify(changed);
+  }
+
+  WoImageRect _showPreview(WoImageEdit edit) {
+    final WoImageRect rect = edit.bounds(image);
+    if (rect.isEmpty) return const WoImageRect(0, 0, 0, 0);
+    _under.add((rect, image.copyRect(rect)));
+    edit._apply(image);
+    return rect;
   }
 
   // Puts the pixels under the preview back; returns where.
   WoImageRect _endPreview() {
-    final (WoImageRect, WoImage)? under = _under;
-    if (under == null) return const WoImageRect(0, 0, 0, 0);
-    image.paste(under.$2, under.$1.left, under.$1.top);
-    _under = null;
-    return under.$1;
+    WoImageRect changed = const WoImageRect(0, 0, 0, 0);
+    for (final (WoImageRect rect, WoImage pixels) in _under.reversed) {
+      image.paste(pixels, rect.left, rect.top);
+      changed = changed.union(rect);
+    }
+    _under.clear();
+    return changed;
   }
 
   /// Applies [edit] to the image as a new step; the steps that were undone

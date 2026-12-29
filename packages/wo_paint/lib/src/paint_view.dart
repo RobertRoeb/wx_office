@@ -9,6 +9,10 @@ import 'paint_state.dart';
 /// with the left mouse button draws the tool of the [WoPaintState] (shown
 /// while dragging, applied as one edit when the button is released).
 ///
+/// Pencil and eraser change the image while the mouse moves, as a preview of
+/// its history: it is one edit, too, when the button is released. Where the
+/// image is transparent, a chequered ground is seen.
+///
 /// With [WoPaintTool.select] a drag selects a part of the image
 /// ([selection]). A drag that begins in the selection moves that part, with
 /// Ctrl (Command on macOS) a copy of it. What was moved or pasted ([place])
@@ -36,6 +40,9 @@ class WxPaintView extends WxScrolledWindow {
     bindLeftDownEvent(_onLeftDown);
     bindLeftUpEvent(_onLeftUp);
     bindMotionEvent(_onMotion);
+    // the second of two quick clicks; a browser sends it after both of them
+    if (!wxIsWeb()) bindLeftDClickEvent(_onLeftDown);
+    bindLeaveWindowEvent((_) => _showEraser(null));
   }
 
   /// The tool, colour and width used for drawing.
@@ -63,9 +70,13 @@ class WxPaintView extends WxScrolledWindow {
   WxPoint? _from;
   WxPoint? _to;
 
+  // the way of the pencil or the eraser while the button is down
+  List<({int x, int y})>? _stroke;
+
   /// Shows the image of [history] and draws on it.
   void setHistory(WoImageHistory history) {
     _history?.removeListener(_onImageChanged);
+    _stroke = null;
     _history = history;
     history.addListener(_onImageChanged);
     _shown = null;
@@ -92,7 +103,8 @@ class WxPaintView extends WxScrolledWindow {
     // undo and drawing end the moving
     final bool moving = _piece != null || _dragged != null;
     if (_movedFrom != null) _dropDrag();
-    if (_updateSize()) {
+    final bool resized = _updateSize();
+    if (resized) {
       _shown = null;
       _makeBitmap();
     } else {
@@ -100,7 +112,11 @@ class WxPaintView extends WxScrolledWindow {
     }
     if (moving) _setSelection(null);
     if (_selection != null && _clipped(_selection!) != _selection) _setSelection(null);
-    refresh();
+    if (resized || moving) {
+      refresh();
+    } else {
+      _refreshPixels(changed);
+    }
   }
 
   // the size of the image shown; cropping and pasting change it
@@ -157,10 +173,8 @@ class WxPaintView extends WxScrolledWindow {
     return (_dragged ?? _piece)?.part ?? _history!.image.copyRect(part);
   }
 
-  /// The colour of a place from which something was taken: transparent if
-  /// the image has transparent pixels, else white.
-  WoColour get background =>
-      _history!.image.hasTransparency ? const WoColour(0, 0, 0, alpha: 0) : WoColour.white;
+  /// The colour of a place from which something was taken.
+  WoColour get background => state.woBackground;
 
   /// Pastes [image] at the top left corner of what is visible, as the
   /// selected piece; an image that is too small for it is enlarged.
@@ -356,18 +370,39 @@ class WxPaintView extends WxScrolledWindow {
     _drawPreview(dc);
     final WoImageRect? frame = _selecting ?? _selection;
     if (frame != null) _drawFrame(dc, frame);
+    final WxPoint? eraser = _eraserAt;
+    if (eraser != null && state.tool == WoPaintTool.eraser) _drawFrame(dc, _brushAt(eraser));
+  }
+
+  // where the eraser is, while the mouse is over the view
+  WxPoint? _eraserAt;
+
+  // The pixels that the brush covers at [p], as WoDrawLine draws them.
+  WoImageRect _brushAt(WxPoint p) {
+    final int size = state.width;
+    final int before = (size - 1) ~/ 2;
+    return WoImageRect(p.x - before, p.y - before, size, size);
+  }
+
+  // Shows the size of the eraser at [pixel]; null hides it. (A finger is not
+  // over the view before it erases.)
+  void _showEraser(WxPoint? pixel) {
+    final WxPoint? now = state.tool == WoPaintTool.eraser && !wxTheApp.isTouch() ? pixel : null;
+    final WxPoint? before = _eraserAt;
+    if (now == before) return;
+    _eraserAt = now;
+    if (before != null) _refreshPixels(_brushAt(before));
+    if (now != null) _refreshPixels(_brushAt(now));
   }
 
   // Draws only what has to be repainted: with a clipping region a large
   // bitmap costs no more than a small one.
   void _drawPicture(WxDC dc, _Picture picture) {
     final (int width, int height) = _sized!;
-    final WxRect update = getUpdateClientRect();
-    final WxPoint start = getViewStartPixels();
-    dc.setClippingRegion(update.x + start.x, update.y + start.y, update.width, update.height);
-    dc.setClippingRegion(_margin, _margin, width, height);
+    final WoImageRect all = WoImageRect(0, 0, width, height);
+    _clip(dc, all);
     final WoPlaceImage? piece = picture.piece;
-    if (piece?.size != null) _fillGround(dc, WoImageRect(0, 0, width, height), piece!.background);
+    _fillGround(dc, all, piece?.size == null ? const WoColour(0, 0, 0, alpha: 0) : piece!.background);
     dc.drawBitmap(picture.bitmap, _margin, _margin);
     final WxBitmap? bitmap = picture.pieceBitmap;
     if (piece != null && bitmap != null) {
@@ -379,12 +414,53 @@ class WxPaintView extends WxScrolledWindow {
     dc.destroyClippingRegion();
   }
 
-  // What is transparent shows the background of the window.
+  // Draws only in [rect] of the image, and only what has to be repainted;
+  // returns that in pixels of the image.
+  WoImageRect _clip(WxDC dc, WoImageRect rect) {
+    final (int width, int height) = _sized!;
+    final WxRect update = getUpdateClientRect();
+    final WxPoint start = getViewStartPixels();
+    final WoImageRect visible = WoImageRect(
+            update.x + start.x - _margin, update.y + start.y - _margin, update.width, update.height)
+        .intersect(rect)
+        .intersect(WoImageRect(0, 0, width, height));
+    dc.destroyClippingRegion();
+    dc.setClippingRegion(visible.left + _margin, visible.top + _margin, visible.width, visible.height);
+    return visible;
+  }
+
+  // What is transparent shows a chequered ground.
   void _fillGround(WxDC dc, WoImageRect rect, WoColour colour) {
-    dc.setPen(wxTRANSPARENT_PEN);
-    dc.setBrush(WxBrush(
-        colour.alpha == 0 ? getBackgroundColour() : WxColour(colour.red, colour.green, colour.blue)));
-    dc.drawRectangle(rect.left + _margin, rect.top + _margin, rect.width, rect.height);
+    if (colour.alpha != 0) {
+      dc.setPen(wxTRANSPARENT_PEN);
+      dc.setBrush(WxBrush(WxColour(colour.red, colour.green, colour.blue)));
+      dc.drawRectangle(rect.left + _margin, rect.top + _margin, rect.width, rect.height);
+      return;
+    }
+    final WoImageRect visible = _clip(dc, rect);
+    if (!visible.isEmpty) {
+      for (int y = visible.top ~/ _tileSize * _tileSize; y < visible.bottom; y += _tileSize) {
+        for (int x = visible.left ~/ _tileSize * _tileSize; x < visible.right; x += _tileSize) {
+          dc.drawBitmap(_tile, x + _margin, y + _margin);
+        }
+      }
+    }
+    final (int width, int height) = _sized!;
+    _clip(dc, WoImageRect(0, 0, width, height));
+  }
+
+  static const int _tileSize = 256;
+  static final WxBitmap _tile = _makeTile();
+
+  static WxBitmap _makeTile() {
+    const int square = 8;
+    final WoImage tile = WoImage(_tileSize, _tileSize);
+    for (int y = 0; y < _tileSize; y += square) {
+      for (int x = (y ~/ square).isEven ? 0 : square; x < _tileSize; x += 2 * square) {
+        tile.fill(WoImageRect(x, y, square, square), const WoColour(208, 208, 208));
+      }
+    }
+    return _bitmapOf(tile);
   }
 
   // what the drag would draw, as the edit will draw it (lines with the
@@ -399,6 +475,8 @@ class WxPaintView extends WxScrolledWindow {
     final WxColour wxColour = WxColour(colour.red, colour.green, colour.blue);
     switch (state.tool) {
       case WoPaintTool.select:
+      case WoPaintTool.pencil:
+      case WoPaintTool.eraser:
         break;
       case WoPaintTool.line:
         dc.setPen(WxPen(wxColour, width: state.width, capStyle: wxCAP_PROJECTING));
@@ -450,7 +528,32 @@ class WxPaintView extends WxScrolledWindow {
     _from = pixel;
     _to = pixel;
     captureMouse();
-    refresh();
+    if (state.tool == WoPaintTool.pencil || state.tool == WoPaintTool.eraser) {
+      _stroke = <({int x, int y})>[];
+      _drawTo(pixel);
+    } else {
+      refresh();
+    }
+  }
+
+  // Draws from the last point to [pixel].
+  void _drawTo(WxPoint pixel) {
+    final List<({int x, int y})> stroke = _stroke!;
+    final ({int x, int y}) point = (x: pixel.x, y: pixel.y);
+    if (stroke.isNotEmpty && stroke.last == point) return;
+    final ({int x, int y}) from = stroke.isEmpty ? point : stroke.last;
+    stroke.add(point);
+    _history!.extendPreview(
+        WoDrawLine(from.x, from.y, point.x, point.y, colour: state.toolColour, width: state.width));
+  }
+
+  // The whole way as one step.
+  void _finishStroke() {
+    final List<({int x, int y})> stroke = _stroke!;
+    _stroke = null;
+    _from = null;
+    _to = null;
+    _history!.apply(WoDrawPath(stroke, colour: state.toolColour, width: state.width));
   }
 
   // a drag that moves the selection: where it was; [_copies] until the copy
@@ -493,6 +596,7 @@ class WxPaintView extends WxScrolledWindow {
   // Puts what is dragged into the image, if the button was released or
   // something else is done.
   void _finishDrag() {
+    if (_stroke != null) _finishStroke();
     final WoPlaceImage? dragged = _dragged;
     if (dragged != null) _place(dragged);
     if (_movedFrom != null) _dropDrag();
@@ -523,11 +627,14 @@ class WxPaintView extends WxScrolledWindow {
   void _onMotion(WxMouseEvent event) {
     final WxPoint pixel = _pixelAt(event);
     _updateCursor(pixel);
+    _showEraser(pixel);
     final WoImage? image = _history?.image;
     onPosition(image != null && image.contains(pixel.x, pixel.y) ? pixel : null);
     if (_from != null) {
       _to = pixel;
-      if (_movedFrom != null) {
+      if (_stroke != null) {
+        _drawTo(pixel);
+      } else if (_movedFrom != null) {
         _moveTo(pixel);
       } else {
         refresh();
@@ -540,6 +647,11 @@ class WxPaintView extends WxScrolledWindow {
     final WoImageHistory? history = _history;
     if (hasCapture()) releaseMouse();
     final WxPoint to = _pixelAt(event);
+    if (_stroke != null) {
+      _drawTo(to);
+      _finishStroke();
+      return;
+    }
     if (from != null && state.tool == WoPaintTool.select) {
       _to = to;
       if (_movedFrom != null) {
@@ -561,7 +673,7 @@ class WxPaintView extends WxScrolledWindow {
     }
     final WoColour colour = state.woColour;
     final WoImageEdit edit = switch (state.tool) {
-      WoPaintTool.select => throw StateError('draws nothing'),
+      WoPaintTool.select || WoPaintTool.pencil || WoPaintTool.eraser => throw StateError('draws no shape'),
       WoPaintTool.line => WoDrawLine(from.x, from.y, to.x, to.y, colour: colour, width: state.width),
       WoPaintTool.rectangle => WoDrawRectangle(from.x, from.y, to.x, to.y, colour: colour, width: state.width),
       WoPaintTool.filledRectangle => WoDrawRectangle(from.x, from.y, to.x, to.y, fill: colour),

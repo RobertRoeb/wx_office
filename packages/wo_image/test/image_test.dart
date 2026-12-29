@@ -175,6 +175,26 @@ void main() {
     expect(rows(history.image).single, '....');
   });
 
+  test('a preview drawn piece by piece', () {
+    final WoImageHistory history = WoImageHistory(WoImage(4, 1));
+    final List<WoImageRect> changes = <WoImageRect>[];
+    history.addListener(changes.add);
+    history.extendPreview(const WoDrawLine(0, 0, 1, 0, colour: red));
+    history.extendPreview(const WoDrawLine(1, 0, 2, 0, colour: red));
+    expect(changes.last, const WoImageRect(1, 0, 2, 1));
+    expect((rows(history.image).single, history.isPreview, history.canUndo), ('###.', true, false));
+    // it goes as a whole, where the pieces overlap too
+    history.preview(null);
+    expect((rows(history.image).single, history.isPreview), ('....', false));
+    expect(changes.last, const WoImageRect(0, 0, 3, 1));
+  });
+
+  test('JPEG is white where the image is transparent', () {
+    final WoImage clear = WoImage(8, 8, background: const WoColour(0, 0, 0, alpha: 0));
+    expect(img.decodeJpg(clear.writeJpeg())!.getPixel(4, 4).r, greaterThan(250));
+    expect(clear.hasTransparency, isTrue);
+  });
+
   test('zoomed for the screen', () {
     final WoImage image = WoImage(2, 1)..fill(const WoImageRect(0, 0, 1, 1), red);
     expect(image.zoomedSize(300), (width: 6, height: 3));

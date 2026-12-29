@@ -38,6 +38,9 @@ abstract interface class WoPaintCommandHost {
   void saveImageAs();
   void closeImage();
 
+  /// Lets the user choose the colour, or the background colour, in a dialog.
+  void chooseColour({required bool background});
+
   /// Whether a part of the image is selected.
   bool get hasSelection;
 
@@ -74,9 +77,13 @@ abstract interface class WoPaintCommandHost {
 /// | `edit.select_all`, `edit.deselect` | the selection |
 /// | `paint.crop` | leaves only the selected part |
 /// | `paint.select` | choose the tool that selects and moves |
+/// | `paint.pencil`, `paint.eraser` | draw by hand; the eraser in the background colour |
 /// | `paint.line`, `paint.rectangle`, `paint.filled_rectangle` | choose the tool |
 /// | `paint.colour` | the colour (`colour`: `#rrggbb`) |
-/// | `paint.width` | the width of lines (`pixels`) |
+/// | `paint.background` | the background colour (`colour`: `#rrggbb` or `transparent`) |
+/// | `paint.choose_colour`, `paint.choose_background` | the same in a dialog |
+/// | `paint.swap_colours` | exchanges the two colours |
+/// | `paint.width` | the width of lines, or of the eraser if that is the tool (`pixels`) |
 /// | `file.agents_off`, `_read`, `_edit` | what AI agents may do in this window |
 ///
 /// The commands for programs (`image.*`) are in `package:wo_automation/image.dart`
@@ -84,10 +91,11 @@ abstract interface class WoPaintCommandHost {
 List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
   final WoPaintState state = host.state;
 
-  WoSimpleCommand tool(String id, String label, WoPaintTool value) => WoSimpleCommand(
+  WoSimpleCommand tool(String id, String label, WoPaintTool value, {WoShortcut? shortcut}) => WoSimpleCommand(
       id: id,
       label: label,
       icon: id,
+      shortcut: shortcut,
       execute: () {
         state.tool = value;
         host.stateChanged();
@@ -237,6 +245,8 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
           isChecked: () => host.agentAccess == access,
           isEnabled: () => woAgentGate != null),
     tool('paint.select', woTrMark('Select'), WoPaintTool.select),
+    tool('paint.pencil', woTrMark('Pencil'), WoPaintTool.pencil, shortcut: const WoShortcut('P')),
+    tool('paint.eraser', woTrMark('Eraser'), WoPaintTool.eraser, shortcut: const WoShortcut('E')),
     tool('paint.line', woTrMark('Line'), WoPaintTool.line),
     tool('paint.rectangle', woTrMark('Rectangle'), WoPaintTool.rectangle),
     tool('paint.filled_rectangle', woTrMark('Filled rectangle'), WoPaintTool.filledRectangle),
@@ -246,9 +256,43 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         icon: 'paint.colour',
         codec: const WoStringParamCodec('colour', description: 'CSS colour like #ff0000'),
         execute: (String colour) {
-          state.colour = colour;
+          state.colour = woPaintColour(colour);
           host.stateChanged();
         }),
+    WoCommand<String>(
+        id: 'paint.background',
+        label: woTrMark('Background'),
+        icon: 'paint.background',
+        codec: const WoStringParamCodec('colour', description: 'CSS colour like #ff0000, or transparent'),
+        execute: (String colour) {
+          state.background = colour == WoPaintState.transparent ? colour : woPaintColour(colour);
+          host.stateChanged();
+        }),
+    WoSimpleCommand(
+        id: 'paint.choose_colour',
+        use: WoCommandUse.user,
+        label: woTrMark('Colour'),
+        icon: 'paint.colour',
+        execute: () => host.chooseColour(background: false)),
+    WoSimpleCommand(
+        id: 'paint.choose_background',
+        use: WoCommandUse.user,
+        label: woTrMark('Background'),
+        icon: 'paint.background',
+        execute: () => host.chooseColour(background: true)),
+    // (nothing is drawn with a transparent colour)
+    WoSimpleCommand(
+        id: 'paint.swap_colours',
+        label: woTrMark('Swap colours'),
+        icon: 'paint.swap_colours',
+        shortcut: const WoShortcut('X'),
+        execute: () {
+          final String colour = state.colour;
+          state.colour = state.background;
+          state.background = colour;
+          host.stateChanged();
+        },
+        isEnabled: () => state.background != WoPaintState.transparent),
     WoCommand<int>(
         id: 'paint.width',
         label: woTrMark('Line width'),
@@ -260,6 +304,11 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         }),
   ];
 }
+
+/// [colour] if it is of the form `#rrggbb`; throws a [WoCommandException] if not.
+String woPaintColour(String colour) => RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(colour)
+    ? colour.toLowerCase()
+    : throw WoCommandException('"$colour" is not a colour like #ff0000');
 
 /// The ribbon of a paint window. [isEmbedded]: for an image in a document,
 /// with a button that goes back there.
@@ -285,6 +334,13 @@ List<WoRibbonTab> woPaintRibbonTabs(WoPaintState state, {bool isEmbedded = false
             ]),
             icon: 'paint.select'),
         WoRibbonGroup(
+            woTrMark('Draw'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('paint.pencil'),
+              WoRibbonButton('paint.eraser'),
+            ]),
+            icon: 'paint.pencil'),
+        WoRibbonGroup(
             woTrMark('Shapes'),
             const WoRibbonButtons(<WoRibbonButton>[
               WoRibbonButton('paint.line'),
@@ -295,13 +351,28 @@ List<WoRibbonTab> woPaintRibbonTabs(WoPaintState state, {bool isEmbedded = false
         WoRibbonGroup(
             woTrMark('Colour'),
             WoRibbonButtons(<WoRibbonButton>[
-              WoRibbonButton('paint.colour',
+              // (a click opens the dialog, the arrow the common colours)
+              WoRibbonButton('paint.choose_colour',
                   menu: <WoMenuEntry>[
-                    for (final (String label, String colour) in _colours)
-                      WoMenuEntry('paint.colour', label: label, params: <String, Object?>{'colour': colour}, colour: colour),
+                    ..._colourEntries('paint.colour'),
+                    const WoMenuEntry.separator(),
+                    WoMenuEntry('paint.choose_colour', label: woTrMark('More colours ...')),
                   ],
-                  mainParams: () => <String, Object?>{'colour': state.colour},
+                  mainParams: () => const <String, Object?>{},
                   colour: () => state.colour),
+              WoRibbonButton('paint.choose_background',
+                  menu: <WoMenuEntry>[
+                    WoMenuEntry('paint.background',
+                        label: woTrMark('Transparent'),
+                        params: const <String, Object?>{'colour': WoPaintState.transparent}),
+                    const WoMenuEntry.separator(),
+                    ..._colourEntries('paint.background'),
+                    const WoMenuEntry.separator(),
+                    WoMenuEntry('paint.choose_background', label: woTrMark('More colours ...')),
+                  ],
+                  mainParams: () => const <String, Object?>{},
+                  colour: () => state.background == WoPaintState.transparent ? 'none' : state.background),
+              const WoRibbonButton('paint.swap_colours'),
             ]),
             icon: 'paint.colour'),
         WoRibbonGroup(
@@ -316,6 +387,11 @@ List<WoRibbonTab> woPaintRibbonTabs(WoPaintState state, {bool isEmbedded = false
             ]),
             icon: 'paint.width'),
       ]),
+    ];
+
+List<WoMenuEntry> _colourEntries(String command) => <WoMenuEntry>[
+      for (final (String label, String colour) in _colours)
+        WoMenuEntry(command, label: label, params: <String, Object?>{'colour': colour}, colour: colour),
     ];
 
 final List<(String, String)> _colours = <(String, String)>[

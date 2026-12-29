@@ -7,6 +7,12 @@ enum WoPaintTool {
   /// Nothing: selects a part of the image, or moves the selected one.
   select,
 
+  /// A line along the way of the mouse.
+  pencil,
+
+  /// The same in the background colour, which may be transparent.
+  eraser,
+
   /// A straight line from where the mouse was pressed to where it was
   /// released.
   line,
@@ -19,21 +25,40 @@ enum WoPaintTool {
 }
 
 /// The line widths offered, in pixels.
-const List<int> woPaintWidths = <int>[1, 2, 3, 5, 8, 12];
+const List<int> woPaintWidths = <int>[1, 2, 3, 5, 8, 12, 16, 24, 32, 48];
 
 /// The settings of a paint window that the next drawing uses.
 class WoPaintState {
   /// The current tool.
-  WoPaintTool tool = WoPaintTool.line;
+  WoPaintTool tool = WoPaintTool.pencil;
 
   /// The colour, as `#rrggbb`.
   String colour = '#000000';
 
-  /// The width of lines and outlines in pixels.
-  int width = 2;
+  /// What the eraser paints, and what is left where something was taken away:
+  /// `#rrggbb` or [transparent].
+  String background = '#ffffff';
+
+  /// The [background] that lets shine through what is below the image.
+  static const String transparent = 'transparent';
+
+  /// The width of lines and outlines in pixels, and that of the eraser.
+  int lineWidth = 2;
+  int eraserWidth = 16;
+
+  /// The width for the current tool.
+  int get width => tool == WoPaintTool.eraser ? eraserWidth : lineWidth;
+  set width(int pixels) => tool == WoPaintTool.eraser ? eraserWidth = pixels : lineWidth = pixels;
 
   /// [colour] as a [WoColour].
   WoColour get woColour => woColourFromHex(colour);
+
+  /// [background] as a [WoColour].
+  WoColour get woBackground =>
+      background == transparent ? const WoColour(0, 0, 0, alpha: 0) : woColourFromHex(background);
+
+  /// The colour that the current tool paints.
+  WoColour get toolColour => tool == WoPaintTool.eraser ? woBackground : woColour;
 }
 
 /// Converts `#rrggbb` to a colour; black if [hex] is not of that form.

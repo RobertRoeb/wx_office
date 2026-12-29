@@ -23,6 +23,7 @@
 library;
 
 export 'src/art/art.dart';
+export 'src/colour/colour_dialog.dart';
 export 'src/ribbon/main_ribbon.dart';
 export 'src/ribbon/ribbon_spec.dart';
 export 'src/view/resources.dart';

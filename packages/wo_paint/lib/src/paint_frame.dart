@@ -190,6 +190,8 @@ class WxPaintFrame extends WxFrame
   void _showSession() {
     _session.history.addListener(_onImageChanged);
     _view.setHistory(_session.history);
+    // (an image with transparent places: more of them)
+    state.background = _session.history.image.hasTransparency ? WoPaintState.transparent : '#ffffff';
     _showSize();
     _showTitle();
     _ribbon.update();
@@ -222,6 +224,8 @@ class WxPaintFrame extends WxFrame
   }
 
   void _onImageChanged(WoImageRect changed) {
+    // (while a line is drawn by hand: the rest when it is done)
+    if (_session.history.isPreview) return;
     _session.backup.changed();
     _showSize();
     _showTitle();
@@ -239,7 +243,25 @@ class WxPaintFrame extends WxFrame
   }
 
   @override
-  void stateChanged() => _ribbon.update();
+  void stateChanged() {
+    _ribbon.update();
+    _view.refresh();
+  }
+
+  @override
+  void chooseColour({required bool background}) {
+    final WoColour old = background ? state.woBackground : state.woColour;
+    // (the dialog knows no transparent colour: white instead)
+    final WxColour shown = old.alpha == 0 ? WxColour(255, 255, 255) : WxColour(old.red, old.green, old.blue);
+    final WxColourDialog dialog =
+        WxColourDialog(this, title: background ? woTr('Background colour') : woTr('Colour'), colour: shown);
+    dialog.showModal((int ret, Object? _) {
+      if (ret != wxID_OK || isBeingDeleted()) return;
+      final String colour = dialog.getColour().getAsString(flags: wxC2S_HTML_SYNTAX);
+      commands.executeById(background ? 'paint.background' : 'paint.colour', <String, Object?>{'colour': colour});
+      _view.setFocus();
+    });
+  }
 
   // ---- Agents ----
 

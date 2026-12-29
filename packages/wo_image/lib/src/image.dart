@@ -339,8 +339,10 @@ final class WoImage {
   /// The image as a JPEG file: smaller than PNG for photos, but not exactly
   /// the same pixels, and without transparency.
   Uint8List writeJpeg({int quality = 95}) {
+    // (a JPEG file has no transparency: white below, as on paper)
+    final WoImage shown = hasTransparency ? (WoImage(width, height)..blend(this, 0, 0)) : this;
     final img.Image image = img.Image.fromBytes(
-        width: width, height: height, bytes: pixels.buffer, numChannels: 4, order: img.ChannelOrder.rgba);
+        width: width, height: height, bytes: shown.pixels.buffer, numChannels: 4, order: img.ChannelOrder.rgba);
     return img.encodeJpg(image, quality: quality);
   }
 
