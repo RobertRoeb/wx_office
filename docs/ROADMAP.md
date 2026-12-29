@@ -2376,6 +2376,27 @@ Proposed 2026-12-20 (may change as the work shows):
       (`wxDF_PNG`); a format made from the name "PNG" did not match, and
       asking for its name showed an error message. Hence `woPngFormat` and
       `woIsSameFormat` in wo_shell, used by the word processor too.
+- ☑ WoPaint: a piece is dragged without making the bitmap of the image again
+  (2026-12-29)
+    - Before, every movement of the mouse converted the whole image to a
+      `WxBitmap`: 82 ms at 4000 × 3000 in Native on Windows.
+    - `WxPaintView` keeps the piece in a bitmap of its own above that of the
+      image without it (`_Picture`) and repaints only where it was and is. The
+      image changes when the button is released, or before when something else
+      is done.
+    - Fixed: a piece moved wholly out of the image was no step any more, and
+      moving it on took the step before it out of the history
+      (`WoImageHistory.replaceLast`).
+    - Native on Windows: 7 ms from the mouse to the screen for any size of the
+      image (96 ms before at 4000 × 3000); what is seen after dragging is the
+      same as after a full repaint. Web tried by hand, Flutter by
+      `paint_selection_test.dart`. Not tried: macOS, Linux.
+    - Tried for wxDart, not in it yet: `WxBitmap.updateRGBA(rect, rgba)`,
+      which the pencil and the eraser of M6.3 need. It is possible in all
+      ports: Native writes into the pixels of the bitmap; Web uses
+      `putImageData` on its canvas; Flutter `decodeImageFromPixelsSync` (its
+      images cannot be changed) and `Picture.toImageSync`, with tiles for
+      large images.
 - ◐ M6.3 WoPaint: zoom, pencil, eraser, fill, ellipse, picking a colour. Done in
   wo_image, with tests: `WoDrawPath`, `WoDrawEllipse`, `WoFloodFill`,
   `WoImage.zoomed` (only the visible part, the same in all ports),

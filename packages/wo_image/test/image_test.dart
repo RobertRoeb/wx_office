@@ -123,6 +123,22 @@ void main() {
     expect(rows(history.image).single, '..#...');
   });
 
+  test('a piece moved out of the image stays a step of its own', () {
+    final WoImageHistory history = WoImageHistory(WoImage(4, 1));
+    history.apply(const WoDrawLine(0, 0, 0, 0, colour: red));
+    final WoPlaceImage pasted = WoPlaceImage(WoImage(1, 1, background: red), 2, 0);
+    history.apply(pasted);
+    history.replaceLast(pasted.movedTo(9, 0));
+    expect((rows(history.image).single, history.savePoint), ('#...', 2));
+    history.replaceLast(pasted.movedTo(3, 0));
+    expect(rows(history.image).single, '#..#');
+    history.replaceLast(pasted.movedTo(-5, 7));
+    history.undo();
+    expect(rows(history.image).single, '#...');
+    history.undo();
+    expect(rows(history.image).single, '....');
+  });
+
   test('pasting: transparent parts, larger than the image', () {
     final WoImageHistory history = WoImageHistory(WoImage(2, 2));
     final WoImage pasted = WoImage(3, 1, background: red)

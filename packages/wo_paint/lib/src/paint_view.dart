@@ -15,6 +15,10 @@ import 'paint_state.dart';
 /// stays a piece of its own until something else is done: moving it on shows
 /// again what was below, and all of it is one step for undo.
 ///
+/// Such a piece has a bitmap of its own, drawn above the bitmap of the image
+/// without it. While it is dragged neither of them is made again, and the
+/// image itself changes when the button is released.
+///
 /// ```dart
 /// final WxPaintView view = WxPaintView(frame, state, onPosition: (WxPoint? pixel) {});
 /// view.setHistory(WoImageHistory(WoImage(800, 600)));
@@ -49,10 +53,10 @@ class WxPaintView extends WxScrolledWindow {
 
   WoImageHistory? _history;
 
-  // The bitmap of the image. In wxDart Flutter a new bitmap is ready a
-  // little later: until then the last one that is ready is shown.
-  WxBitmap? _shown;
-  WxBitmap? _pending;
+  // What is drawn. In wxDart Flutter a new bitmap is ready a little later:
+  // until then the last one that is ready is shown.
+  _Picture? _shown;
+  _Picture? _pending;
 
   // the drag: where the button was pressed and where the mouse is now, in
   // pixels of the image
@@ -65,22 +69,33 @@ class WxPaintView extends WxScrolledWindow {
     _history = history;
     history.addListener(_onImageChanged);
     _shown = null;
+    _pending = null;
     _sized = null;
     _updateSize();
+    _dropDrag();
     _setSelection(null);
     _makeBitmap();
     refresh();
   }
 
   void _onImageChanged(WoImageRect changed) {
-    if (changed.isEmpty) {
+    if (_placing) {
+      // drawn above the bitmap; only the size may be new
+      _updateSize();
       return;
     }
+    // the piece was undone, also one outside the image
+    final bool pieceGone = _piece != null && !identical(_history!.lastEdit, _piece);
+    if (changed.isEmpty && !pieceGone) {
+      return;
+    }
+    // undo and drawing end the moving
+    final bool moving = _piece != null || _dragged != null;
+    if (_movedFrom != null) _dropDrag();
     if (_updateSize()) _shown = null;
     _makeBitmap();
-    // undo and drawing end the moving
-    if (!_placing && _piece != null) _setSelection(null);
-    if (_selection != null && _piece == null && _clipped(_selection!) != _selection) _setSelection(null);
+    if (moving) _setSelection(null);
+    if (_selection != null && _clipped(_selection!) != _selection) _setSelection(null);
     refresh();
   }
 
@@ -104,12 +119,18 @@ class WxPaintView extends WxScrolledWindow {
   WoPlaceImage? _piece;
   bool _placing = false;
 
+  // what is dragged, where it is now: not in the image yet
+  WoPlaceImage? _dragged;
+
   /// The selected part of the image, null if there is none. A piece that was
   /// moved may reach beyond the image.
   WoImageRect? get selection => _selection;
 
   /// Selects [rect], as far as it is in the image; null selects nothing.
-  void select(WoImageRect? rect) => _setSelection(rect == null ? null : _clipped(rect));
+  void select(WoImageRect? rect) {
+    _finishDrag();
+    _setSelection(rect == null ? null : _clipped(rect));
+  }
 
   WoImageRect? _clipped(WoImageRect rect) {
     final WoImage? image = _history?.image;
@@ -129,7 +150,7 @@ class WxPaintView extends WxScrolledWindow {
   WoImage? get selectedImage {
     final WoImageRect? part = _selection;
     if (part == null) return null;
-    return _piece?.part ?? _history!.image.copyRect(part);
+    return (_dragged ?? _piece)?.part ?? _history!.image.copyRect(part);
   }
 
   /// The colour of a place from which something was taken: transparent if
@@ -140,6 +161,9 @@ class WxPaintView extends WxScrolledWindow {
   /// Pastes [image] at the top left corner of what is visible, as the
   /// selected piece; an image that is too small for it is enlarged.
   void place(WoImage image) {
+    _finishDrag();
+    // (a new piece, whatever was moved before)
+    _piece = null;
     final WoImage target = _history!.image;
     final WxPoint start = getViewStartPixels();
     int at(int visible, int size, int room) => (visible - _margin).clamp(0, room > size ? room - size : 0);
@@ -147,20 +171,62 @@ class WxPaintView extends WxScrolledWindow {
         size: (width: image.width, height: image.height), background: background));
   }
 
+  // Puts [piece] into the image: a new piece, or the last one at another
+  // place.
   void _place(WoPlaceImage piece) {
     final WoImageHistory history = _history!;
+    // (a dragged piece is shown already)
+    if (_piece == null && _dragged == null) _lift();
+    _dragged = null;
     _placing = true;
     try {
       _piece == null ? history.apply(piece) : history.replaceLast(piece);
     } finally {
       _placing = false;
     }
-    _setSelection(piece.rect, piece: piece);
+    _show(piece);
+    // a copy outside the image is no step
+    final bool isPlaced = identical(history.lastEdit, piece);
+    _setSelection(isPlaced ? piece.rect : null, piece: isPlaced ? piece : null);
   }
+
+  // Before a new piece: the bitmap has to show the image as it is now, with
+  // the last piece in it.
+  void _lift() {
+    if ((_pending ?? _shown)?.piece != null) _makeBitmap();
+  }
+
+  // Shows [piece] above the bitmap of the image.
+  void _show(WoPlaceImage piece) {
+    final _Picture? picture = _pending ?? _shown;
+    if (picture == null) return;
+    final WoPlaceImage? before = picture.piece;
+    if (picture.pieceBitmap == null || !identical(before?.part, piece.part)) {
+      picture.pieceBitmap = _bitmapOf(piece.part);
+    }
+    picture.piece = piece;
+    if (before == null || _pending != null) {
+      refresh();
+    } else {
+      _refreshPixels(before.rect.union(piece.rect));
+    }
+  }
+
+  // Repaints [rect] and the frame of the selection around it.
+  void _refreshPixels(WoImageRect rect) {
+    final WxPoint start = getViewStartPixels();
+    refreshRect(WxRect(
+        rect.left + _margin - start.x - 2, rect.top + _margin - start.y - 2, rect.width + 4, rect.height + 4));
+  }
+
+  // The selected part, or with [copy] a copy of it, as a new piece where it is.
+  WoPlaceImage _pickUp(WoImageRect part, {required bool copy}) =>
+      WoPlaceImage(selectedImage!, part.left, part.top, clear: copy ? null : part, background: background);
 
   /// Moves the selected part, or with [copy] a copy of it, so that its top
   /// left corner is at ([x], [y]).
   void moveSelection(int x, int y, {bool copy = false}) {
+    _finishDrag();
     final WoImageRect? part = _selection;
     if (part == null || part.left == x && part.top == y) return;
     final WoPlaceImage? piece = _piece;
@@ -168,8 +234,7 @@ class WxPaintView extends WxScrolledWindow {
       _place(piece.movedTo(x, y));
       return;
     }
-    final WoPlaceImage moved =
-        WoPlaceImage(selectedImage!, x, y, clear: copy ? null : part, background: background);
+    final WoPlaceImage moved = _pickUp(part, copy: copy).movedTo(x, y);
     _piece = null;
     _place(moved);
   }
@@ -177,6 +242,7 @@ class WxPaintView extends WxScrolledWindow {
   /// Deletes the selected part; [background] is left. Of a piece that was
   /// moved, what was below comes back.
   void deleteSelection() {
+    _finishDrag();
     final WoImageHistory history = _history!;
     final WoImageRect? part = _selection;
     final WoPlaceImage? piece = _piece;
@@ -194,6 +260,7 @@ class WxPaintView extends WxScrolledWindow {
 
   /// Leaves only the selected part of the image.
   void crop() {
+    _finishDrag();
     final WoImageRect? part = _selection;
     if (part == null) return;
     _setSelection(null);
@@ -224,17 +291,20 @@ class WxPaintView extends WxScrolledWindow {
     }
   }
 
+  static WxBitmap _bitmapOf(WoImage image) =>
+      WxBitmap.fromImage(WxImage.fromRGBA(image.width, image.height, image.pixels));
+
   void _makeBitmap() {
     final WoImage? image = _history?.image;
     if (image == null) {
       return;
     }
-    final WxBitmap bitmap = WxBitmap.fromImage(WxImage.fromRGBA(image.width, image.height, image.pixels));
-    if (bitmap.isOk()) {
-      _shown = bitmap;
+    final _Picture picture = _Picture(_bitmapOf(image));
+    if (picture.bitmap.isOk()) {
+      _shown = picture;
       _pending = null;
     } else {
-      _pending = bitmap;
+      _pending = picture;
     }
   }
 
@@ -243,24 +313,51 @@ class WxPaintView extends WxScrolledWindow {
   void _onPaint(WxPaintEvent event) {
     final WxPaintDC dc = WxPaintDC(this);
     doPrepareDC(dc);
-    final WxBitmap? pending = _pending;
-    if (pending != null && pending.isOk()) {
+    final _Picture? pending = _pending;
+    if (pending != null && pending.bitmap.isOk()) {
       _shown = pending;
       _pending = null;
     }
-    final WxBitmap? shown = _shown;
-    if (shown != null) {
-      dc.drawBitmap(shown, _margin, _margin);
-    }
+    final _Picture? shown = _shown;
+    if (shown != null) _drawPicture(dc, shown);
     // not ready yet: drawn when it is (wxDart Flutter repaints the window
     // then)
-    final WxBitmap? waiting = _pending;
+    final _Picture? waiting = _pending;
     if (waiting != null) {
-      dc.drawBitmap(waiting, _margin, _margin);
+      dc.drawBitmap(waiting.bitmap, _margin, _margin);
     }
     _drawPreview(dc);
     final WoImageRect? frame = _selecting ?? _selection;
     if (frame != null) _drawFrame(dc, frame);
+  }
+
+  // Draws only what has to be repainted: with a clipping region a large
+  // bitmap costs no more than a small one.
+  void _drawPicture(WxDC dc, _Picture picture) {
+    final (int width, int height) = _sized!;
+    final WxRect update = getUpdateClientRect();
+    final WxPoint start = getViewStartPixels();
+    dc.setClippingRegion(update.x + start.x, update.y + start.y, update.width, update.height);
+    dc.setClippingRegion(_margin, _margin, width, height);
+    final WoPlaceImage? piece = picture.piece;
+    if (piece?.size != null) _fillGround(dc, WoImageRect(0, 0, width, height), piece!.background);
+    dc.drawBitmap(picture.bitmap, _margin, _margin);
+    final WxBitmap? bitmap = picture.pieceBitmap;
+    if (piece != null && bitmap != null) {
+      // (until its bitmap is ready the piece is seen where it was)
+      final WoImageRect? clear = piece.clear;
+      if (clear != null && bitmap.isOk()) _fillGround(dc, clear, piece.background);
+      dc.drawBitmap(bitmap, piece.x + _margin, piece.y + _margin);
+    }
+    dc.destroyClippingRegion();
+  }
+
+  // What is transparent shows the background of the window.
+  void _fillGround(WxDC dc, WoImageRect rect, WoColour colour) {
+    dc.setPen(wxTRANSPARENT_PEN);
+    dc.setBrush(WxBrush(
+        colour.alpha == 0 ? getBackgroundColour() : WxColour(colour.red, colour.green, colour.blue)));
+    dc.drawRectangle(rect.left + _margin, rect.top + _margin, rect.width, rect.height);
   }
 
   // what the drag would draw, as the edit will draw it (lines with the
@@ -311,6 +408,8 @@ class WxPaintView extends WxScrolledWindow {
     if (_history == null) {
       return;
     }
+    // (a drag whose end was not seen)
+    _finishDrag();
     final WxPoint pixel = _pixelAt(event);
     if (state.tool == WoPaintTool.select) {
       final WoImageRect? part = _selection;
@@ -348,9 +447,36 @@ class WxPaintView extends WxScrolledWindow {
     final WoImageRect start = _movedFrom!;
     final int x = start.left + pixel.x - _from!.x;
     final int y = start.top + pixel.y - _from!.y;
-    if (_copies && x == start.left && y == start.top) return;
-    moveSelection(x, y, copy: _copies);
+    WoPlaceImage? piece = _dragged ?? (_copies ? null : _piece);
+    if (piece == null) {
+      if (x == start.left && y == start.top) return;
+      piece = _pickUp(start, copy: _copies);
+      _copies = false;
+      _piece = null;
+      _lift();
+    } else if (piece.x == x && piece.y == y) {
+      return;
+    }
+    final WoPlaceImage moved = piece.movedTo(x, y);
+    _dragged = moved;
+    _selection = moved.rect;
+    _show(moved);
+  }
+
+  // Puts what is dragged into the image, if the button was released or
+  // something else is done.
+  void _finishDrag() {
+    final WoPlaceImage? dragged = _dragged;
+    if (dragged != null) _place(dragged);
+    if (_movedFrom != null) _dropDrag();
+  }
+
+  void _dropDrag() {
+    _dragged = null;
+    _movedFrom = null;
     _copies = false;
+    _from = null;
+    _to = null;
   }
 
   static final WxCursor _cross = WxCursor(wxCURSOR_CROSS);
@@ -374,8 +500,11 @@ class WxPaintView extends WxScrolledWindow {
     onPosition(image != null && image.contains(pixel.x, pixel.y) ? pixel : null);
     if (_from != null) {
       _to = pixel;
-      if (_movedFrom != null) _moveTo(pixel);
-      refresh();
+      if (_movedFrom != null) {
+        _moveTo(pixel);
+      } else {
+        refresh();
+      }
     }
   }
 
@@ -388,10 +517,10 @@ class WxPaintView extends WxScrolledWindow {
       _to = to;
       if (_movedFrom != null) {
         _moveTo(to);
+        _finishDrag();
       } else {
         _setSelection(_selecting);
       }
-      _movedFrom = null;
       _from = null;
       _to = null;
       _updateCursor(to);
@@ -414,4 +543,14 @@ class WxPaintView extends WxScrolledWindow {
     // the preview goes also when the edit changed nothing
     refresh();
   }
+}
+
+// The bitmap of the image, and above it the piece that was moved or pasted
+// last: the bitmap shows the image without it.
+class _Picture {
+  _Picture(this.bitmap);
+
+  final WxBitmap bitmap;
+  WoPlaceImage? piece;
+  WxBitmap? pieceBitmap;
 }

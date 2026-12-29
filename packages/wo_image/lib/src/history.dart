@@ -70,19 +70,22 @@ class WoImageHistory {
   WoImageEdit? get lastEdit => _done.isEmpty ? null : _done.last.edit;
 
   /// Applies [edit] in place of the last step: a pasted or moved part is
-  /// moved on.
+  /// moved on. It is a step also when it changes nothing (a part moved out of
+  /// the image), so that it can be replaced again.
   void replaceLast(WoImageEdit edit) {
     preview(null);
     final WoImageRect undone = _revert(_done.removeLast());
-    final WoImageRect changed = _apply(edit).union(undone);
+    final WoImageRect changed = _apply(edit, always: true).union(undone);
     if (!changed.isEmpty) _notify(changed);
   }
 
-  // Returns what has changed, empty if nothing (then there is no step).
-  WoImageRect _apply(WoImageEdit edit) {
-    final WoImageRect rect = edit.bounds(image);
-    final WoImage? resized = rect.isEmpty ? null : edit._resized(image);
-    if (rect.isEmpty) {
+  // Returns what has changed, empty if nothing (then there is a step only
+  // with [always]).
+  WoImageRect _apply(WoImageEdit edit, {bool always = false}) {
+    final WoImageRect bounds = edit.bounds(image);
+    final WoImageRect rect = bounds.isEmpty ? const WoImageRect(0, 0, 0, 0) : bounds;
+    final WoImage? resized = rect.isEmpty && !always ? null : edit._resized(image);
+    if (rect.isEmpty && !always) {
       return rect;
     }
     if (_savedAt > _done.length) {

@@ -100,6 +100,31 @@ void main() {
     run('edit.undo');
     expect((at(10, 10), view.selection), (_red, null));
 
+    // while the button is down nothing is in the image, then one step
+    view.select(const WoImageRect(10, 10, 20, 10));
+    final int before = frame.history.savePoint;
+    Offset on(int x, int y) => origin! + Offset(x.toDouble(), y.toDouble());
+    TestGesture held = await tester.startGesture(on(15, 15), kind: PointerDeviceKind.mouse);
+    await held.moveTo(on(35, 25));
+    await held.moveTo(on(55, 45));
+    expect(view.selection, const WoImageRect(50, 40, 20, 10));
+    expect((frame.history.savePoint, at(10, 10), at(50, 40)), (before, _red, WoColour.white));
+    expect(view.selectedImage!.pixel(0, 0), _red);
+    // something else is done meanwhile: first the piece is put there
+    run('edit.deselect');
+    expect((frame.history.savePoint, at(10, 10), at(50, 40)), (before + 1, WoColour.white, _red));
+    await held.moveTo(on(5, 5));
+    await held.up();
+    expect((frame.history.savePoint, view.selection, at(50, 40)), (before + 1, null, _red));
+    // undo while dragging: the drag is over
+    view.select(const WoImageRect(50, 40, 20, 10));
+    held = await tester.startGesture(on(55, 45), kind: PointerDeviceKind.mouse);
+    await held.moveTo(on(75, 65));
+    run('edit.undo');
+    await held.moveTo(on(5, 5));
+    await held.up();
+    expect((frame.history.savePoint, view.selection, at(10, 10)), (before, null, _red));
+
     // cut and paste
     view.select(const WoImageRect(10, 10, 20, 10));
     run('edit.cut');
