@@ -11,6 +11,8 @@ dependencies:
     path: ../wo_core
   wo_docx:
     path: ../wo_docx
+  wo_image:
+    path: ../wo_image
 
 dev_dependencies:
   lints: ^6.0.0

@@ -23,9 +23,13 @@
 /// [WoMcpTools] offers them to an agent as tools of MCP; [WoAgentChat] is the
 /// chat with a [WoAgent] inside of wxoffice, which uses them, too.
 /// Every edit is one step for Undo, or changes nothing if it fails.
+///
+/// The commands of the paint program are in a library of their own,
+/// `package:wo_automation/image.dart`, so that wxDart Web loads them with it.
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';

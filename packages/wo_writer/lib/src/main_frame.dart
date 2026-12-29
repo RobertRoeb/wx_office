@@ -52,7 +52,7 @@ import 'window/toc_dialog.dart';
 /// one window, and New replaces the document in it; in wxDart Web the user
 /// chooses between this window and a new browser tab). When the last window
 /// showing a document is closed, the start page comes back.
-class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost, WoSelectionHost, WoProgramFileHost, WoAgentWindow {
+class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost, WoSelectionHost, WoPictureHost, WoProgramFileHost, WoAgentWindow {
   /// Creates a main window with a new, empty document.
   WxMainFrame() : this.withDocument(WoDocumentSession.newEmpty());
 
@@ -1180,6 +1180,14 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     if (history.version != version) _showChange(kept.restore(), scroll: false);
   }
 
+  // ---- WoPictureHost ----
+
+  @override
+  Future<Uint8List> readPictureFile(WoParamReader p) => woReadFileFor(p);
+
+  @override
+  Uint8List pictureOfWindow(int number) => woAgentLink.pictureOfWindow(number);
+
   // ---- WoProgramFileHost ----
 
   @override
@@ -1243,10 +1251,8 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
 
   // ---- Agents ----
 
-  static int _lastAgentNumber = 0;
-
   @override
-  final int agentNumber = ++_lastAgentNumber;
+  final int agentNumber = woNextAgentNumber();
 
   @override
   String get agentTitle => _session.name;

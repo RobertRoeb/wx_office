@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:wx_dart/wx_dart.dart';
 
+import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wo_writer/wo_writer.dart';
@@ -51,7 +52,11 @@ class WxOfficeApp extends WxApp {
         openRecovered: (WoRecovered document) => _withPaint(() => woOpenRecoveredPaint(document))));
     woEditImage = (WoEmbeddedImage image) => _withPaint(() => woOpenEmbeddedImage(image));
     if (woAgentLink.isPossible) {
-      woAgentLink.createDocument = WxMainFrame.createForAgent;
+      woAgentGate = woAgentLink;
+      woAgentLink
+        ..createDocument = WxMainFrame.createForAgent
+        ..createImage = woNewPaintForAgent
+        ..imageCommands = woPaintCommandsForAgents;
       unawaited(woAgentLink.load());
       woStartPages.add(WoStartPage(
           title: woTrMark('AI agents'),

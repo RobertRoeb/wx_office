@@ -15,7 +15,42 @@ abstract interface class WoAgentWindow {
   String get agentTitle;
 }
 
-/// Lets agents make new documents, also while no window is open to them.
+/// An [WoAgentWindow] of the paint program.
+abstract interface class WoAgentImageWindow implements WoAgentWindow {
+  /// The image as it is now, as a PNG file.
+  Uint8List get agentImage;
+}
+
+int _lastAgentNumber = 0;
+
+/// A number for [WoAgentWindow.agentNumber], for the windows of all programs.
+int woNextAgentNumber() => ++_lastAgentNumber;
+
+/// What the user lets agents do, for the windows of programs that do not know
+/// the link to the agents: it sets [woAgentGate].
+abstract interface class WoAgentGate {
+  /// The level in [window], null if agents may not work there.
+  WoAccess? accessOf(WoAgentWindow window);
+
+  /// Lets agents do what [access] says in [window]; null ends it. That is for
+  /// the user to choose, never for an agent. Throws if agents cannot connect.
+  Future<void> setAccessOf(WoAgentWindow window, WoAccess? access);
+
+  /// To be called when [window] closes.
+  void disallow(WoAgentWindow window);
+
+  /// Calls [listener] when what is allowed has changed.
+  void addListener(void Function() listener);
+
+  /// Removes a listener added with [addListener].
+  void removeListener(void Function() listener);
+}
+
+/// The link to the agents; null where they cannot connect (in a browser, on a
+/// phone).
+WoAgentGate? woAgentGate;
+
+/// Lets agents make new documents and images, also while no window is open to them.
 abstract interface class WoAgentDocuments {
   /// Whether the user allows it now.
   bool get mayCreate;
@@ -27,14 +62,23 @@ abstract interface class WoAgentDocuments {
   /// Shows a new empty document in a window that is open to agents. Throws a
   /// [WoCommandException] if that is not possible now.
   Future<WoAgentWindow> create();
+
+  /// The commands that the window of a new image will have, as [commands];
+  /// null if there is no paint program.
+  WoCommandRegistry? get imageCommands;
+
+  /// Shows a new white image of [width] × [height] pixels, as [create].
+  Future<WoAgentWindow> createImage(int width, int height);
 }
 
 /// Answers the requests `tools/list` and `tools/call` of an agent.
 ///
-/// The commands `doc.…` and `file.…` that return data are tools of their own
+/// The commands `doc.…`, `image.…` and `file.…` that return data are tools of their own
 /// (`doc.find` is `doc_find`: names of tools have no dots). All others are
 /// reached with `find_command` and `run_command`, so that the list stays short;
 /// these two are left out if the level allows no other command (reading only).
+/// The list has the tools of all windows; `doc_` tools work in those with a
+/// document, `image_` tools in those with an image ([WoAgentImageWindow]).
 /// With several windows a tool needs the parameter `window`, see
 /// `list_windows`; it is never guessed.
 ///
@@ -66,6 +110,11 @@ class WoMcpTools {
   final WoAgentDocuments? _documents;
 
   bool get _mayCreate => _documents?.mayCreate ?? false;
+
+  // (who may create files may make images as well as documents)
+  bool get _mayCreateImages =>
+      _documents?.imageCommands != null &&
+      (_mayCreate || _windows().isNotEmpty && _grant().access.includes(WoAccess.files));
 
   // ---- Protocol ----
 
@@ -105,22 +154,37 @@ class WoMcpTools {
   List<Map<String, Object?>> get tools {
     final List<WoAgentWindow> windows = _windows();
     if (windows.isEmpty && !_mayCreate) return const <Map<String, Object?>>[];
-    final WoCommandRegistry commands = windows.isEmpty ? _documents!.commands : windows.first.commands;
+    // the commands of new windows first: the list is the same before and after
+    final List<WoCommandRegistry> registries = <WoCommandRegistry>[
+      if (_mayCreate) _documents!.commands,
+      if (_mayCreateImages) _documents!.imageCommands!,
+      for (final WoAgentWindow window in windows) window.commands,
+    ];
     // (a new document can be changed)
     WoAccess access = _mayCreate ? WoAccess.edit : WoAccess.read;
     for (final WoGrant grant in <WoGrant>[_grant(), ...windows.map(_grantOf)]) {
       if (grant.access.includes(access)) access = grant.access;
     }
+    // those of all windows, each once
+    final Map<String, (WoCommand<Object>, WoCommandRegistry)> own = <String, (WoCommand<Object>, WoCommandRegistry)>{};
+    for (final WoCommandRegistry registry in registries) {
+      for (final WoCommand<Object> command in registry.commandsFor(access).where(_isOwn)) {
+        own.putIfAbsent(_toolName(command), () => (command, registry));
+      }
+    }
+    if (_mayCreate) own.remove(_createTool);
     return <Map<String, Object?>>[
-      _tool('list_windows', 'The windows of wxoffice that the user has allowed, with their documents', readOnly: true),
+      _tool('list_windows', 'The windows of wxoffice that the user has allowed, with their documents and images', readOnly: true),
       if (_mayCreate) _tool(_createTool, _createDescription),
-      for (final WoCommand<Object> command in commands.commandsFor(access).where(_isOwn))
-        if (!_mayCreate || _toolName(command) != _createTool)
-          _tool(_toolName(command), command.description.isEmpty ? command.label : command.description,
-              schema: command.codec.jsonSchema, readOnly: command.isReadOnly, own: commands),
+      if (_mayCreateImages) _tool(_createImageTool, _createImageDescription, schema: _schemaOf(_createImageSpecs)),
+      for (final MapEntry<String, (WoCommand<Object>, WoCommandRegistry)>(key: String name, value: (WoCommand<Object> command, WoCommandRegistry registry))
+          in own.entries)
+        _tool(name, command.description.isEmpty ? command.label : command.description,
+            schema: command.codec.jsonSchema, readOnly: command.isReadOnly, own: registry),
       // (the commands of a window that is not there yet are not known)
       if (windows.isEmpty ||
-          commands.commandsFor(access).any((WoCommand<Object> command) => !_isOwn(command))) ...<Map<String, Object?>>[
+          windows.any((WoAgentWindow w) =>
+              w.commands.commandsFor(access).any((WoCommand<Object> command) => !_isOwn(command)))) ...<Map<String, Object?>>[
         _tool('find_command', 'Finds commands of the ribbon and the keyboard by a part of their id or description, e.g. "bold", "table"',
             schema: _schemaOf(const <WoParamSpec>[WoParamSpec('text', WoParamType.string, description: 'Empty for all commands')]),
             readOnly: true),
@@ -157,7 +221,7 @@ class WoMcpTools {
               key: own != null && value is Map<String, Object?> && value['description'] is String
                   ? <String, Object?>{...value, 'description': _named(own, value['description']! as String)}
                   : value,
-          if (name != 'list_windows' && !(_mayCreate && name == _createTool))
+          if (name != 'list_windows' && name != _createImageTool && !(_mayCreate && name == _createTool))
             'window': <String, Object?>{
               'type': 'integer',
               'description': 'Number of the window (list_windows); needed if there are several',
@@ -170,7 +234,7 @@ class WoMcpTools {
 
   // [text] of a command, which speaks of others by their ids (doc.info), with
   // the names of the tools.
-  static String _named(WoCommandRegistry commands, String text) => text.replaceAllMapped(RegExp(r'\b(doc|file)\.[a-z_]+'), (Match m) {
+  static String _named(WoCommandRegistry commands, String text) => text.replaceAllMapped(RegExp(r'\b(doc|image|file)\.[a-z_]+'), (Match m) {
         final WoCommand<Object>? command = commands.find(m[0]!);
         return command != null && _isOwn(command) ? _toolName(command) : m[0]!;
       });
@@ -178,12 +242,22 @@ class WoMcpTools {
   static String _toolName(WoCommand<Object> command) => command.id.replaceAll('.', '_');
 
   static bool _isOwn(WoCommand<Object> command) =>
-      command is WoDataCommand && (command.id.startsWith('doc.') || command.id.startsWith('file.'));
+      command is WoDataCommand && const <String>{'doc', 'image', 'file'}.contains(command.id.split('.').first);
 
   static const String _createTool = 'file_create';
   static const String _createDescription =
       'Makes a new empty document in a window of its own, which the other tools can read and change; '
       'the result has the number of the "window". The user decides whether it is saved';
+
+  static const String _createImageTool = 'image_create';
+  static const String _createImageDescription =
+      'Makes a new white image in a window of the paint program, which the image_ tools can read and draw on; '
+      'the result has the number of the "window". doc_insert_picture puts the image into a document. The user decides '
+      'whether it is saved';
+  static const List<WoParamSpec> _createImageSpecs = <WoParamSpec>[
+    WoParamSpec('width', WoParamType.integer, required: false, minimum: 1, maximum: 8000, description: 'In pixels; 1024 if left out'),
+    WoParamSpec('height', WoParamType.integer, required: false, minimum: 1, maximum: 8000, description: 'In pixels; 768 if left out'),
+  ];
 
   // ---- Calls ----
 
@@ -192,7 +266,14 @@ class WoMcpTools {
     if (windows.isEmpty && !_mayCreate) {
       return _failed('not_allowed', 'the user lets agents work in no window of wxoffice');
     }
-    if (_mayCreate && name == _createTool) return _create();
+    if (_mayCreate && name == _createTool) return _created(() => _documents!.create());
+    if (_mayCreateImages && name == _createImageTool) {
+      return _created(() {
+        final WoParamReader p = WoParamReader(_createImageTool, arguments);
+        const _WoSpecsCodec(_createImageSpecs).check(p);
+        return _documents!.createImage(p.optionalInteger('width') ?? 1024, p.optionalInteger('height') ?? 768);
+      });
+    }
     if (name == 'list_windows') {
       return _ok(<String, Object?>{
         'access': _grant().access.name,
@@ -200,14 +281,15 @@ class WoMcpTools {
           for (final WoAgentWindow w in windows)
             <String, Object?>{
               'window': w.agentNumber,
-              'document': w.agentTitle,
+              w is WoAgentImageWindow ? 'image' : 'document': w.agentTitle,
               if (_grantOf(w).access != _grant().access) 'access': _grantOf(w).access.name,
             },
         ],
       });
     }
     if (windows.isEmpty) {
-      return _failed('not_found', 'no document is open to agents: $_createTool makes a new one, or the user opens one '
+      return _failed('not_found', 'no document is open to agents: $_createTool makes a new one'
+          '${_mayCreateImages ? ' ($_createImageTool an image)' : ''}, or the user opens one '
           'and lets agents work in it');
     }
     final Map<String, Object?> json = Map<String, Object?>.of(arguments);
@@ -236,13 +318,20 @@ class WoMcpTools {
     for (final WoCommand<Object> command in window.commands.commands) {
       if (_isOwn(command) && _toolName(command) == name) return _run(window, command.id, json);
     }
+    if (name.startsWith('doc_') && window is WoAgentImageWindow || name.startsWith('image_') && window is! WoAgentImageWindow) {
+      return _failed('unknown_command', 'there is no tool "$name" for window ${window.agentNumber}, which shows '
+          '${window is WoAgentImageWindow ? 'an image' : 'a document'}: see list_windows');
+    }
     return _failed('unknown_command', 'there is no tool "$name"');
   }
 
-  Future<Map<String, Object?>> _create() async {
+  Future<Map<String, Object?>> _created(Future<WoAgentWindow> Function() create) async {
     try {
-      final WoAgentWindow window = await _documents!.create();
-      return _ok(<String, Object?>{'window': window.agentNumber, 'document': window.agentTitle});
+      final WoAgentWindow window = await create();
+      return _ok(<String, Object?>{
+        'window': window.agentNumber,
+        window is WoAgentImageWindow ? 'image' : 'document': window.agentTitle,
+      });
     } on WoCommandException catch (e) {
       return _failed(e.error.code, e.message);
     }

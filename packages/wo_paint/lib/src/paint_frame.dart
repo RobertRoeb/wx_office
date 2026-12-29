@@ -1,7 +1,10 @@
 // The main window of the paint program: one image at a time.
 
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:wo_automation/image.dart';
+import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_image/wo_image.dart';
 import 'package:wo_shell/wo_shell.dart';
@@ -11,6 +14,7 @@ import 'image_files.dart';
 import 'paint_commands.dart';
 import 'paint_state.dart';
 import 'paint_view.dart';
+import 'program_commands.dart';
 
 /// One open image: its history (with the image) and the file it was read
 /// from or last saved to.
@@ -90,7 +94,9 @@ class WoImageSession {
 /// With an image of a document ([openEmbedded]) Save puts it back there, Save
 /// as writes a copy, and New and Open are missing. On top of the window with
 /// the document where only one can be seen.
-class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHost, WoImageEditor {
+class WxPaintFrame extends WxFrame
+    with WoWindowGone
+    implements WoPaintCommandHost, WoImageEditor, WoImageHost, WoImageFileHost, WoAgentImageWindow {
   /// Creates a window with a new image of [width] × [height] pixels.
   WxPaintFrame({int width = defaultWidth, int height = defaultHeight})
       : this.withSession(WoImageSession.blank(width, height));
@@ -100,17 +106,26 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
       : _session = session,
         super(null, -1, '', size: const WxSize(1200, 800)) {
     woSetAppIcon(this);
-    commands.addAll(woCreatePaintCommands(this));
+    commands
+      ..addAll(woCreatePaintCommands(this))
+      ..addAll(woImageCommands(this))
+      ..addAll(woImageFileCommands(this));
     _view = WxPaintView(this, state, onPosition: _showPosition, onSelection: _onSelection);
     // the ribbon after the view, so that the backstage is above it
     _ribbon = WxMainRibbon(this, commands, woPaintRibbonTabs(state, isEmbedded: isEmbedded),
         onError: showMessage, onClicked: (String command) => _view.setFocus());
     _buildBackstage();
     final WxPanel status = WxPanel(this, -1);
+    // where agents are possible: what they may do, a click changes it
+    _agents = WxButton(status, _agentsId, '', style: wxBORDER_NONE | wxBU_EXACTFIT);
+    _agents.setToolTip(woTr('AI agents'));
+    _agents.bindButtonEvent((_) => _showAgentMenu(status), _agentsId);
+    _agents.show(show: woAgentGate != null);
     _message = WxStaticText(status, -1, '');
     _position = WxStaticText(status, -1, '');
     _size = WxStaticText(status, -1, '');
     final WxBoxSizer row = WxBoxSizer(wxHORIZONTAL);
+    row.add(_agents, flag: wxALIGN_CENTER_VERTICAL | wxLEFT, border: 8);
     row.add(_message, proportion: 1, flag: wxALIGN_CENTER_VERTICAL | wxLEFT, border: 8);
     row.add(_position, flag: wxALIGN_CENTER_VERTICAL | wxLEFT, border: 16);
     row.add(_size, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 16);
@@ -132,6 +147,8 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
     _openFrames.add(this);
     woDocumentWindowOpened(this);
     bindCloseWindowEvent(_onClose);
+    woAgentGate?.addListener(_showAgentState);
+    _showAgentState();
     layout();
     _view.setFocus();
   }
@@ -140,7 +157,8 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
   static const int defaultWidth = 1024;
   static const int defaultHeight = 768;
 
-  /// The commands of this window.
+  /// The commands of this window, also for agents.
+  @override
   final WoCommandRegistry commands = WoCommandRegistry();
 
   @override
@@ -149,6 +167,7 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
   WoImageSession _session;
   late final WxMainRibbon _ribbon;
   late final WxPaintView _view;
+  late final WxButton _agents;
   late final WxStaticText _message;
   late final WxStaticText _position;
   late final WxStaticText _size;
@@ -221,6 +240,92 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
 
   @override
   void stateChanged() => _ribbon.update();
+
+  // ---- Agents ----
+
+  static const int _agentsId = 5790;
+  static const int _agentMenuId = 5791;
+
+  @override
+  final int agentNumber = woNextAgentNumber();
+
+  @override
+  String get agentTitle => _session.name;
+
+  @override
+  Uint8List get agentImage => history.image.writePng();
+
+  @override
+  Map<String, Object?> get imageInfo => <String, Object?>{
+        'name': _session.name,
+        if (_session.file case final WxFileStoreFile file) 'location': '${file.store.getName()}${file.path}',
+        if (isEmbedded) 'inDocument': true,
+      };
+
+  @override
+  Future<Uint8List> readPictureFile(WoParamReader p) => woReadFileFor(p);
+
+  @override
+  Future<WoImage> decode(Uint8List bytes) => woReadImage(bytes);
+
+  @override
+  WxFileStoreFile? get currentFile => _session.file;
+
+  @override
+  Future<void> saveForProgram(WxFileStoreFile file) async {
+    await _writeFile(_session, file, newFile: true);
+    if (!isBeingDeleted()) showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
+  }
+
+  /// Shows a new image in a window for an agent. Throws a
+  /// [WoCommandException] where only one document can be shown and there is one.
+  static WxPaintFrame createForAgent(int width, int height) {
+    if (woWindowModel != WoWindowModel.windows && woHasDocumentWindows) {
+      throw const WoCommandException(
+          'wxoffice shows one document at a time here, and one is open: ask the user to close it', WoCommandError.failed);
+    }
+    final WxPaintFrame frame = WxPaintFrame(width: width, height: height)..show();
+    WxStartFrame.programShown();
+    return frame;
+  }
+
+  @override
+  WoAccess? get agentAccess => woAgentGate?.accessOf(this);
+
+  @override
+  void setAgentAccess(WoAccess? access) => unawaited(_setAgentAccess(access));
+
+  Future<void> _setAgentAccess(WoAccess? access) async {
+    try {
+      await woAgentGate?.setAccessOf(this, access);
+    } on Object catch (e) {
+      if (!isBeingDeleted()) showMessage(woTr('AI agents cannot connect: {error}', args: <String, String>{'error': '$e'}));
+    }
+  }
+
+  void _showAgentState() {
+    _agents.setLabel(switch (agentAccess) {
+      null => woTr('AI agents: off'),
+      WoAccess.read => woTr('AI agents: read'),
+      WoAccess.edit => woTr('AI agents: read and change'),
+      WoAccess.files => woTr('AI agents: documents and files'),
+    });
+    _agents.invalidateBestSize();
+    _agents.getParent()?.layout();
+  }
+
+  void _showAgentMenu(WxWindow status) {
+    final WxMenu menu = WxMenu();
+    int id = _agentMenuId;
+    for (final String name in <String>['file.agents_off', 'file.agents_read', 'file.agents_edit']) {
+      final WoCommand<Object> command = commands.find(name)!;
+      final int item = id++;
+      menu.appendCheckItem(item, woTr(command.label)).check(command.isChecked);
+      menu.bindMenuEvent((_) => commands.executeById(name), item);
+    }
+    final WxPoint place = _agents.getPosition();
+    status.popupMenu(menu, pos: WxPoint(place.x, place.y + _agents.getSize().y));
+  }
 
   // ---- Backstage (File tab) ----
 
@@ -633,23 +738,26 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
 
   Future<bool> _write(WoImageSession session, WxFileStoreFile file, {bool newFile = false}) async {
     showMessage(woTr('Saving {name} ...', args: <String, String>{'name': file.name}));
-    final int savePoint = session.history.savePoint;
     try {
-      await file.write(session.history.image.writePng());
+      await _writeFile(session, file, newFile: newFile);
     } on Object catch (e) {
       showMessage('');
       _showError(woTr('{name} could not be saved.', args: <String, String>{'name': file.name}), e);
       return false;
     }
-    if (newFile) unawaited(woRecentFiles.add(file));
-    // (of an image in a document the file is a copy)
-    if (session.embedded == null) {
-      if (newFile) session.file = file;
-      session.history.markSaved(savePoint);
-    }
     showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
     await woNoticeBrowserStorage(this, file.store);
     return true;
+  }
+
+  Future<void> _writeFile(WoImageSession session, WxFileStoreFile file, {required bool newFile}) async {
+    final int savePoint = session.history.savePoint;
+    await file.write(session.history.image.writePng());
+    if (newFile) unawaited(woRecentFiles.add(file));
+    // (of an image in a document the file is a copy)
+    if (session.embedded != null) return;
+    if (newFile) session.file = file;
+    session.history.markSaved(savePoint);
   }
 
   void _showError(String message, Object error) {
@@ -741,6 +849,9 @@ class WxPaintFrame extends WxFrame with WoWindowGone implements WoPaintCommandHo
     _session.history.removeListener(_onImageChanged);
     _openFrames.remove(this);
     woRecentFiles.removeListener(_showRecent);
+    woAgentGate
+      ?..removeListener(_showAgentState)
+      ..disallow(this);
     woDocumentWindowClosed(this);
     destroy();
     _session.embedded?.editorClosed();

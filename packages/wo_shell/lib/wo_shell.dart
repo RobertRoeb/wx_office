@@ -15,6 +15,7 @@
 /// | icons | [wxArtBitmap]: the SVG icons of `art/` (`icons.g.dart`, made by `tool/gen_icons.dart`) |
 /// | windows | [WoWindowModel] (one or several document windows), [WoAppKind], [WxStartFrame], [WxWelcomePanel], [WxSettingsPage] |
 /// | images in documents | [woEditImage]: a [WoEmbeddedImage] is edited in the paint program ([WoImageEditor]) |
+/// | files for programs | [woFileAt], [woIsAllowed], [woFileToWrite], [woReadFileFor]: files by their path, in the folders the user allows |
 /// | recovery | [WoBackup] of documents with unsaved changes, [woOfferRecovered] after a crash |
 /// | recent | [woRecentFiles]: the documents opened last, [WxRecentList] shows them |
 /// | settings | [WoSettings], [woReadSetting], [woWriteSetting]: kept between two runs; [woUserName] for comments, [woNoticeBrowserStorage] once in Safari |
@@ -29,6 +30,7 @@ export 'src/window/app_kinds.dart';
 export 'src/window/embedded_image.dart';
 export 'src/window/image_formats.dart';
 export 'src/window/new_tab.dart';
+export 'src/window/program_files.dart';
 export 'src/window/recent_files.dart';
 export 'src/window/recovery.dart';
 export 'src/window/recovery_place.dart' show woDataFolder, woTabCameBack;

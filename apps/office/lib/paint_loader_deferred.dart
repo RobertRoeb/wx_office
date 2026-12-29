@@ -1,5 +1,7 @@
 // The paint program as a deferred library (wxDart Web).
 
+import 'package:wo_automation/wo_automation.dart';
+import 'package:wo_core/wo_core.dart';
 import 'package:wo_paint/wo_paint.dart' deferred as paint;
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
@@ -35,6 +37,12 @@ Future<WoImageEditor> woOpenEmbeddedImage(WoEmbeddedImage image) => paint.WxPain
 
 /// See `WxPaintFrame.openRecovered`; the paint program must have been loaded.
 Future<void> woOpenRecoveredPaint(WoRecovered document) => paint.WxPaintFrame.openRecovered(document);
+
+/// See `WxPaintFrame.createForAgent` (never called: no agents in a browser).
+WoAgentWindow woNewPaintForAgent(int width, int height) => paint.WxPaintFrame.createForAgent(width, height);
+
+/// See `woPaintProgramCommands` of wo_paint (never called, as above).
+List<WoCommand<Object>> woPaintCommandsForAgents() => paint.woPaintProgramCommands();
 
 /// See `WxPaintFrame.onQueryEndSession`.
 void woPaintQueryEndSession(WxCloseEvent event) => paint.WxPaintFrame.onQueryEndSession(event);

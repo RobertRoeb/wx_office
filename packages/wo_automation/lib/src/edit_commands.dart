@@ -19,22 +19,25 @@ class _EditCommands extends _DocumentCommands {
           label: label,
           description: description,
           specs: <WoParamSpec>[...specs, _versionSpec],
-          run: (WoParamReader p) {
-            final int? version = p.optionalInteger('version');
-            if (version != null && version != history.version) {
-              throw WoCommandException(
-                  'the document has changed (version ${history.version}, not $version): read it again',
-                  WoCommandError.conflict);
-            }
-            _ensureIds();
-            Map<String, Object?> result = const <String, Object?>{};
-            try {
-              host.edit(() => result = history.transact(label, () => run(p)));
-            } on WoDocxException catch (e) {
-              throw WoCommandException('$id: ${e.message}', WoCommandError.failed);
-            }
-            return <String, Object?>{...result, 'version': history.version};
-          });
+          run: (WoParamReader p) => _change(label, p, () => run(p)));
+
+  // Runs [run] as one undo step, if the document is that of the parameter
+  // "version".
+  Map<String, Object?> _change(String label, WoParamReader p, Map<String, Object?> Function() run) {
+    final int? version = p.optionalInteger('version');
+    if (version != null && version != history.version) {
+      throw WoCommandException('the document has changed (version ${history.version}, not $version): read it again',
+          WoCommandError.conflict);
+    }
+    _ensureIds();
+    Map<String, Object?> result = const <String, Object?>{};
+    try {
+      host.edit(() => result = history.transact(label, run));
+    } on WoDocxException catch (e) {
+      throw WoCommandException('${p.commandId}: ${e.message}', WoCommandError.failed);
+    }
+    return <String, Object?>{...result, 'version': history.version};
+  }
 
   WoDataCommand _step(String id, String label, String description,
           {required bool Function(WoHistory history) history, required void Function(WoHistory history) run}) =>
@@ -187,6 +190,31 @@ class _EditCommands extends _DocumentCommands {
             ],
             _setLink),
 
+        // ---- Pictures ----
+        WoDataCommand(
+            id: 'doc.insert_picture',
+            label: woTrMark('Picture'),
+            description: 'Inserts a picture (PNG, JPEG, GIF, BMP) into the text, or with "after" in a new paragraph of '
+                'its own. ${_pictures == null ? 'The picture is given as "data"' : 'Give one of "imageWindow", "path" '
+                    'and "data"; best is "imageWindow", for an image made with the image_ tools'}. Without width and '
+                'height it has its natural size; it never gets wider than the text. Returns its place and size',
+            specs: <WoParamSpec>[
+              const WoParamSpec('paragraph', WoParamType.string, required: false, description: 'Id of the paragraph it is inserted into; give this or "after"'),
+              const WoParamSpec('offset', WoParamType.integer, required: false, minimum: 0, description: 'Where in the paragraph; its end if left out'),
+              const WoParamSpec('after', WoParamType.string, required: false, description: 'Id of the paragraph after which it gets a paragraph of its own'),
+              if (_pictures != null) ...const <WoParamSpec>[
+                WoParamSpec('imageWindow', WoParamType.integer, required: false, description: 'Number of a window with an image (list_windows): the image as it is now'),
+                WoParamSpec('path', WoParamType.string, required: false, description: 'Absolute path of an image file, in a folder that the user allows'),
+                WoParamSpec('place', WoParamType.string, required: false, description: 'Where the path is, as with file.open_path; this computer if left out'),
+              ],
+              const WoParamSpec('data', WoParamType.string, required: false, description: 'The image file in base64; for small pictures'),
+              const WoParamSpec('width', WoParamType.number, required: false, minimum: 1, maximum: 1584, description: 'Width in points; if only one of width and height is given, the other follows from it'),
+              const WoParamSpec('height', WoParamType.number, required: false, minimum: 1, maximum: 1584),
+              const WoParamSpec('description', WoParamType.string, required: false, description: 'What the picture shows, for people who cannot see it (alternative text)'),
+              _versionSpec,
+            ],
+            run: _insertPicture),
+
         // ---- Notes, comments, tables ----
         _edit(
             'doc.insert_note',
@@ -311,6 +339,70 @@ class _EditCommands extends _DocumentCommands {
       ids.add(_id(paragraph));
     }
     return <String, Object?>{'paragraphs': ids, ...moved};
+  }
+
+  WoPictureHost? get _pictures => switch (host) {
+        final WoPictureHost pictures => pictures,
+        _ => null,
+      };
+
+  Future<Map<String, Object?>> _insertPicture(WoParamReader p) async {
+    final String? into = p.optionalString('paragraph');
+    final String? after = p.optionalString('after');
+    if ((into == null) == (after == null)) {
+      throw const WoCommandException('doc.insert_picture: give either "paragraph" or "after"');
+    }
+    if (after != null && p.optionalInteger('offset') != null) {
+      throw const WoCommandException('doc.insert_picture: "offset" belongs to "paragraph", not to "after"');
+    }
+    final List<String> sources = <String>[
+      for (final String name in const <String>['imageWindow', 'path', 'data'])
+        if (p.json[name] != null) name,
+    ];
+    if (sources.length != 1) {
+      throw WoCommandException(_pictures == null
+          ? 'doc.insert_picture: "data" is missing'
+          : 'doc.insert_picture: give one of "imageWindow", "path" and "data"');
+    }
+    final Uint8List bytes = switch (sources.single) {
+      'imageWindow' => _pictures!.pictureOfWindow(p.integer('imageWindow')),
+      'path' => await _pictures!.readPictureFile(p),
+      _ => woDecodeBase64(p, 'data'),
+    };
+    final WoImageData? image = WoImageData.read(bytes);
+    if (image == null) {
+      throw const WoCommandException('doc.insert_picture: this is no PNG, JPEG, GIF or BMP image', WoCommandError.failed);
+    }
+    int? length(String name) {
+      final double? points = p.optionalNumber(name);
+      return points == null ? null : _twips(points);
+    }
+
+    final WoFragment picture = WoFragment.picture(image,
+        description: p.optionalString('description'), width: length('width'), height: length('height'));
+    // (the document may have changed while the file was read)
+    return _change(woTrMark('Picture'), p, () {
+      final WoTextPoint at = after == null ? _point(p) : (paragraph: _newParagraph(_find(after)), offset: 0);
+      final WoParagraph paragraph =
+          history.apply(WoInsertFragment(at.paragraph, at.offset, picture)).caret.paragraph;
+      final WoObject? object = document.objectAt(paragraph, at.offset);
+      return <String, Object?>{
+        ..._placeJson((paragraph: paragraph, offset: at.offset)),
+        if (object?.width case final int width) 'width': _points(width),
+        if (object?.height case final int height) 'height': _points(height),
+      };
+    });
+  }
+
+  // A new empty paragraph after [previous], with the style that follows its
+  // style.
+  WoParagraph _newParagraph(WoParagraph previous) {
+    final String? style = document.formats.nextParagraphStyleName(previous);
+    final WoTextPoint at = (
+      paragraph: history.apply(WoSplitParagraph(previous, previous.text.length)).caret.paragraph,
+      offset: 0,
+    );
+    return style == null ? at.paragraph : history.apply(WoSetParagraphStyle(at, at, style)).paragraphs.single;
   }
 
   Map<String, Object?> _replaceText(WoParamReader p) {

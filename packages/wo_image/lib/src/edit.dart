@@ -7,11 +7,13 @@ part of '../wo_image.dart';
 /// | [WoDrawLine] | a straight line with a square brush |
 /// | [WoDrawRectangle] | a rectangle: outline, filled, or both |
 /// | [WoDrawEllipse] | an ellipse: outline, filled, or both |
+/// | [WoDrawPolygon] | a shape with straight sides: outline, filled, or both |
 /// | [WoDrawPath] | a line by hand, also the eraser |
 /// | [WoPlaceImage] | an image pasted, or a part of the image moved |
 /// | [WoClearRect] | nothing: the background |
 /// | [WoCropImage] | nothing: only a part is left |
 /// | [WoFloodFill] | fills an area of one colour |
+/// | [WoEditGroup] | several edits as one step |
 ///
 /// Coordinates are pixels and may lie outside the image: what is outside
 /// is left out.
@@ -217,6 +219,98 @@ final class WoDrawEllipse extends WoImageEdit {
       hole = (math.max(hole.$1, math.min(a, hole.$2)), math.min(hole.$2, math.max(b, hole.$1)));
       image.fill(WoImageRect(from, y, hole.$1 - from, 1), outline);
       image.fill(WoImageRect(hole.$2, y, to - hole.$2, 1), outline);
+    }
+  }
+}
+
+/// A shape with straight sides between [points] and from the last one to the
+/// first: an outline of [width] pixels in [colour] along the sides, filled
+/// with [fill] if that is not null. Where the sides cross, what they enclose
+/// an even number of times is not filled.
+final class WoDrawPolygon extends WoImageEdit {
+  /// Creates the edit; three points or more.
+  const WoDrawPolygon(this.points, {this.colour, this.width = 1, this.fill});
+
+  /// The corners in their order.
+  final List<({int x, int y})> points;
+
+  final WoColour? colour;
+  final int width;
+  final WoColour? fill;
+
+  WoDrawPath? get _outline {
+    final WoColour? outline = colour;
+    return outline == null || points.isEmpty
+        ? null
+        : WoDrawPath(<({int x, int y})>[...points, points.first], colour: outline, width: width);
+  }
+
+  @override
+  WoImageRect bounds(WoImage image) {
+    WoImageRect result = const WoImageRect(0, 0, 0, 0);
+    if (fill != null) {
+      for (final ({int x, int y}) p in points) {
+        result = result.union(WoImageRect(p.x, p.y, 1, 1));
+      }
+    }
+    return result.intersect(image.bounds).union(_outline?.bounds(image) ?? const WoImageRect(0, 0, 0, 0));
+  }
+
+  @override
+  void _apply(WoImage image) {
+    final WoColour? inside = fill;
+    if (inside != null) {
+      int top = image.height;
+      int bottom = 0;
+      for (final ({int x, int y}) p in points) {
+        top = math.min(top, p.y);
+        bottom = math.max(bottom, p.y);
+      }
+      for (int y = math.max(0, top); y <= math.min(bottom, image.height - 1); y++) {
+        // where the middle of the row crosses the sides
+        final List<double> crossings = <double>[];
+        for (int i = 0; i < points.length; i++) {
+          final ({int x, int y}) a = points[i];
+          final ({int x, int y}) b = points[(i + 1) % points.length];
+          if ((a.y <= y) == (b.y <= y)) continue;
+          crossings.add(a.x + (y + 0.5 - a.y) * (b.x - a.x) / (b.y - a.y));
+        }
+        crossings.sort();
+        for (int i = 0; i + 1 < crossings.length; i += 2) {
+          final int from = (crossings[i] - 0.5).ceil();
+          final int to = (crossings[i + 1] - 0.5).ceil();
+          image.fill(WoImageRect(from, y, math.max(0, to - from), 1), inside);
+        }
+      }
+    }
+    _outline?._apply(image);
+  }
+}
+
+/// Several [edits], one after the other, as one step for undo. None of them
+/// may change the size of the image.
+final class WoEditGroup extends WoImageEdit {
+  /// Creates the edit.
+  const WoEditGroup(this.edits);
+
+  /// The edits in their order.
+  final List<WoImageEdit> edits;
+
+  @override
+  WoImageRect bounds(WoImage image) {
+    WoImageRect result = const WoImageRect(0, 0, 0, 0);
+    for (final WoImageEdit edit in edits) {
+      // (what it fills depends on the edits before it)
+      if (edit is WoFloodFill) return image.bounds;
+      result = result.union(edit.bounds(image));
+    }
+    return result;
+  }
+
+  @override
+  void _apply(WoImage image) {
+    for (final WoImageEdit edit in edits) {
+      edit._apply(image);
     }
   }
 }

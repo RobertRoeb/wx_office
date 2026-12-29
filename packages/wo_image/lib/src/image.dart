@@ -283,6 +283,24 @@ final class WoImage {
   ({int width, int height}) zoomedSize(int percent) =>
       (width: math.max(1, width * percent ~/ 100), height: math.max(1, height * percent ~/ 100));
 
+  /// A new image of [width] × [height] pixels with the same picture: reduced
+  /// pixels are the mean of those they stand for.
+  WoImage resized(int width, int height) {
+    _byteCount(width, height); // (checks the size)
+    final img.Image from = img.Image.fromBytes(
+        width: this.width,
+        height: this.height,
+        bytes: Uint8List.fromList(pixels).buffer,
+        numChannels: 4,
+        order: img.ChannelOrder.rgba);
+    final bool smaller = width < this.width || height < this.height;
+    final img.Image to = img.copyResize(from,
+        width: width,
+        height: height,
+        interpolation: smaller ? img.Interpolation.average : img.Interpolation.linear);
+    return WoImage._(width, height, Uint8List.fromList(to.getBytes(order: img.ChannelOrder.rgba)));
+  }
+
   /// A new image turned clockwise by [quarters] × 90° (negative: the other
   /// way).
   WoImage turned(int quarters) {

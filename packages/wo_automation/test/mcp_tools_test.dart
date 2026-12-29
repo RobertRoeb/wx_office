@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wo_automation/image.dart';
 import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_image/wo_image.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -40,10 +43,51 @@ class _Window implements WoAgentWindow {
   final WoCommandRegistry commands = WoCommandRegistry();
 }
 
+class _ImageWindow implements WoAgentImageWindow, WoImageHost {
+  _ImageWindow(this.agentNumber, int width, int height) : history = WoImageHistory(WoImage(width, height)) {
+    commands
+      ..addAll(woImageCommands(this))
+      ..add(WoSimpleCommand(id: 'paint.line', label: 'Line', execute: () {}));
+  }
+
+  @override
+  final WoImageHistory history;
+
+  @override
+  final int agentNumber;
+
+  @override
+  String get agentTitle => 'Image $agentNumber';
+
+  @override
+  Uint8List get agentImage => history.image.writePng();
+
+  @override
+  Map<String, Object?> get imageInfo => <String, Object?>{'name': agentTitle};
+
+  @override
+  Future<Uint8List> readPictureFile(WoParamReader p) async => throw UnimplementedError();
+
+  @override
+  Future<WoImage> decode(Uint8List bytes) async => WoImage.readPng(bytes);
+
+  @override
+  final WoCommandRegistry commands = WoCommandRegistry();
+}
+
 class _Documents implements WoAgentDocuments {
   _Documents(this.windows);
 
-  final List<_Window> windows;
+  final List<WoAgentWindow> windows;
+
+  @override
+  WoCommandRegistry? imageCommands;
+
+  @override
+  Future<WoAgentWindow> createImage(int width, int height) async {
+    windows.add(_ImageWindow(windows.length + 5, width, height));
+    return windows.last;
+  }
 
   @override
   bool mayCreate = false;
@@ -175,6 +219,50 @@ void main() {
     expect(error(await call('file_create')), 'failed');
     documents.mayCreate = false;
     expect(error(await call('file_create', <String, Object?>{'window': 1})), 'unknown_command');
+  });
+
+  test('documents and images side by side', () async {
+    final List<WoAgentWindow> all = <WoAgentWindow>[];
+    final _Documents documents = _Documents(all)
+      ..mayCreate = true
+      ..imageCommands = _ImageWindow(0, 1, 1).commands;
+    tools = WoMcpTools(windows: () => all, grant: () => grant, documents: documents);
+    // all tools are known before there is a window, and stay the same
+    final List<String> before = names();
+    expect(before, containsAll(<String>['file_create', 'image_create', 'doc_insert_picture', 'image_draw', 'image_picture']));
+    expect(before.toSet(), hasLength(before.length));
+    expect(jsonEncode(tools.tools), isNot(matches(RegExp(r'\b(doc|image)\.[a-z]'))));
+
+    expect(data(await call('image_create', <String, Object?>{'width': 40, 'height': 30})),
+        <String, Object?>{'window': 5, 'image': 'Image 5'});
+    expect(names().toSet(), before.toSet());
+    data(await call('file_create'));
+    expect(names().toSet(), before.toSet());
+    expect(data(await call('list_windows'))['windows'], <Object?>[
+      <String, Object?>{'window': 5, 'image': 'Image 5'},
+      <String, Object?>{'window': 6, 'document': 'new'},
+    ]);
+    data(await call('image_draw', <String, Object?>{
+      'window': 5,
+      'shapes': <Object?>[
+        <String, Object?>{'kind': 'rectangle', 'x': 0, 'y': 0, 'x2': 9, 'y2': 9, 'fill': '#ff0000'},
+      ],
+    }));
+    expect((all.first as _ImageWindow).history.image.pixel(3, 3), const WoColour(255, 0, 0));
+    expect(content(await call('image_picture', <String, Object?>{'window': 5})).first['type'], 'image');
+    // the wrong kind of window
+    final Json wrong = await call('doc_info', <String, Object?>{'window': 5});
+    expect(content(wrong).single['text'], contains('shows an image'));
+    expect(error(await call('image_info', <String, Object?>{'window': 6})), 'unknown_command');
+    expect(error(await call('image_create', <String, Object?>{'width': 0})), 'invalid_parameters');
+    expect(error(await call('image_create', <String, Object?>{'size': 5})), 'invalid_parameters');
+
+    // without the leave to make new ones only who may work with files can
+    documents.mayCreate = false;
+    expect(names(), isNot(contains('image_create')));
+    expect(error(await call('image_create', <String, Object?>{'window': 5})), 'unknown_command');
+    grant = const WoGrant(WoAccess.files);
+    expect(names(), contains('image_create'));
   });
 
   test('with several windows one must be named', () async {

@@ -2427,6 +2427,19 @@ Proposed 2026-12-20 (may change as the work shows):
     - The filters of the package take a mask (`mask:`, seen in 4.x). To be
       checked first: the speed on large images in Web (a filter blocks the
       window).
+    - Plan of the user (2026-12-29): a filter works on the whole image, or on
+      the selection if there is one; the preview is shown in the window of the
+      image itself, for slow filters perhaps only in a part of it.
+    - First filters, proposed to test with: `grayscale` and `invert` (no
+      settings: selection and undo), brightness, contrast and saturation
+      (`adjustColor`: fast, preview while a slider moves), `gaussianBlur`
+      (slow with a large radius: the case for a preview of a part) and
+      `pixelate`. Later: sharpen, sepia, edges, vignette, noise and more.
+    - Preview, proposed: `WoImageHistory.preview`, which shows an edit without
+      an undo step. For slow filters only the visible part or a rectangle in
+      it; the whole image or selection is computed with OK. A filter that looks
+      at its neighbours (blur) needs a margin around the part, so that the
+      preview is equal to the result.
 
 ## M7 — PDF export ☑
 - European scripts first
@@ -3377,6 +3390,41 @@ Order decided on 2026-12-24, by the user.
     user's choice through the interface of OpenAI, which Jan and others offer
     locally, too.
 
+- ☑ M13.9 Images for agents (2026-12-29, wished by the user)
+  - Paint has tools of its own for agents (`package:wo_automation/image.dart`, a
+    library apart so that wxDart Web loads it with paint): `image_create`,
+    `image_info`, `image_picture` (to look at it), `image_draw` (many shapes in
+    one call and one undo step: line, rectangle, ellipse, polygon, path, fill),
+    `image_place_picture`, `image_crop`, undo and redo; `image_save_to` with
+    level 2. Coordinates are pixels.
+  - `doc_insert_picture`: into the text or as a paragraph of its own, size in
+    points, with alternative text. The picture comes from a window of paint
+    (`imageWindow`, so nothing goes through the agent), from a file (level 2,
+    folders of the user) or as base64.
+  - The user allows it as for documents: "Agents may create new documents and
+    images" on the page "AI agents", or in the status line of a paint window
+    (`WoAgentGate`: paint does not know the writer, where the link is).
+    `list_windows` tells documents and images apart; the tool list has the tools
+    of all windows.
+  - Commands of paint that open a dialog, use files or the clipboard are for the
+    user alone now (`WoCommandUse.user`): an agent could have called them.
+  - `wo_core`: `WoParamType.objects`, a list of objects as a parameter.
+    `wo_image`: `WoDrawPolygon`, `WoEditGroup`, `WoImage.resized`. Files by path
+    (`woFileAt`, `woIsAllowed`, ...) are in `wo_shell` now, for both programs.
+  - Found on the way: "AI agents: off" chosen right after a level was taken back
+    when the settings had been written (`agent_access_test.dart` failed on
+    Windows); `WoAgentLink.setAccessOf` looks now whether it still holds.
+  - Tested: Dart tests of the packages, the tests of the app in Flutter, and in
+    Native on Windows the whole way through `wxoffice-mcp`: an image made, drawn
+    in, saved, inserted into a document from its window and from a file, wrong
+    input and other folders refused. Web: compiled only. Not tried: macOS,
+    Linux, the saved document in Word, a real agent.
+  - `corpus_roundtrip_test.dart` has one test that fails on Windows, before this
+    step too: it looks for `/libreoffice/` in a path with `\`.
+  - Limits: no text in images and no smooth edges (paint has neither yet); an
+    agent cannot open an image file in a window, only place it in one; pictures
+    in a document cannot be listed, resized or replaced by agents.
+
 ## M14 — Tracked changes ☐
 A large project of its own (2026-12-24, by the user), after the comments:
 show insertions and deletions, record them while editing, accept and reject.
@@ -3479,7 +3527,16 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
   (or run in steps like the layout)
 - Test the viewer (M3) on Windows and Linux in wxDart Flutter and Native
   (only macOS so far): fonts, ascent and leading, kerning, decorations
-- Further applications: presentation, painting, drawing
+- SVG drawings in documents (2026-12-29, by the user):
+  - Show them in the writer, on the screen and in the PDF. Word keeps a PNG
+    beside the SVG (`asvg:svgBlip` in the `extLst` of `a:blip`); both have to be
+    written. Until now they are placeholders (see the limits of M9.5).
+  - Insert them, from a file and by agents through MCP (`doc_insert_picture` with
+    an SVG file or its text).
+- Further applications (order by the user, 2026-12-29): 1. WxOffice Write,
+  2. WxOffice Paint (both there), 3. WxOffice Present (presentations), and even
+  later 4. WxOffice Draw: an editor for SVG drawings, also for those in a
+  document, as Paint edits its pictures (M9.7).
 - Modified state in the window (noted 2026-12-20): `WxTopLevelWindow
   .osxSetModified(bool)` / `osxIsModified()` in wxDart as in wxWidgets
   (`OSXSetModified`), all three ports: Native through the bridge (the

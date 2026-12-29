@@ -60,11 +60,11 @@ class WxAgentsPage extends WxScrolledWindow {
     line.add(copy, flag: wxALIGN_CENTER_VERTICAL);
     _sizer.addSizer(line, flag: wxEXPAND | wxLEFT | wxRIGHT | wxTOP, border: _border);
     _addText(woTr('2. Let it work in a document'), size: 11);
-    _create = WxCheckBox(this, _createId, woTr('Agents may create new documents'));
+    _create = WxCheckBox(this, _createId, woTr('Agents may create new documents and images'));
     _create.bindCheckboxEvent((_) => unawaited(_setCreate()), _createId);
     _sizer.add(_create, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
-    _addText(woTr('While wxoffice is open an agent can then create a document and write in it, without you opening '
-        'one before. Your other documents stay closed to it unless you allow it there.'));
+    _addText(woTr('While wxoffice is open an agent can then create a document or an image and work in it, without you '
+        'opening one before. Your other documents stay closed to it unless you allow it there.'));
     _createMessage = _addText('');
     _createMessage.hide();
     _showCreate();

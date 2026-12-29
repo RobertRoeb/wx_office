@@ -16,6 +16,8 @@ dependencies:
     path: ../../wx_dart_port/web
   wo_shell:
     path: ../../packages/wo_shell
+  wo_automation:
+    path: ../../packages/wo_automation
   wo_core:
     path: ../../packages/wo_core
   wo_paint:

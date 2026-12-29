@@ -154,9 +154,7 @@ void woShowAgentsDialog(WxFrame window, WoAgentWindow agentWindow, {required voi
 Future<void> woLetAgentsWork(WoAgentWindow window, WoAccess access,
     {required List<String> folders, required void Function(String message) onError}) async {
   try {
-    // (the level first: never more than was chosen)
-    await woAgentLink.setAccess(access, folders: folders);
-    await woAgentLink.allow(window);
+    await woAgentLink.setAccessOf(window, access, folders: folders);
   } on Object catch (e) {
     onError(woTr('AI agents cannot connect: {error}', args: <String, String>{'error': '$e'}));
   }

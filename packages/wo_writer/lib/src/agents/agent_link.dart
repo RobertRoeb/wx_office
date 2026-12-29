@@ -1,6 +1,7 @@
 // What the user lets agents (AI programs) do in wxoffice.
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
@@ -26,7 +27,7 @@ import 'agent_server.dart';
 /// await woAgentLink.allow(frame);
 /// woAgentLink.disallow(frame);
 /// ```
-class WoAgentLink {
+class WoAgentLink implements WoAgentGate {
   /// Creates a link whose files are in [folder], by default that of wxoffice.
   /// With another folder (for tests) the level is not remembered.
   WoAgentLink({String? folder}) : _folder = folder;
@@ -50,7 +51,15 @@ class WoAgentLink {
   /// can make no documents.
   WoAgentWindow Function()? createDocument;
 
-  /// Whether the user lets agents make new documents.
+  /// Shows a new image of so many pixels in a window of the paint program; the
+  /// app sets it, together with [imageCommands].
+  WoAgentWindow Function(int width, int height)? createImage;
+
+  /// The commands of the paint program for agents, for the list of tools while
+  /// no image is open.
+  List<WoCommand<Object>> Function()? imageCommands;
+
+  /// Whether the user lets agents make new documents and images.
   bool get mayCreate => _mayCreate && createDocument != null;
 
   /// The level the user has chosen.
@@ -67,10 +76,32 @@ class WoAgentLink {
   /// What an agent may do now.
   WoGrant get grant => _grantFor(_access);
 
-  /// The level in [window], null if agents may not work there.
+  @override
   WoAccess? accessOf(WoAgentWindow window) {
     if (!isAllowed(window)) return null;
     return _created.contains(window) && !_access.includes(WoAccess.edit) ? WoAccess.edit : _access;
+  }
+
+  /// Without [folders] those the user has chosen before stay.
+  @override
+  Future<void> setAccessOf(WoAgentWindow window, WoAccess? access, {List<String>? folders}) async {
+    if (access == null) return disallow(window);
+    _allowing.add(window);
+    await load();
+    await setAccess(access, folders: folders ?? _folders);
+    // (the settings take a moment to be written: the user may have ended it)
+    if (_allowing.remove(window)) await allow(window);
+  }
+
+  /// The image in the window [number] of the paint program as a PNG file.
+  /// Throws a [WoCommandException] if agents may not work in such a window.
+  Uint8List pictureOfWindow(int number) {
+    for (final WoAgentWindow window in _windows) {
+      if (window.agentNumber != number) continue;
+      if (window is WoAgentImageWindow) return window.agentImage;
+      throw WoCommandException('window $number shows a document, not an image');
+    }
+    throw WoCommandException('there is no window $number, see list_windows', WoCommandError.notFound);
   }
 
   WoGrant _grantFor(WoAccess access) => WoGrant(access, folders: <WoFolder>[
@@ -131,6 +162,9 @@ class WoAgentLink {
   // those made by agents, until the user chooses a level there
   final Set<WoAgentWindow> _created = <WoAgentWindow>{};
 
+  // those that [setAccessOf] is about to allow
+  final Set<WoAgentWindow> _allowing = <WoAgentWindow>{};
+
   late final WoMcpTools _tools = WoMcpTools(
       windows: () => _windows,
       grant: () => grant,
@@ -176,7 +210,9 @@ class WoAgentLink {
   }
 
   /// Ends the work of agents in [window]; to be called, too, when it closes.
+  @override
   void disallow(WoAgentWindow window) {
+    _allowing.remove(window);
     if (!_windows.remove(window)) return;
     _created.remove(window);
     _stopIfUnused();
@@ -191,9 +227,11 @@ class WoAgentLink {
   final List<void Function()> _listeners = <void Function()>[];
 
   /// Calls [listener] when what is allowed or [connections] has changed.
+  @override
   void addListener(void Function() listener) => _listeners.add(listener);
 
   /// Removes a listener added with [addListener].
+  @override
   void removeListener(void Function() listener) => _listeners.remove(listener);
 
   void _changed({bool tools = false}) {
@@ -225,8 +263,19 @@ class _NewDocuments implements WoAgentDocuments {
     ..addAll(woFileCommands(host));
 
   @override
-  Future<WoAgentWindow> create() async {
-    final WoAgentWindow window = _link.createDocument!();
+  late final WoCommandRegistry? imageCommands = switch (_link.imageCommands) {
+    final List<WoCommand<Object>> Function() commands when _link.createImage != null =>
+      WoCommandRegistry()..addAll(commands()),
+    _ => null,
+  };
+
+  @override
+  Future<WoAgentWindow> create() async => _opened(_link.createDocument!());
+
+  @override
+  Future<WoAgentWindow> createImage(int width, int height) async => _opened(_link.createImage!(width, height));
+
+  WoAgentWindow _opened(WoAgentWindow window) {
     _link._windows.add(window);
     _link._created.add(window);
     _link._changed(tools: true);
@@ -235,7 +284,7 @@ class _NewDocuments implements WoAgentDocuments {
 }
 
 // The window of a document that is not there yet: only for the list of tools.
-class _NoWindow extends WoHistoryHost implements WoSelectionHost, WoProgramFileHost {
+class _NoWindow extends WoHistoryHost implements WoSelectionHost, WoPictureHost, WoProgramFileHost {
   _NoWindow() : super(WoHistory(WoDocument.blank()));
 
   @override

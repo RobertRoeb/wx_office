@@ -15,14 +15,14 @@ wxDart itself, in all three ports.
 
 - `analysis_options.yaml` — shared by all packages and the app (strict-casts, strict-inference, strict-raw-types)
 - `packages/wo_core/` — command layer (`WoCommand`, `WoCommandRegistry`, `WoShortcut`) and `woTr()` (pure Dart, no UI)
-- `packages/wo_automation/` — the commands for programs (MCP server, scripts): read and change a document by paragraph ids and offsets, `woDocumentCommands`; `WoAgent`, `WoAgentChat` and the stand-in `WoDemoAgent` of the chat (`WoAgentSession`, `WxAgentPanel` and on phones `WxAgentFrame` of `wo_writer`) (pure Dart, no UI). Files by path are in `wo_writer` (`commands/program_commands.dart`)
+- `packages/wo_automation/` — the commands for programs (MCP server, scripts): read and change a document by paragraph ids and offsets, `woDocumentCommands`; `WoAgent`, `WoAgentChat` and the stand-in `WoDemoAgent` of the chat (`WoAgentSession`, `WxAgentPanel` and on phones `WxAgentFrame` of `wo_writer`) (pure Dart, no UI). `lib/image.dart`: the same for images (`image.…`). The commands on files are in `wo_writer` (`commands/program_commands.dart`) and `wo_paint` (`program_commands.dart`), what they share in `wo_shell` (`window/program_files.dart`)
 - `helper_mcp/` — `wxoffice-mcp` (pure Dart), which AI agents start as their MCP server; it connects to the `WoAgentLink` of `wo_writer` (`agents/`), whose tools are `WoMcpTools` of `wo_automation`. Build and test: `helper_mcp/README.md`
 - `helper/` — the same program in C++ with wxWidgets, not used any more; it stays until the Dart one has run on Windows and Linux. The tests in it (`test_helper.py`, `test_setup.py`) and the description of the behaviour (`README.md`) are those of the Dart program
 - `packages/wo_docx/` — document model, DOCX reading/writing (pure Dart, no UI)
 - `packages/wo_fonts/` — shared font metrics and the tool that extracts them
 - `packages/wo_hyphen/` — hyphenation (Liang) and the pattern files of hyph-utf8 in `data/` (pure Dart)
 - `packages/wo_layout/` — deterministic layout engine in twips (pure Dart, no UI)
-- `packages/wo_image/` — model of the paint program: `WoImage` (RGBA pixels, PNG via package:image), edits (`WoDrawLine`, `WoDrawRectangle`) and `WoImageHistory` (undo, modified) (pure Dart, no UI)
+- `packages/wo_image/` — model of the paint program: `WoImage` (RGBA pixels, PNG via package:image), edits (`WoDrawLine`, `WoDrawPolygon`, `WoEditGroup`, …) and `WoImageHistory` (undo, modified) (pure Dart, no UI)
 - `packages/wo_shell/` — the user interface shared by the apps (wxDart): ribbon as data
   (`ribbon_spec.dart`) built by `WxMainRibbon`, icon access (`art/art.dart`; `icons.g.dart`
   is generated from `art/` by `dart run tool/gen_icons.dart` in this package),

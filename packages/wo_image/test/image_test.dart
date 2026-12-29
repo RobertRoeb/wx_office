@@ -268,6 +268,48 @@ void main() {
     expect(history.canUndo, isFalse);
   });
 
+  test('polygon: filled without its right and bottom edge, outline on the corners', () {
+    final WoImage image = WoImage(20, 20);
+    final WoImageHistory history = WoImageHistory(image);
+    const List<({int x, int y})> square = <({int x, int y})>[(x: 5, y: 5), (x: 10, y: 5), (x: 10, y: 10), (x: 5, y: 10)];
+    history.apply(const WoDrawPolygon(square, fill: WoColour.black));
+    int black() => <int>[for (int i = 0; i < 400; i++) i].where((int i) => image.pixels[i * 4] == 0).length;
+    expect(black(), 25);
+    history.undo();
+    expect(black(), 0);
+    history.apply(const WoDrawPolygon(square, colour: WoColour.black));
+    expect(black(), 20);
+    history.undo();
+    // outside the image, and with crossing sides
+    history.apply(const WoDrawPolygon(<({int x, int y})>[(x: -50, y: -50), (x: 50, y: -50), (x: 50, y: 50), (x: -50, y: 50)],
+        fill: WoColour.black));
+    expect(black(), 400);
+    history.undo();
+    history.apply(const WoDrawPolygon(<({int x, int y})>[(x: 0, y: 0), (x: 20, y: 0), (x: 0, y: 20), (x: 20, y: 20)],
+        fill: WoColour.black));
+    expect((image.pixel(10, 2), image.pixel(2, 10), image.pixel(10, 17)), (WoColour.black, WoColour.white, WoColour.black));
+  });
+
+  test('a group is one step, also with a fill that depends on it', () {
+    final WoImage image = WoImage(20, 20);
+    final WoImageHistory history = WoImageHistory(image);
+    history.apply(const WoEditGroup(<WoImageEdit>[
+      WoDrawRectangle(5, 5, 14, 14, colour: WoColour.black),
+      WoFloodFill(8, 8, colour: WoColour(255, 0, 0)),
+    ]));
+    expect((image.pixel(8, 8), image.pixel(1, 1)), (const WoColour(255, 0, 0), WoColour.white));
+    history.undo();
+    expect((image.pixel(8, 8), image.pixel(5, 5), history.canUndo), (WoColour.white, WoColour.white, false));
+  });
+
+  test('resized', () {
+    final WoImage image = WoImage(40, 20)..fill(const WoImageRect(0, 0, 20, 20), WoColour.black);
+    final WoImage small = image.resized(10, 5);
+    expect((small.width, small.height, small.pixel(1, 1), small.pixel(8, 1)), (10, 5, WoColour.black, WoColour.white));
+    expect((image.pixel(1, 1), image.pixel(39, 19)), (WoColour.black, WoColour.white));
+    expect(() => image.resized(0, 5), throwsA(isA<WoImageException>()));
+  });
+
   test('PNG round trip, with alpha', () {
     final WoImage image = WoImage(4, 3, background: const WoColour(10, 20, 30, alpha: 128));
     WoImageHistory(image).apply(const WoDrawLine(0, 0, 3, 2, colour: red));

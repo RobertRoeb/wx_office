@@ -1,5 +1,6 @@
 // The commands of a paint window.
 
+import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_image/wo_image.dart';
 import 'package:wo_shell/wo_shell.dart';
@@ -51,6 +52,10 @@ abstract interface class WoPaintCommandHost {
   /// Leaves only the selected part of the image.
   void crop();
 
+  /// What agents may do in this window, null if they may not work in it.
+  WoAccess? get agentAccess;
+  void setAgentAccess(WoAccess? access);
+
   /// The ribbon and the status line show [state] again.
   void stateChanged();
 }
@@ -72,6 +77,10 @@ abstract interface class WoPaintCommandHost {
 /// | `paint.line`, `paint.rectangle`, `paint.filled_rectangle` | choose the tool |
 /// | `paint.colour` | the colour (`colour`: `#rrggbb`) |
 /// | `paint.width` | the width of lines (`pixels`) |
+/// | `file.agents_off`, `_read`, `_edit` | what AI agents may do in this window |
+///
+/// The commands for programs (`image.*`) are in `package:wo_automation/image.dart`
+/// and [woImageFileCommands].
 List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
   final WoPaintState state = host.state;
 
@@ -88,6 +97,7 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
   return <WoCommand<Object>>[
     WoSimpleCommand(
         id: 'file.new',
+        use: WoCommandUse.user,
         label: woTrMark('New image'),
         icon: 'file.new',
         shortcut: const WoShortcut('N', primary: true),
@@ -95,6 +105,7 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         isEnabled: () => !host.isEmbedded),
     WoSimpleCommand(
         id: 'file.new_from_clipboard',
+        use: WoCommandUse.user,
         label: woTrMark('New from clipboard'),
         icon: 'edit.paste',
         shortcut: const WoShortcut('N', primary: true, shift: true),
@@ -102,6 +113,7 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         isEnabled: () => !host.isEmbedded),
     WoSimpleCommand(
         id: 'file.open',
+        use: WoCommandUse.user,
         label: woTrMark('Open'),
         icon: 'file.open',
         shortcut: const WoShortcut('O', primary: true),
@@ -109,12 +121,14 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         isEnabled: () => !host.isEmbedded),
     WoSimpleCommand(
         id: 'file.open_in_tab',
+        use: WoCommandUse.user,
         label: woTrMark('Open in a new tab'),
         icon: 'file.open',
         execute: host.openInNewTab,
         isEnabled: () => !host.isEmbedded),
     WoCommand<String>(
         id: 'file.open_recent',
+        use: WoCommandUse.user,
         label: woTrMark('Open recent'),
         icon: 'file.recent',
         codec: const WoStringParamCodec('path'),
@@ -122,24 +136,28 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         isEnabled: () => !host.isEmbedded),
     WoSimpleCommand(
         id: 'file.save',
+        use: WoCommandUse.user,
         label: woTrMark('Save'),
         icon: 'file.save',
         shortcut: const WoShortcut('S', primary: true),
         execute: host.saveImage),
     WoSimpleCommand(
         id: 'file.save_as',
+        use: WoCommandUse.user,
         label: woTrMark('Save as'),
         icon: 'file.save_as',
         shortcut: const WoShortcut('S', primary: true, shift: true),
         execute: host.saveImageAs),
     WoSimpleCommand(
         id: 'file.close',
+        use: WoCommandUse.user,
         label: woTrMark('Close'),
         icon: 'file.close',
         shortcut: const WoShortcut('W', primary: true),
         execute: host.closeImage),
     WoSimpleCommand(
         id: 'file.save_and_close',
+        use: WoCommandUse.user,
         label: woTrMark('Save and close'),
         icon: 'file.save',
         execute: host.saveAndClose),
@@ -159,6 +177,7 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         isEnabled: () => host.history.canRedo),
     WoSimpleCommand(
         id: 'edit.cut',
+        use: WoCommandUse.user,
         label: woTrMark('Cut'),
         icon: 'edit.cut',
         shortcut: const WoShortcut('X', primary: true),
@@ -166,6 +185,7 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         isEnabled: () => host.hasSelection),
     WoSimpleCommand(
         id: 'edit.copy',
+        use: WoCommandUse.user,
         label: woTrMark('Copy'),
         icon: 'edit.copy',
         shortcut: const WoShortcut('C', primary: true),
@@ -173,6 +193,7 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         isEnabled: () => host.hasSelection),
     WoSimpleCommand(
         id: 'edit.paste',
+        use: WoCommandUse.user,
         label: woTrMark('Paste'),
         icon: 'edit.paste',
         shortcut: const WoShortcut('V', primary: true),
@@ -202,6 +223,19 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         icon: 'paint.crop',
         execute: host.crop,
         isEnabled: () => host.hasSelection),
+    // (for the user alone: an agent must not give itself more rights)
+    for (final (String id, String label, WoAccess? access) in <(String, String, WoAccess?)>[
+      ('file.agents_off', woTrMark('No AI agents in this window'), null),
+      ('file.agents_read', woTrMark('Let AI agents look at this image'), WoAccess.read),
+      ('file.agents_edit', woTrMark('Let AI agents look at this image and change it'), WoAccess.edit),
+    ])
+      WoSimpleCommand(
+          id: id,
+          use: WoCommandUse.user,
+          label: label,
+          execute: () => host.setAgentAccess(access),
+          isChecked: () => host.agentAccess == access,
+          isEnabled: () => woAgentGate != null),
     tool('paint.select', woTrMark('Select'), WoPaintTool.select),
     tool('paint.line', woTrMark('Line'), WoPaintTool.line),
     tool('paint.rectangle', woTrMark('Rectangle'), WoPaintTool.rectangle),

@@ -18,6 +18,9 @@ enum WoParamType {
 
   /// A list of rows, each a list of strings (the cells of a table).
   rows,
+
+  /// A list of objects, whose members are [WoParamSpec.members].
+  objects,
 }
 
 /// Describes one parameter of a command, for the MCP server, scripting and
@@ -25,7 +28,12 @@ enum WoParamType {
 class WoParamSpec {
   /// Creates the description of the parameter [name] of the given [type].
   const WoParamSpec(this.name, this.type,
-      {this.description = '', this.required = true, this.values, this.minimum, this.maximum});
+      {this.description = '',
+      this.required = true,
+      this.values,
+      this.minimum,
+      this.maximum,
+      this.members = const <WoParamSpec>[]});
 
   /// The name of the parameter, the key in the JSON map.
   final String name;
@@ -49,6 +57,9 @@ class WoParamSpec {
   /// See [minimum].
   final num? maximum;
 
+  /// The members of each object of a [WoParamType.objects].
+  final List<WoParamSpec> members;
+
   /// The JSON schema of the parameter.
   Map<String, Object?> get jsonSchema => <String, Object?>{
         'type': switch (type) {
@@ -56,8 +67,9 @@ class WoParamSpec {
           WoParamType.integer => 'integer',
           WoParamType.number => 'number',
           WoParamType.string => 'string',
-          WoParamType.rows => 'array',
+          WoParamType.rows || WoParamType.objects => 'array',
         },
+        if (type == WoParamType.objects) 'items': _schemaOf(members),
         if (type == WoParamType.rows)
           'items': <String, Object?>{
             'type': 'array',
@@ -67,6 +79,16 @@ class WoParamSpec {
         'enum': ?values,
         'minimum': ?minimum,
         'maximum': ?maximum,
+      };
+
+  static Map<String, Object?> _schemaOf(List<WoParamSpec> specs) => <String, Object?>{
+        'type': 'object',
+        'properties': <String, Object?>{for (final WoParamSpec spec in specs) spec.name: spec.jsonSchema},
+        'required': <String>[
+          for (final WoParamSpec spec in specs)
+            if (spec.required) spec.name,
+        ],
+        'additionalProperties': false,
       };
 }
 
@@ -104,20 +126,14 @@ abstract class WoParamCodec<P extends Object> {
   Map<String, Object?> encode(P params);
 
   /// The JSON schema of the parameters: an object.
-  Map<String, Object?> get jsonSchema => <String, Object?>{
-        'type': 'object',
-        'properties': <String, Object?>{for (final WoParamSpec spec in specs) spec.name: spec.jsonSchema},
-        'required': <String>[
-          for (final WoParamSpec spec in specs)
-            if (spec.required) spec.name,
-        ],
-        'additionalProperties': false,
-      };
+  Map<String, Object?> get jsonSchema => WoParamSpec._schemaOf(specs);
 
   /// Checks the parameters of [reader] against [specs]: throws a
   /// [WoCommandException] for one that is missing, unknown (a misspelled
   /// name) or not allowed.
-  void check(WoParamReader reader) {
+  void check(WoParamReader reader) => _check(specs, reader);
+
+  static void _check(List<WoParamSpec> specs, WoParamReader reader) {
     final Set<String> names = <String>{for (final WoParamSpec spec in specs) spec.name};
     for (final String name in reader.json.keys) {
       if (names.contains(name)) continue;
@@ -131,10 +147,16 @@ abstract class WoParamCodec<P extends Object> {
         WoParamType.number => reader.optionalNumber(spec.name),
         WoParamType.string => reader.optionalString(spec.name),
         WoParamType.rows => reader.optionalRows(spec.name),
+        WoParamType.objects => reader.optionalObjects(spec.name),
       };
       if (value == null) {
         if (!spec.required) continue;
         throw WoCommandException('${reader.commandId}: parameter "${spec.name}" is missing');
+      }
+      if (value is List<WoParamReader>) {
+        for (final WoParamReader object in value) {
+          _check(spec.members, object);
+        }
       }
       final List<String>? values = spec.values;
       if (values != null && !values.contains(value)) {
@@ -258,6 +280,21 @@ class WoParamReader {
           row.cast<String>()
         else
           throw _wrongType(name, 'a list of rows, each a list of strings'),
+    ];
+  }
+
+  /// The objects in the list [name], each with a reader of its own, or null if
+  /// the list is missing.
+  List<WoParamReader>? optionalObjects(String name) {
+    final Object? value = json[name];
+    if (value == null) return null;
+    if (value is! List<Object?>) throw _wrongType(name, 'a list of objects');
+    return <WoParamReader>[
+      for (final (int i, Object? object) in value.indexed)
+        if (object is Map<String, Object?>)
+          WoParamReader('$commandId, $name[$i]', object, grant: grant)
+        else
+          throw _wrongType(name, 'a list of objects'),
     ];
   }
 

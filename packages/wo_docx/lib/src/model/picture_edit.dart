@@ -34,6 +34,15 @@ extension WoPictures on WoDocument {
     return element == null ? null : _objectPicture(element);
   }
 
+  /// The object at [offset] of [paragraph] with its size, null if there is none.
+  WoObject? objectAt(WoParagraph paragraph, int offset) {
+    final XmlElement? element = _objectAt(paragraph._element, offset);
+    return element == null || !_isObject(element) ? null : WoRun._objectOf(this, element.name.local, element);
+  }
+
+  static bool _isObject(XmlElement element) =>
+      const <String>{'drawing', 'pict', 'object', 'AlternateContent'}.contains(element.name.local);
+
   // The element with the object at [offset] of the paragraph [p].
   XmlElement? _objectAt(XmlElement p, int offset) {
     for (final (XmlElement run, int start) in _runsWithStarts(p)) {
@@ -47,11 +56,8 @@ extension WoPictures on WoDocument {
     return null;
   }
 
-  WoPicture? _objectPicture(XmlElement element) => switch (element.name.local) {
-        'drawing' || 'pict' || 'object' || 'AlternateContent' =>
-          WoRun._objectOf(this, element.name.local, element).picture,
-        _ => null,
-      };
+  WoPicture? _objectPicture(XmlElement element) =>
+      _isObject(element) ? WoRun._objectOf(this, element.name.local, element).picture : null;
 
   // Changes the size of the DrawingML picture in [object]: that of its box
   // and that of the picture itself.

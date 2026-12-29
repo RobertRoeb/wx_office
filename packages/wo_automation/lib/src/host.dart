@@ -48,6 +48,32 @@ abstract interface class WoSelectionHost implements WoAutomationHost {
   void select(WoTextSelection selection);
 }
 
+/// A host that finds the pictures for `doc.insert_picture`; without it only
+/// pictures in the parameters (`data`) can be inserted.
+abstract interface class WoPictureHost implements WoAutomationHost {
+  /// The contents of the image file that the parameters `path` and `place` of
+  /// [p] name. Throws a [WoCommandException] if the program may not read it or
+  /// it is not there.
+  Future<Uint8List> readPictureFile(WoParamReader p);
+
+  /// The image that the window [number] of the paint program shows now, as a
+  /// PNG file. Throws a [WoCommandException] if there is no such window or
+  /// agents may not work in it.
+  Uint8List pictureOfWindow(int number);
+}
+
+/// The bytes that the parameter [name] of [p] holds in base64, also as a
+/// `data:` address. Throws a [WoCommandException] if it is something else.
+Uint8List woDecodeBase64(WoParamReader p, String name) {
+  String text = p.string(name).replaceAll(RegExp(r'\s'), '');
+  if (text.startsWith('data:')) text = text.substring(text.indexOf(',') + 1);
+  try {
+    return base64.decode(base64.normalize(text));
+  } on FormatException {
+    throw WoCommandException('${p.commandId}: "$name" is not base64');
+  }
+}
+
 /// All commands on the document of [host]: `doc.…`, those that read it and
 /// those that change it; for a [WoSelectionHost] also `doc.selection` and
 /// `doc.select`.

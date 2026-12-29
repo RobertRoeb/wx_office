@@ -48,9 +48,16 @@ final class WoFragment {
   /// A picture from an image file, to be inserted into the line. It is as
   /// large as its resolution says, but not wider than the text or higher
   /// than the page where it is inserted; a photo is turned upright.
-  factory WoFragment.picture(WoImageData image, {String? description}) {
+  ///
+  /// [width] and [height], in twips, give it another size (with the same
+  /// limits); if only one is given, the other follows from it.
+  factory WoFragment.picture(WoImageData image, {String? description, int? width, int? height}) {
+    final bool sideways = image.orientation >= 5;
+    final double ratio = sideways ? image.height / image.width : image.width / image.height;
+    final int? w = width ?? (height == null ? null : (height * ratio).round());
+    final int? h = height ?? (width == null ? null : (width / ratio).round());
     final XmlElement p = XmlDocument.parse('<w:p xmlns:w="$woNsW"><w:r>'
-            '${_pictureXml('image1', image, description: description)}</w:r></w:p>')
+            '${_pictureXml('image1', image, width: w == null ? null : max(1, w) * _emuPerTwip, height: h == null ? null : max(1, h) * _emuPerTwip, description: description)}</w:r></w:p>')
         .rootElement;
     return WoFragment._(<XmlElement>[_detached(p)], const <String, String>{}, null,
         images: <String, WoImageData>{'image1': image}).._fit = true;

@@ -11,6 +11,7 @@
 /// | [WxPaintFrame] | the window: ribbon, backstage (New, Open, Save, Close), view, status line |
 /// | [WxPaintView] | shows the image and draws on it with the mouse |
 /// | [woCreatePaintCommands] | the commands of the window (`file.*`, `edit.undo`, `paint.*`) |
+/// | [woImageFileCommands] | the commands for programs that write files (`image.save_to`) |
 /// | [WoPaintState] | the current tool, colour and line width |
 library;
 
@@ -18,3 +19,4 @@ export 'src/paint_commands.dart';
 export 'src/paint_frame.dart';
 export 'src/paint_state.dart';
 export 'src/paint_view.dart';
+export 'src/program_commands.dart';
