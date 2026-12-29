@@ -2474,10 +2474,16 @@ Proposed 2026-12-20 (may change as the work shows):
       part only; it is equal to the result, a blur looks at a margin around the
       part. Not `WoImageHistory.preview`, as proposed before: the image does not
       change, so that saving, the backup and agents never get a preview.
-    - The filters work on the bytes and do not use those of package:image: in
-      the browser those took 3.5 s for the three colour settings and 7.0 s for a
-      blur of radius 20 (3000 × 2000 pixels, JavaScript). Pixels that are mixed
-      count by their alpha: a transparent one has no colour.
+    - The filters work on the bytes and do not use those of package:image. That
+      is not faster in general (JavaScript, 3000 × 2000 pixels, package against
+      own): greyscale 0.08 s and 0.07 s, blur of radius 3 1.4 s and 1.5 to
+      1.9 s; brightness and contrast alone are faster in the package (a table,
+      0.06 s and 0.28 s). It is much faster with saturation (3.1 s and 0.28 s):
+      the package then converts every pixel to HSV and back (another formula,
+      so another result), through pixel objects, which alone cost 0.8 s. And
+      with a large radius (20: 6.4 s and 1.6 to 2.8 s): three means in place
+      of a true Gaussian, nearly the same picture. Pixels that are mixed count by
+      their alpha: a transparent one has no colour.
     - Measured on the weak Windows computer, 3000 × 2000 pixels, and in brackets
       a preview of 1200 × 800 (milliseconds, two or three runs, no other load):
 

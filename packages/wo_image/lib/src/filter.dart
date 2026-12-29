@@ -11,9 +11,10 @@ part of '../wo_image.dart';
 /// | [WoPixelateFilter] | squares of one colour |
 ///
 /// [filtered] computes a part of the result, for a preview; [WoFilterImage]
-/// is the edit. The filters work on the bytes and not with those of
-/// package:image: in a browser changing the colours is about twenty times as
-/// fast, and a large radius does not make the blur slower. They also count a
+/// is the edit. The filters work on the bytes. package:image is as fast where
+/// it does so too (greyscale, a small blur, brightness and contrast), but slow
+/// where it goes through its pixel objects and HSV (saturation), and its blur
+/// takes longer the larger the radius is. These filters also count a
 /// transparent pixel as nothing where pixels are mixed, whatever its colour.
 ///
 /// ```dart
