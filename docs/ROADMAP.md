@@ -3422,6 +3422,10 @@ Order decided on 2026-12-24, by the user.
   - The tests of the app keep settings, backups and the address for agents in a
     temporary folder now (`test/flutter_test_config.dart`): they had written into
     the folder of the user.
+  - Every window stops its timers in `dispose` (rule of the user, 2026-12-29).
+    The blinking caret, the layout and the title of a document went on after it
+    was closed; `timers_test.dart`. A name typed in the settings is saved also
+    when the window is closed at once.
   - `corpus_roundtrip_test.dart` has one test that fails on Windows, before this
     step too: it looks for `/libreoffice/` in a path with `\`.
   - Limits: no text in images and no smooth edges (paint has neither yet); an

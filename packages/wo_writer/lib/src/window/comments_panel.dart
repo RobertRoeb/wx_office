@@ -145,14 +145,19 @@ class WxCommentsPanel extends WxPanel {
     _timer = Timer(const Duration(milliseconds: 200), _update);
   }
 
-  /// Before the window goes: nothing follows any more.
-  void stopTimer() {
+  void _stopTimer() {
     _timer?.cancel();
     _timer = null;
   }
 
+  @override
+  void dispose() {
+    _stopTimer();
+    super.dispose();
+  }
+
   void _update() {
-    stopTimer();
+    _stopTimer();
     _threads = view.document?.commentThreads ?? const <WoCommentThread>[];
     if (_thread == null) {
       _selected = null;

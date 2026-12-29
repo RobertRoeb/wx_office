@@ -84,6 +84,7 @@ class _WxGeneralSettings extends _WxSettingsGroup {
     _name.bindTextEvent((_) {
       if (_showing) return;
       // (not for every letter)
+      _typed = _name.getValue();
       _saving?.cancel();
       _saving = Timer(const Duration(milliseconds: 500), _save);
     }, _nameId);
@@ -93,6 +94,7 @@ class _WxGeneralSettings extends _WxSettingsGroup {
 
   late final WxTextCtrl _name;
   Timer? _saving;
+  String _typed = '';
   bool _showing = false;
 
   Future<void> showName() async {
@@ -106,7 +108,17 @@ class _WxGeneralSettings extends _WxSettingsGroup {
 
   void _save() {
     _saving = null;
-    if (!isGone) unawaited(woSetUserName(_name.getValue()));
+    unawaited(woSetUserName(_typed));
+  }
+
+  @override
+  void dispose() {
+    if (_saving != null) {
+      _saving!.cancel();
+      // (not lost when the window is closed right after typing)
+      _save();
+    }
+    super.dispose();
   }
 }
 

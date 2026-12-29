@@ -206,7 +206,7 @@ class WxFindPanel extends WxPanel {
   /// Hides the panel; the match that was found stays selected.
   void closePanel() {
     if (!isShown()) return;
-    stopTimer();
+    _stopTimer();
     _result = null;
     _resultFor = null;
     view.showMatches(null);
@@ -275,17 +275,22 @@ class WxFindPanel extends WxPanel {
   /// The document has changed, or another one is shown.
   void documentChanged() {
     _version++;
-    stopTimer();
+    _stopTimer();
     // a moment after the last change: typing in a long document stays quick
     if (isShown()) _timer = Timer(const Duration(milliseconds: 200), _update);
   }
 
   Timer? _timer;
 
-  /// Before the window goes: no search follows any more.
-  void stopTimer() {
+  void _stopTimer() {
     _timer?.cancel();
     _timer = null;
+  }
+
+  @override
+  void dispose() {
+    _stopTimer();
+    super.dispose();
   }
 
   /// The selection has changed: which match is it?

@@ -91,5 +91,7 @@ void main() {
     (_painter('_CommentList').window.getParent() as WxCommentsPanel).documentChanged();
     await tester.pump(const Duration(milliseconds: 500));
     _check('_CommentList');
+    // (its timers end with it)
+    frame.close(true);
   });
 }

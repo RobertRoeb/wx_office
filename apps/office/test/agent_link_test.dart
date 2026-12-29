@@ -147,5 +147,7 @@ void main() {
       link.disallow(frame);
     }
     await tester.pump(const Duration(seconds: 1));
+    // (its timers end with it)
+    frame.close(true);
   });
 }

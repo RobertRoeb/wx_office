@@ -90,5 +90,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     expect(frame.state.agentPanel, isTrue);
     expect(frame.document.document.text, contains('Sun cream'));
+    // (its timers end with it)
+    frame.close(true);
   });
 }

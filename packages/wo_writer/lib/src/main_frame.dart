@@ -1399,6 +1399,12 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
 
   Timer? _infoTimer;
 
+  @override
+  void dispose() {
+    _infoTimer?.cancel();
+    super.dispose();
+  }
+
   String _frameTitle() => woTr('{document} – wxoffice', args: <String, String>{'document': _session.name});
 
   // ---- Backstage (File tab) ----
@@ -1710,9 +1716,6 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
       ..disallow(this);
     // an export that runs ends without a file
     _exportCancelled = true;
-    _progress.stopTimer();
-    _find?.stopTimer();
-    _comments?.stopTimer();
     _agent.close();
     _agentFrame?.closeFrame();
     _document.dropPictures();

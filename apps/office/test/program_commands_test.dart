@@ -152,5 +152,7 @@ void main() {
     await call('file.open_path', <String, Object?>{'path': path});
     expect((frame.document.name, document().text), ('a.docx', 'Title\nLook: The cold lake'));
     expect(frame.state.fontName, 'Calibri');
+    // (its timers end with it)
+    frame.close(true);
   });
 }

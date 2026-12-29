@@ -64,15 +64,20 @@ class WxProgressPanel extends WxPanel {
 
   /// The operation has ended: hides the panel.
   void end() {
-    stopTimer();
+    _stopTimer();
     _onCancel = null;
     if (isShown()) _setShown(false);
   }
 
-  /// Before the window goes: the panel is not shown any more.
-  void stopTimer() {
+  void _stopTimer() {
     _timer?.cancel();
     _timer = null;
+  }
+
+  @override
+  void dispose() {
+    _stopTimer();
+    super.dispose();
   }
 
   void _cancel() => _onCancel?.call();

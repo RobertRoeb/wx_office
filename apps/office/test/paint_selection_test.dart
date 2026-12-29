@@ -169,5 +169,7 @@ void main() {
     await settle();
     expect((frame.history.image.width, frame.history.image.height), (20, 10));
     expect(frame.history.isModified, isTrue);
+    // (its timers end with it)
+    frame.close(true);
   });
 }

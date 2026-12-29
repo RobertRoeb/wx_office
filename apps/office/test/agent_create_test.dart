@@ -100,5 +100,7 @@ void main() {
     await link.setMayCreate(allowed: false);
     expect((link.connections, connection.existsSync()), (0, false));
     await tester.pump(const Duration(seconds: 1));
+    // (its timers end with it)
+    frame.close(true);
   });
 }

@@ -55,5 +55,7 @@ void main() {
     expect(await extentAt(1500.6), greaterThan(100));
     frame.commands.executeById('view.zoom_100');
     expect(await extentAt(1500.6), 0);
+    // (its timers end with it)
+    frame.close(true);
   });
 }

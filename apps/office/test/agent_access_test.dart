@@ -72,5 +72,7 @@ void main() {
     }
     expect(frame.agentAccess, WoAccess.read);
     await choose('file.agents_off');
+    // (its timers end with it)
+    frame.close(true);
   });
 }

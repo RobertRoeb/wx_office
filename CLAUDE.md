@@ -108,6 +108,7 @@ bundle (`macos/Runner/MainFlutterWindow.swift`).
 - Unknown DOCX content is preserved untouched; only edited `w:t`, `w:rPr`, `w:pPr` nodes change.
 - Layout computes in integer twips with the shared metrics; convert to pixels only when drawing.
 - Integers must stay within 53 bits (JS); records or classes instead of bit packing.
+- A window stops its timers (`WxTimer`, `Timer`) in its own `dispose()`, not in the code that closes the frame; tests of the app close their window at the end (`timers_test.dart`).
 - `Wx` prefix for UI classes, `Wo` prefix for data, services and platform independent code.
 - Strict typing: no `dynamic`, no `WxVariant`, no dot shorthands.
 - English for code, comments and dartdoc of all public methods. Every user-visible string goes through `woTr('literal')`; strings stored for later (command labels) are marked with `woTrMark('literal')` and translated with `woTr()` when shown.

@@ -1052,6 +1052,14 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     });
   }
 
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _blink?.cancel();
+    _dropScroll?.cancel();
+    super.dispose();
+  }
+
   void _onSetFocus(WxFocusEvent event) {
     _focused = true;
     _caretMoved(scroll: false);

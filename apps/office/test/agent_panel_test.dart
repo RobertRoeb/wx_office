@@ -61,5 +61,7 @@ void main() {
     frame.commands.executeById('view.agent_panel');
     await tester.pump(const Duration(milliseconds: 200));
     expect((frame.state.rightPanel, frame.state.agentPanel), (false, true));
+    // (its timers end with it)
+    frame.close(true);
   });
 }
