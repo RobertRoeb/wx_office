@@ -2391,12 +2391,24 @@ Proposed 2026-12-20 (may change as the work shows):
       image (96 ms before at 4000 × 3000); what is seen after dragging is the
       same as after a full repaint. Web tried by hand, Flutter by
       `paint_selection_test.dart`. Not tried: macOS, Linux.
-    - Tried for wxDart, not in it yet: `WxBitmap.updateRGBA(rect, rgba)`,
-      which the pencil and the eraser of M6.3 need. It is possible in all
-      ports: Native writes into the pixels of the bitmap; Web uses
-      `putImageData` on its canvas; Flutter `decodeImageFromPixelsSync` (its
-      images cannot be changed) and `Picture.toImageSync`, with tiles for
-      large images.
+- ☑ WoPaint: every edit writes only its rectangle into the bitmap (2026-12-29)
+    - New in wxDart, all three ports (for a wxDart PR, not committed by
+      Claude): `WxBitmap.updateRGBA(rect, rgba)`, which the pencil and the
+      eraser of M6.3 need, and `WxBitmap.fromRGBA` (was in Web only).
+      **wxDart Native needs a new `libwxdart` from `../wx_bridge`**: without
+      it the app does not start. For the generator: `NATIVE_CHANGES.md`.
+    - `WxPaintView._updateBitmap`: drawing, undo, redo and picking up a part.
+    - Native on Windows, 4000 × 3000: an edit 1.4 ms, picking up a part 22 ms
+      (138 before), the whole bitmap 47 ms (85). `updateRGBA` of 440 × 340
+      pixels: 0.2 ms in Native, 0.1 in Web, 0.7 in Flutter.
+    - Flutter cannot change its images: it draws a new one on the GPU. With
+      Skia instead of Impeller, and in a browser, the change is seen a moment
+      later. With 4000 × 3000 pixels it needs about 670 MB, also after many
+      changes. For drawing without a pause on large images (M6.3) tiles may be
+      needed there.
+    - Tests: `bitmap_rgba_test.dart`, `paint_selection_test.dart`. Compared
+      with a full repaint by a program in Native (Windows), by hand in Web.
+      Not tried: macOS, Linux.
 - ◐ M6.3 WoPaint: zoom, pencil, eraser, fill, ellipse, picking a colour. Done in
   wo_image, with tests: `WoDrawPath`, `WoDrawEllipse`, `WoFloodFill`,
   `WoImage.zoomed` (only the visible part, the same in all ports),
@@ -3053,6 +3065,13 @@ Split into steps on 2026-12-23; the order may change.
       and in Web (Chromium, with the mouse). Not tested: macOS, Linux, a
       phone, transparent images on the screen of the paint program, Quit
       while a picture is edited.
+    - A picture that is moved in the document while the paint program is open
+      (2026-12-29) stays the picture that Save changes, also if another one
+      shows the same image: it keeps its number (`wp:docPr`) when it is
+      inserted again and the number is free. Before, Save said that it was not
+      in the document any more. Deleted: that message, and the image stays in
+      the paint program; after Undo in the document Save works again. Tried in
+      Native on Windows by a program, in Flutter by `edit_picture_test.dart`.
     - Limits: a cropped picture is shown whole; one turned by another angle
       than 90° is edited upright; EMF, WMF, SVG and TIFF cannot be edited; the paint
       program still has only lines and rectangles, and no zoom.

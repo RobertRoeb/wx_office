@@ -334,6 +334,43 @@ void _replaceTests() {
     expect(reference.find()!.offset, 2);
   });
 
+  test('one of two equal pictures is found after it was moved', () {
+    final WoDocument d = WoDocument.blank();
+    final WoHistory history = WoHistory(d);
+    history.apply(WoInsertText(d.paragraphs.first, 0, 'ab'));
+    insert(history, 0, grey);
+    insert(history, 3, grey);
+    WoTextPoint at(int offset) => (paragraph: d.paragraphs.first, offset: offset);
+    final WoPictureReference first = WoPictureReference(d, d.paragraphs.first, 0);
+    final WoPictureReference second = WoPictureReference(d, d.paragraphs.first, 3);
+    // a copy is another picture
+    final WoFragment copy = d.copyFragment(at(0), at(1));
+    history.apply(WoInsertFragment(d.paragraphs.first, 4, copy));
+    expect((first.find()!.offset, second.find()!.offset), (0, 3));
+    history.undo();
+    // moved: P a b Q -> a P b Q
+    history.transact('Move', () {
+      history.apply(WoDeleteText(at(0), at(1)));
+      return (anchor: at(1), caret: history.apply(WoInsertFragment(d.paragraphs.first, 1, copy)).caret);
+    });
+    expect((first.find()?.offset, second.find()?.offset), (1, 3));
+    expect(first.replace(history.apply, dark), isNotNull);
+    expect(<Uint8List>[shown(d, 1), shown(d, 3)], <Uint8List>[dark.bytes, grey.bytes]);
+    // moved after it was replaced, through the clipboard of the system
+    final WoFragment cut = WoFragment.fromXml(d.copyFragment(at(1), at(2)).toXml());
+    history.apply(WoDeleteText(at(1), at(2)));
+    expect(first.find(), isNull);
+    history.apply(WoInsertFragment(d.paragraphs.first, 2, cut));
+    expect((first.find()?.offset, second.find()?.offset), (2, 3));
+    // pasted once more: the first one stays the picture
+    history.apply(WoInsertFragment(d.paragraphs.first, 0, cut));
+    expect((first.find()?.offset, second.find()?.offset), (3, 4));
+    for (int i = 0; i < 5; i++) {
+      history.undo();
+    }
+    expect((first.find()?.offset, second.find()?.offset), (0, 3));
+  });
+
   test('the size and the turn stay, other forms of the image go', () {
     final WoDocument d = withPicture(jpeg(400, 300, orientation: 6));
     final WoImageData dark = WoImageData.read(png(400, 300, grey: 10))!;

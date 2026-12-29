@@ -494,6 +494,7 @@ extension on WoDocument {
     }
     final String part = _partOf(target);
     final Map<int, int> lists = <int, int>{};
+    final Set<int> pictureIds = <int>{};
     // the notes that come with the text
     final Map<(WoNoteKind, String), String> noteIds = <(WoNoteKind, String), String>{};
     final List<WoChange> also = <WoChange>[];
@@ -506,7 +507,7 @@ extension on WoDocument {
         if (foreign) _adoptReferences(note, fragment, lists);
         if (note.descendantElements.any((XmlElement e) => _isW(e, 'hyperlink'))) _declare(root, woNsR, 'r');
         _placeLinks(note, notePart, foreign: foreign);
-        _placePictures(note, fragment, notePart, (width: _widthFor(edit.paragraph), height: _sectionHeight(edit.paragraph)));
+        _placePictures(note, fragment, notePart, (width: _widthFor(edit.paragraph), height: _sectionHeight(edit.paragraph)), pictureIds);
         final String noteW14 = _ensureW14(root);
         for (final XmlElement p in note.descendantElements) {
           if (!_isW(p, 'p')) continue;
@@ -547,7 +548,7 @@ extension on WoDocument {
       if (fragment._images.isNotEmpty) {
         final ({int width, int height}) space = (width: _widthFor(edit.paragraph), height: _sectionHeight(edit.paragraph));
         for (final XmlElement p in pasted) {
-          _placePictures(p, fragment, part, space);
+          _placePictures(p, fragment, part, space, pictureIds);
         }
       }
       if (fragment._fit && pasted.any((XmlElement p) => _isW(p, 'tbl'))) {

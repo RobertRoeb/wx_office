@@ -92,8 +92,12 @@ class WxPaintView extends WxScrolledWindow {
     // undo and drawing end the moving
     final bool moving = _piece != null || _dragged != null;
     if (_movedFrom != null) _dropDrag();
-    if (_updateSize()) _shown = null;
-    _makeBitmap();
+    if (_updateSize()) {
+      _shown = null;
+      _makeBitmap();
+    } else {
+      _updateBitmap(changed);
+    }
     if (moving) _setSelection(null);
     if (_selection != null && _clipped(_selection!) != _selection) _setSelection(null);
     refresh();
@@ -193,7 +197,7 @@ class WxPaintView extends WxScrolledWindow {
   // Before a new piece: the bitmap has to show the image as it is now, with
   // the last piece in it.
   void _lift() {
-    if ((_pending ?? _shown)?.piece != null) _makeBitmap();
+    if ((_pending ?? _shown)?.piece != null) _updateBitmap(const WoImageRect(0, 0, 0, 0));
   }
 
   // Shows [piece] above the bitmap of the image.
@@ -291,8 +295,31 @@ class WxPaintView extends WxScrolledWindow {
     }
   }
 
-  static WxBitmap _bitmapOf(WoImage image) =>
-      WxBitmap.fromImage(WxImage.fromRGBA(image.width, image.height, image.pixels));
+  static WxBitmap _bitmapOf(WoImage image) => WxBitmap.fromRGBA(image.width, image.height, image.pixels);
+
+  // Writes [changed] of the image into its bitmap, and the places of the piece
+  // that was drawn above it: the bitmap shows the image without the piece.
+  void _updateBitmap(WoImageRect changed) {
+    final WoImage image = _history!.image;
+    final _Picture? picture = _pending ?? _shown;
+    WoImageRect rect = changed;
+    final WoPlaceImage? piece = picture?.piece;
+    if (piece != null) {
+      rect = rect.union(piece.rect);
+      final WoImageRect? clear = piece.clear;
+      if (clear != null) rect = rect.union(clear);
+    }
+    rect = rect.intersect(image.bounds);
+    if (picture == null || rect == image.bounds) {
+      _makeBitmap();
+      return;
+    }
+    picture.piece = null;
+    picture.pieceBitmap = null;
+    if (rect.isEmpty) return;
+    picture.bitmap
+        .updateRGBA(WxRect(rect.left, rect.top, rect.width, rect.height), image.copyRect(rect).pixels);
+  }
 
   void _makeBitmap() {
     final WoImage? image = _history?.image;

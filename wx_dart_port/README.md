@@ -26,7 +26,8 @@ otherwise it uses pub.dev:
 | Flutter | `path: ../../../wx_dart/ports/flutter`  | `^0.9.39` (no package needed)     |
 | Native  | `path: ../../../wx_dart/ports/native`   | `path: ../../wx_dart_port/native` |
 
-wxoffice needs wxDart 0.9.39 or later. When it uses something newer from the
+wxoffice needs wxDart 0.9.41 (`WxBitmap.updateRGBA`). Until it is on pub.dev the
+paint program builds only with the sources of wxDart. When it uses something newer from the
 sources of wxDart, raise the version in both `pubspec.yaml` files here as
 soon as that version is on pub.dev (`port.dart` takes the version for wxDart
 Flutter from `web/pubspec.yaml`).

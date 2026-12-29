@@ -367,9 +367,11 @@ extension on WoDocument {
     if (image == null) return result;
     images[key] = image;
     String? description;
+    String? id;
     for (final XmlElement e in object.descendantElements) {
       if (e.name.local == 'docPr') {
         description = e.getAttribute('descr');
+        id = e.getAttribute('id');
         break;
       }
     }
@@ -381,13 +383,15 @@ extension on WoDocument {
         flipHorizontal: picture.flipHorizontal,
         flipVertical: picture.flipVertical,
         crop: <double>[c.left, c.top, c.right, c.bottom].map((double v) => (v * 100000).round()).join(','),
-        description: description);
+        description: description,
+        id: id);
     return result;
   }
 
   // Replaces the pictures of [fragment] in [block] (see
   // [_pictureForFragment]) by drawings of the part [part].
-  void _placePictures(XmlElement block, WoFragment fragment, String part, ({int width, int height}) space) {
+  void _placePictures(XmlElement block, WoFragment fragment, String part, ({int width, int height}) space,
+      Set<int> placed) {
     for (final XmlElement e in block.descendantElements.toList()) {
       if (!_isW(e, 'drawing')) continue;
       final WoImageData? image = fragment._images[_attrW(e, 'image')];
@@ -417,7 +421,7 @@ extension on WoDocument {
       }
       e.parent!.children[e.parent!.children.indexOf(e)] = _drawing(
           e, image, _imageRelationship(part, image), width, height,
-          rotation: rotation, sideways: sideways);
+          rotation: rotation, sideways: sideways, placed: placed);
     }
   }
 
@@ -456,7 +460,7 @@ extension on WoDocument {
   // A `w:drawing` with an inline picture, [model] being the one of the
   // fragment.
   XmlElement _drawing(XmlElement model, WoImageData image, String relationship, int width, int height,
-      {required int rotation, required bool sideways}) {
+      {required int rotation, required bool sideways, required Set<int> placed}) {
     final List<String> crop = (_attrW(model, 'crop') ?? '').split(',');
     final String rect = crop.length == 4 && crop.any((String c) => c != '0')
         ? '<a:srcRect l="${crop[0]}" t="${crop[1]}" r="${crop[2]}" b="${crop[3]}"/>'
@@ -468,7 +472,7 @@ extension on WoDocument {
     // The size is that of the picture lying upright, also if it is on its
     // side; Word turns the box itself. (An effectExtent for what the turned
     // picture needs beyond it would be added to the height of the line.)
-    final int id = _random.nextInt(0x7FFFFFFE) + 1;
+    final int id = _pictureId(_int(_attrW(model, 'id')), placed);
     final String description = _HtmlReader._escape(_attrW(model, 'descr') ?? '');
     final XmlElement parsed = XmlDocument.parse('<w:drawing xmlns:w="$woNsW">'
             '<wp:inline xmlns:wp="${WoRun._nsWp}" distT="0" distB="0" distL="0" distR="0">'
@@ -485,6 +489,21 @@ extension on WoDocument {
     final XmlElement result = _newW(model, 'drawing');
     result.children.add(parsed.childElements.first.copy());
     return result;
+  }
+
+  // The number of a new picture: [wanted], that of the picture it was copied
+  // from, if that one is gone. So a picture that is moved keeps its number,
+  // and [WoPictureReference] finds it. [placed]: the numbers wanted by the
+  // pictures inserted together with it.
+  int _pictureId(int? wanted, Set<int> placed) {
+    if (wanted != null && wanted > 0 && wanted <= 0x7FFFFFFF && placed.add(wanted)) {
+      final String id = '$wanted';
+      final bool isUsed = storyParts.any((String part) => package.xmlOf(part).rootElement.descendantElements.any(
+          (XmlElement e) =>
+              e.name.local == 'docPr' && e.name.namespaceUri == WoRun._nsWp && e.getAttribute('id') == id));
+      if (!isUsed) return wanted;
+    }
+    return _random.nextInt(0x7FFFFFFE) + 1;
   }
 
   // The images added by edits that no picture shows any more (undone or
@@ -516,7 +535,8 @@ void _setPicture(XmlElement drawing, String key,
     bool flipHorizontal = false,
     bool flipVertical = false,
     String crop = '0,0,0,0',
-    String? description}) {
+    String? description,
+    String? id}) {
   for (final (String name, String value) in <(String, String)>[
     ('image', key),
     ('cx', '$width'),
@@ -526,6 +546,7 @@ void _setPicture(XmlElement drawing, String key,
     if (flipVertical) ('flipV', '1'),
     if (crop != '0,0,0,0') ('crop', crop),
     if (description != null && description.isNotEmpty) ('descr', description),
+    if (id != null) ('id', id),
   ]) {
     drawing.attributes.add(_newAttrW(drawing, name, value));
   }
