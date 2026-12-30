@@ -16,6 +16,17 @@ import '../window/clipboard_data.dart';
 import 'page_painter.dart';
 import 'pictures.dart';
 
+// A picture on a page, in twips from its top left corner.
+typedef _ShownPicture = ({
+  WoParagraph paragraph,
+  WoLayoutBox box,
+  int x,
+  int y,
+  int width,
+  int height,
+  bool behindText,
+});
+
 /// The text a comment is about, for [WxDocumentView.showComments].
 typedef WoCommentMark = ({WoTextPoint start, WoTextPoint end, bool isSelected});
 
@@ -89,7 +100,6 @@ typedef WoCommentMark = ({WoTextPoint start, WoTextPoint end, bool isSelected});
 /// ports do not know (EMF, WMF, TIFF), appear as grey placeholders of their
 /// size. A click on a picture selects it.
 ///
-/// Open: floating drawings.
 class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// Creates the view, empty until [setDocument]. [onPagesChanged] is
   /// called when [currentPage], [pageCount] or [isLayoutDone] may have
@@ -1994,7 +2004,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoTextPosition? caret = _caret;
     final WoTextPosition? anchor = _anchor;
     if (map == null || caret == null || anchor == null || caret == anchor) return;
-    for (final ({WoParagraph paragraph, WoLayoutBox box, int x, int y}) p in _picturesOn(index)) {
+    for (final _ShownPicture p in _picturesOn(index)) {
       final WoTextPosition start = WoTextPosition(p.paragraph, p.box.start);
       final WoTextPosition end = WoTextPosition(p.paragraph, p.box.start + 1);
       final Set<WoTableCell>? cells = _selectedCells;
@@ -2005,8 +2015,8 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       if (!selected) continue;
       final double x = (left + _pixels(p.x)).roundToDouble();
       final double y = (top + _pixels(p.y)).roundToDouble();
-      final double width = _pixels(p.box.width);
-      final double height = _pixels(p.box.objectHeight);
+      final double width = _pixels(p.width);
+      final double height = _pixels(p.height);
       gc.setPen(WxPen(_focused ? WxColour(0x2b, 0x7c, 0xd3) : WxColour(0x90, 0x90, 0x90), width: 2));
       gc.setBrush(WxBrush(_focused ? WxColour(0x5b, 0xa7, 0xf5, alpha: 0x50) : WxColour(0xa0, 0xa0, 0xa0, alpha: 0x50)));
       gc.drawRectangle(x, y, width, height);
@@ -2014,10 +2024,21 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     }
   }
 
-  // The pictures in the lines of page [index] of the text that is edited,
-  // with their place on the page.
-  Iterable<({WoParagraph paragraph, WoLayoutBox box, int x, int y})> _picturesOn(int index) sync* {
-    for (final WoPlacedLine placed in _editedOn(index)?.lines ?? const <WoPlacedLine>[]) {
+  // The pictures of page [index] in the text that is edited, with their
+  // place on the page, in the order in which they are drawn: those behind
+  // the text, those in it and those in front of it.
+  Iterable<_ShownPicture> _picturesOn(int index) sync* {
+    final WoPlacedContent? content = _editedOn(index);
+    if (content == null) return;
+    Iterable<_ShownPicture> floating({required bool behindText}) => content.floats.isEmpty
+        ? const <_ShownPicture>[]
+        : <_ShownPicture>[
+            for (final WoPlacedFloat f in woFloatsInOrder(content, behindText: behindText))
+              if (f.object.picture != null)
+                (paragraph: f.paragraph, box: f.box, x: f.x, y: f.y, width: f.width, height: f.height, behindText: behindText),
+          ];
+    yield* floating(behindText: true);
+    for (final WoPlacedLine placed in content.lines) {
       if (placed.clipped) continue;
       for (final WoLayoutBox box in placed.line.boxes) {
         if (box.object?.picture == null || box.objectHeight <= 0) continue;
@@ -2026,9 +2047,13 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
           box: box,
           x: placed.x + box.x,
           y: placed.y + placed.line.baseline - box.baselineShift - box.objectHeight,
+          width: box.width,
+          height: box.objectHeight,
+          behindText: false,
         );
       }
     }
+    yield* floating(behindText: false);
   }
 
   /// To be called before the view is destroyed: images still being decoded
@@ -2056,7 +2081,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoTextPosition start = caret.offset < anchor.offset ? caret : anchor;
     final int page = _map?.caretRect(start)?.page ?? -1;
     if (page < 0) return null;
-    for (final ({WoParagraph paragraph, WoLayoutBox box, int x, int y}) p in _picturesOn(page)) {
+    for (final _ShownPicture p in _picturesOn(page)) {
       if (p.paragraph != start.paragraph || p.box.start != start.offset) continue;
       final WoPicture picture = p.box.object!.picture!;
       return picture.isPlain ? _pictures?.bitmapOf(picture.part) : null;
@@ -2079,12 +2104,22 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   WoTextPosition? _pictureAt(WxPoint point) {
     final (int index, int x, int y)? at = _pagePoint(point);
     if (at == null) return null;
-    for (final ({WoParagraph paragraph, WoLayoutBox box, int x, int y}) p in _picturesOn(at.$1)) {
-      if (at.$2 < p.x || at.$2 >= p.x + p.box.width || at.$3 < p.y || at.$3 >= p.y + p.box.objectHeight) continue;
-      return WoTextPosition(p.paragraph, p.box.start);
+    // the one on top
+    WoTextPosition? found;
+    for (final _ShownPicture p in _picturesOn(at.$1)) {
+      if (at.$2 < p.x || at.$2 >= p.x + p.width || at.$3 < p.y || at.$3 >= p.y + p.height) continue;
+      if (p.behindText && _isOnLine(at.$1, at.$2, at.$3)) continue;
+      found = WoTextPosition(p.paragraph, p.box.start);
     }
-    return null;
+    return found;
   }
+
+  // Whether there is a line of text at a point of page [index]: a click
+  // there does not mean the picture behind it.
+  bool _isOnLine(int index, int x, int y) =>
+      _editedOn(index)?.lines.any((WoPlacedLine l) =>
+          y >= l.y && y < l.y + l.line.height && x >= l.x && x < l.x + l.layout.width) ??
+      false;
 
   void _fillRects(WxGraphicsContext gc, WxColour colour, Iterable<WoSelectionRect> rects, double left, double top) {
     for (final WoSelectionRect r in rects) {

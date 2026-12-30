@@ -1,5 +1,7 @@
 // Line breaking of one paragraph.
 
+import 'dart:math';
+
 import 'package:wo_docx/wo_docx.dart';
 import 'package:wo_fonts/wo_fonts.dart';
 import 'package:wo_hyphen/wo_hyphen.dart';
@@ -107,7 +109,7 @@ class WoLayoutBox {
   /// baseline); 0 for other boxes.
   int get objectHeight {
     final WoObject? o = object;
-    return o == null || o.floating ? 0 : o.height ?? 0;
+    return o == null || o.isFloating ? 0 : o.height ?? 0;
   }
 
   /// The leader of a [WoBoxKind.tab] box (`dot`, `hyphen`, `underscore`,
@@ -133,6 +135,14 @@ class WoLayoutLine {
   /// Top of the line in twips from the top of the paragraph's first line
   /// (the space before the paragraph is not included).
   int top = 0;
+
+  /// The space left free above [top] because floating objects leave no room
+  /// for text there ([WoObstacle]).
+  int skip = 0;
+
+  /// Where the caret stands on the line if it has no boxes, beside floating
+  /// objects; null elsewhere (the indents and the alignment say it).
+  int? emptyX;
 
   /// Height of the line in twips (with line spacing).
   int height = 0;
@@ -174,9 +184,26 @@ class WoLayoutLine {
   }
 }
 
+/// A part of the page that lines leave free, for a floating object with the
+/// distances around it. In twips from the left edge of the text area and the
+/// top of the first line of the paragraph.
+typedef WoObstacle = ({int left, int top, int right, int bottom, WoWrap wrap, WoWrapSide side});
+
 /// The result of [woLayoutParagraph].
 class WoParagraphLayout {
-  WoParagraphLayout._(this.lines, this.format, this.width, this.label, this.noteMarks);
+  WoParagraphLayout._(this.lines, this.format, this.width, this.label, this.noteMarks, {this.isWrapped = false});
+
+  /// Whether the text was laid out with room for floating objects
+  /// ([WoObstacle]).
+  final bool isWrapped;
+
+  /// The boxes of the floating objects attached to the text (without deleted
+  /// ones), in its order. They have no width.
+  late final List<WoLayoutBox> floating = <WoLayoutBox>[
+    for (final WoLayoutLine line in lines)
+      for (final WoLayoutBox box in line.boxes)
+        if (box.kind == WoBoxKind.object && !box.isDeleted && (box.object?.isFloating ?? false)) box,
+  ];
 
   /// The lines, top to bottom.
   final List<WoLayoutLine> lines;
@@ -291,9 +318,12 @@ class WoHyphenation {
 /// [WoLayoutLine.trackedMark] are set. Without it the text is laid out as if
 /// all changes had been accepted (but paragraphs with a deleted mark are not
 /// joined).
+///
+/// The lines go around [obstacles].
 WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph paragraph, int width,
     {WoHyphenation? hyphenation, bool inTable = false, WoPageNumbers? pageNumbers, Map<int, String>? noteMarks,
-    int from = 0, WoParagraph? previous, WoParagraph? next, bool showRevisions = false}) {
+    int from = 0, WoParagraph? previous, WoParagraph? next, bool showRevisions = false,
+    List<WoObstacle> obstacles = const <WoObstacle>[]}) {
   noteMarks ??= woNoteMarks(document, paragraph);
   final WoFormats formats = document.formats;
   final List<WoLayoutRun> runs = <WoLayoutRun>[];
@@ -373,8 +403,8 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
       if (object != null) {
         objects[shown] = switch (object.kind) {
           // the line above notes: two inches, or as wide as the text
-          'separator' => (kind: object.kind, width: width < 2880 ? width : 2880, height: null, floating: false, picture: null),
-          'continuationSeparator' => (kind: object.kind, width: width, height: null, floating: false, picture: null),
+          'separator' => (kind: object.kind, width: width < 2880 ? width : 2880, height: null, floating: null, picture: null),
+          'continuationSeparator' => (kind: object.kind, width: width, height: null, floating: null, picture: null),
           _ => object,
         };
       }
@@ -386,8 +416,11 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
   while (nextField < fields.length) {
     addField();
   }
+  final WoParagraphFormat format = formats.paragraphFormat(paragraph);
+  final WoParagraphFrame? frame =
+      WoParagraphFrame.of(document, paragraph, format, width, previous: previous, next: next);
   final WoParagraphLayout layout = woLayoutParagraph(
-    format: formats.paragraphFormat(paragraph),
+    format: format,
     runs: runs,
     objects: objects,
     markFormat: formats.paragraphMarkFormat(paragraph),
@@ -400,11 +433,12 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     noteMarks: noteMarks,
     from: from,
     tracks: tracks,
+    obstacles: obstacles,
+    above: from == 0 ? frame?.above ?? 0 : 0,
   );
   if (showRevisions) _showParagraphChanges(document, paragraph, layout);
   if (fields.isNotEmpty) _placeInParagraph(layout, fields, shownAt);
-  final WoParagraphFrame? frame = layout._frame =
-      WoParagraphFrame.of(document, paragraph, layout.format, width, previous: previous, next: next);
+  layout._frame = frame;
   if (frame != null && layout.lines.isNotEmpty) _makeSpace(layout, from == 0 ? frame.above : 0, frame.below);
   return layout;
 }
@@ -580,7 +614,7 @@ List<_FieldText> _fieldTexts(WoParagraph paragraph, WoPageNumbers numbers) {
 ///   line; without it the text goes over the edge, as in the Word versions.
 ///
 /// Drawings ([objects], by their offset in the text) are as wide and high
-/// as given; floating ones take no space on the line (not placed yet).
+/// as given; floating ones take no space on the line.
 ///
 /// The [label] of a list item stands at the start of the first line (the
 /// left indent plus the first line indent), aligned there as its level
@@ -602,8 +636,13 @@ List<_FieldText> _fieldTexts(WoParagraph paragraph, WoPageNumbers numbers) {
 /// middle of the paragraph: for the rest of one that goes on in a column of
 /// another width.
 ///
-/// Open: right-to-left text, East Asian line breaking, text wrapping
-/// around floating drawings.
+/// The lines go around [obstacles]: a line has text on all sides of them
+/// where there is room, at least an inch, and starts below them if there is
+/// none ([WoLayoutLine.skip]). The indents count from the edge of the text
+/// area, or from the obstacle if that reaches further. [above] is the space
+/// for a border above the first line. (Known from Word, not measured.)
+///
+/// Open: right-to-left text, East Asian line breaking.
 WoParagraphLayout woLayoutParagraph({
   required WoParagraphFormat format,
   required List<WoLayoutRun> runs,
@@ -618,21 +657,38 @@ WoParagraphLayout woLayoutParagraph({
   Map<int, String> noteMarks = const <int, String>{},
   int from = 0,
   Map<int, WoLayoutTrack> tracks = const <int, WoLayoutTrack>{},
+  List<WoObstacle> obstacles = const <WoObstacle>[],
+  int above = 0,
 }) {
-  final _LineBreaker breaker = _LineBreaker(
+  _LineBreaker newBreaker(Map<int, int>? heights) => _LineBreaker(
       format, markFormat, width, defaultTabStop, format.suppressAutoHyphens ? null : hyphenation,
       compressSpaces: compressSpaces && (format.alignment == 'both' || format.alignment == 'distribute'),
-      word2013: compressSpaces);
+      word2013: compressSpaces, obstacles: obstacles, above: above, heights: heights)
+    ..atStart = from == 0;
   List<_Fragment> fragments = _fragments(runs, objects, noteMarks, tracks, pageBreaks: pageBreaks);
   if (from > 0) {
-    breaker.atStart = false;
     fragments = <_Fragment>[
       for (final _Fragment f in fragments)
         if (f.start + f.length > from) f.from(from),
     ];
   }
-  breaker.run(fragments, label: from > 0 ? null : label);
-  return WoParagraphLayout._(breaker.lines, format, width, label?.text, noteMarks);
+  final WoListLabel? shownLabel = from > 0 ? null : label;
+  if (obstacles.isEmpty) {
+    final _LineBreaker breaker = newBreaker(null)..run(fragments, label: shownLabel);
+    return WoParagraphLayout._(breaker.lines, format, width, label?.text, noteMarks);
+  }
+  // Which room a line has depends on its height, which is known only with
+  // its text: again from the start with the height found.
+  final Map<int, int> heights = <int, int>{};
+  for (int tries = 0;; tries++) {
+    final _LineBreaker breaker = newBreaker(tries < 100 ? heights : null);
+    try {
+      breaker.run(<_Fragment>[...fragments], label: shownLabel);
+      return WoParagraphLayout._(breaker.lines, format, width, label?.text, noteMarks, isWrapped: true);
+    } on _OtherHeight {
+      continue;
+    }
+  }
 }
 
 // ------------------------------------------------------------------ pieces
@@ -670,7 +726,7 @@ class _Fragment {
     if (kind == WoBoxKind.tab || softHyphen || lineEnd != null) return 0;
     if (kind == WoBoxKind.object) {
       final WoObject? o = object;
-      if (o != null && o.floating) return 0;
+      if (o != null && o.isFloating) return 0;
       return o?.width ?? metrics.unitsToTwips(metrics.unitsPerEm, fontSize);
     }
     return _width(text, format, metrics, fontSize);
@@ -771,7 +827,7 @@ List<_Fragment> _fragments(List<WoLayoutRun> runs, Map<int, WoObject> objects, M
           if (c == 0xFFFC) {
             final WoObject? object = deletedObjects < track!.objects.length ? track.objects[deletedObjects] : null;
             deletedObjects++;
-            if (object?.width == null || object!.floating) continue;
+            if (object?.width == null || object!.isFloating) continue;
             result.add(_Fragment(WoBoxKind.object, '', position, 0, format, woLayoutMetrics(format, 0x20),
                 format.fontSize, _shiftOf(format), track)
               ..object = object);
@@ -856,9 +912,164 @@ int _shiftOf(WoRunFormat format) {
 
 // ------------------------------------------------------------ line breaking
 
+// A line is of another height than expected and has other room therefore.
+class _OtherHeight implements Exception {
+  const _OtherHeight();
+}
+
+// The least room for text beside an obstacle: an inch.
+const int _leastRoom = 1440;
+
 class _LineBreaker {
   _LineBreaker(this.format, this.markFormat, this.width, this.defaultTabStop, this.hyphenation,
-      {required this.compressSpaces, required this.word2013});
+      {required this.compressSpaces, required this.word2013, this.obstacles = const <WoObstacle>[],
+      this.above = 0, this.heights});
+
+  // ---- obstacles: the text of a line is in one or more parts side by side
+
+  final List<WoObstacle> obstacles;
+
+  // The space for a border above the first line.
+  final int above;
+
+  // The heights expected of the lines, found in the attempts before; null
+  // to take the lines as they come.
+  final Map<int, int>? heights;
+
+  // The top of the current line, with [_skip] free above it.
+  int _top = 0;
+  int _skip = 0;
+  int _height = 0;
+
+  // The parts of the line, and the current one with its first box.
+  List<({int left, int right})> _parts = const <({int left, int right})>[];
+  int _part = 0;
+  int _partStart = 0;
+
+  int get _outerLeft => format.indentLeft + min<int>(0, _firstLine ? format.indentFirstLine : 0);
+  int get _outerRight => width - format.indentRight;
+
+  // How far obstacles move the text of the line to the right.
+  int get _moved => _parts.isEmpty ? 0 : _parts.first.left - _outerLeft;
+
+  // The obstacles beside a line at [top].
+  Iterable<WoObstacle> _beside(int top, int height) {
+    final int from = lines.isEmpty ? top : top + above;
+    final int to = from + max<int>(1, height) + (lines.isEmpty ? above : 0);
+    return obstacles.where((WoObstacle o) =>
+        o.top < to && o.bottom > from && o.right > _outerLeft && o.left < _outerRight);
+  }
+
+  // The room for a line at [top].
+  List<({int left, int right})> _roomAt(int top, int height) {
+    final int left = _outerLeft;
+    final int right = _outerRight;
+    List<({int left, int right})> room = <({int left, int right})>[(left: left, right: right)];
+    for (final WoObstacle o in _beside(top, height)) {
+      if (o.wrap == WoWrap.topAndBottom) return const <({int left, int right})>[];
+      final bool moreOnLeft = o.left - left > right - o.right;
+      final bool onLeft = o.side == WoWrapSide.both || o.side == WoWrapSide.left || o.side == WoWrapSide.largest && moreOnLeft;
+      final bool onRight =
+          o.side == WoWrapSide.both || o.side == WoWrapSide.right || o.side == WoWrapSide.largest && !moreOnLeft;
+      room = <({int left, int right})>[
+        for (final ({int left, int right}) r in room) ...<({int left, int right})>[
+          if (onLeft && r.left < o.left) (left: r.left, right: min(r.right, o.left)),
+          if (onRight && r.right > o.right) (left: max(r.left, o.right), right: r.right),
+        ],
+      ];
+    }
+    final int least = min(_leastRoom, right - left);
+    return <({int left, int right})>[
+      for (final ({int left, int right}) r in room)
+        if (r.right - r.left >= least) r,
+    ];
+  }
+
+  // Finds the room for the next line, further down if there is none.
+  ({int skip, List<({int left, int right})> parts}) _findRoom(int height, {int from = 0}) {
+    int skip = from;
+    while (true) {
+      final List<({int left, int right})> parts = _roomAt(_top + skip, height);
+      if (parts.isNotEmpty) return (skip: skip, parts: parts);
+      final int below = _below(_top + skip, height);
+      if (below <= skip) return (skip: skip, parts: <({int left, int right})>[(left: _outerLeft, right: _outerRight)]);
+      skip = below;
+    }
+  }
+
+  // How far a line at [top] has to go down to leave the first obstacle.
+  int _below(int top, int height) {
+    int? bottom;
+    for (final WoObstacle o in _beside(top, height)) {
+      if (bottom == null || o.bottom < bottom) bottom = o.bottom;
+    }
+    return bottom == null ? 0 : bottom - (lines.isEmpty ? 0 : above) - _top;
+  }
+
+  void _startLine({int skip = 0}) {
+    if (obstacles.isNotEmpty) {
+      final ({int skip, List<({int left, int right})> parts}) room = _findRoom(_height, from: skip);
+      _skip = room.skip;
+      _parts = room.parts;
+    }
+    _part = 0;
+    _partStart = _boxes.length;
+    _x = _left;
+  }
+
+  // Whether the part of the line has text.
+  bool get _hasText => _boxes.skip(_partStart).any((WoLayoutBox b) => b.kind != WoBoxKind.space);
+
+  // Goes to the next part of the line. False if there is none.
+  bool _nextPart() {
+    if (_part + 1 >= _parts.length) return false;
+    _finishPart(last: false, wraps: true);
+    _part++;
+    _partStart = _boxes.length;
+    _reach = null;
+    _x = _left;
+    return true;
+  }
+
+  // Looks for more room for a word that does not fit into an empty part.
+  // False if the line has all the room there is.
+  bool _moreRoom() {
+    if (_parts.isEmpty || _parts.length == 1 && _parts.first == (left: _outerLeft, right: _outerRight)) return false;
+    if (_nextPart()) return true;
+    if (_boxes.isNotEmpty) {
+      _endLine('wrap');
+      return true;
+    }
+    final int below = _below(_top + _skip, _height);
+    if (below <= _skip) return false;
+    _startLine(skip: below);
+    return true;
+  }
+
+  // The [line] is complete: whether it has the room that it was given.
+  void _checkHeight(WoLayoutLine line) {
+    final Map<int, int>? known = heights;
+    final int index = lines.length - 1;
+    if (known != null && line.height != _height && !(known.containsKey(index) && line.height < _height)) {
+      lines.removeLast();
+      final ({int skip, List<({int left, int right})> parts}) room = _findRoom(line.height);
+      bool same = room.skip == _skip && room.parts.length == _parts.length;
+      for (int i = 0; same && i < _parts.length; i++) {
+        same = room.parts[i] == _parts[i];
+      }
+      if (!same) {
+        known[index] = line.height;
+        known.removeWhere((int k, int _) => k > index);
+        throw const _OtherHeight();
+      }
+      lines.add(line);
+    }
+    line
+      ..skip = _skip
+      ..top = _top + _skip;
+    _top = line.top + line.height;
+    _height = known?[lines.length] ?? line.height;
+  }
 
   final WoParagraphFormat format;
   final WoRunFormat markFormat;
@@ -884,11 +1095,12 @@ class _LineBreaker {
 
   bool get _firstLine => atStart && lines.isEmpty;
 
-  int get _left => format.indentLeft + (_firstLine ? format.indentFirstLine : 0);
+  int get _left =>
+      _part > 0 ? _parts[_part].left : format.indentLeft + (_firstLine ? format.indentFirstLine : 0) + _moved;
 
   // Where the lines end, and where the current one does: a tab to a stop
   // behind that lets the text of the line go further (see [_tab]).
-  int get _baseRight => width - format.indentRight;
+  int get _baseRight => _parts.isEmpty ? width - format.indentRight : _parts[_part].right;
 
   int? _reach;
 
@@ -900,7 +1112,15 @@ class _LineBreaker {
   WoFontHeight? _labelHeight;
 
   void run(List<_Fragment> fragments, {WoListLabel? label}) {
-    _x = _left;
+    if (obstacles.isNotEmpty) {
+      final WoLayoutLine first = WoLayoutLine._(<WoLayoutBox>[
+        ...fragments.where((_Fragment f) => f.kind != WoBoxKind.object && f.lineEnd == null).take(1).map(
+            (_Fragment f) => f.box()),
+      ], 'wrap');
+      _measureLine(first, labelBoxes: 0);
+      _height = heights?[0] ?? first.height;
+    }
+    _startLine();
     if (label != null) _placeLabel(label);
     int i = 0;
     while (i < fragments.length) {
@@ -930,16 +1150,17 @@ class _LineBreaker {
       }
       // Word 2013 and later: a justified line takes the word if its spaces
       // may shrink enough.
-      final bool compressed = _x + wordWidth > _right &&
-          _boxes.any((WoLayoutBox b) => b.kind != WoBoxKind.space) &&
-          _fitsCompressed(wordWidth);
-      if (_x + wordWidth > _right && _boxes.any((WoLayoutBox b) => b.kind != WoBoxKind.space) && !compressed) {
+      final bool compressed = _x + wordWidth > _right && _hasText && _fitsCompressed(wordWidth);
+      if (_x + wordWidth > _right && _hasText && !compressed) {
         if (j == i + 1 && _hyphenate(fragments, i)) {
           // The rest of the word is now fragments[i], on the next line.
           continue;
         }
-        _endLine('wrap');
+        if (!_nextPart()) _endLine('wrap');
+        // (there it may be compressed or hyphenated)
+        if (obstacles.isNotEmpty) continue;
       }
+      if (_x + wordWidth > _right && !compressed && _moreRoom()) continue;
       if (_x + wordWidth > _right && !compressed) {
         _placeBroken(fragments.sublist(i, j));
       } else {
@@ -955,7 +1176,7 @@ class _LineBreaker {
     // Behind a page break at its end the paragraph has no line on the next
     // page (behind a column break it has one).
     if (fragments.lastOrNull?.lineEnd != 'page') _endLine('paragraph');
-    _verticalMetrics();
+    if (obstacles.isEmpty) _verticalMetrics();
   }
 
   // The label of a list item and what follows it.
@@ -1009,8 +1230,8 @@ class _LineBreaker {
   bool _fitsCompressed(int wordWidth) {
     if (!compressSpaces || _pendingTab != null) return false;
     final int overhang = _x + wordWidth - _right;
-    int first = 0;
-    for (int i = _boxes.length - 1; i >= 0; i--) {
+    int first = _partStart;
+    for (int i = _boxes.length - 1; i >= _partStart; i--) {
       if (_boxes[i].kind == WoBoxKind.tab) {
         first = i + 1;
         break;
@@ -1037,7 +1258,7 @@ class _LineBreaker {
     if (settings.consecutiveLimit > 0 && _hyphenatedLines >= settings.consecutiveLimit) return false;
     // Only where wrapping would leave more than the zone free.
     int contentRight = _left;
-    for (int i = _boxes.length - 1; i >= 0; i--) {
+    for (int i = _boxes.length - 1; i >= _partStart; i--) {
       if (_boxes[i].kind != WoBoxKind.space) {
         contentRight = _boxes[i].x + _boxes[i].width;
         break;
@@ -1068,7 +1289,7 @@ class _LineBreaker {
         kind: WoBoxKind.hyphen, text: '-', start: f.start + at, length: 0, format: f.format,
         metrics: f.metrics, fontSize: f.fontSize, x: 0, width: hyphenWidth, baselineShift: f.shift, track: f.track,
       ));
-      _endLine('wrap');
+      if (!_nextPart()) _endLine('wrap');
       fragments[index] = _Fragment(
           f.kind, f.text.substring(at), f.start + at, f.length - at, f.format, f.metrics, f.fontSize, f.shift, f.track)
         ..breakAfter = f.breakAfter;
@@ -1081,7 +1302,7 @@ class _LineBreaker {
   void _placeBroken(List<_Fragment> word) {
     for (final _Fragment f in word) {
       if (f.kind != WoBoxKind.text || f.text.isEmpty) {
-        if (_x + f.width > _right && _boxes.isNotEmpty) _endLine('wrap');
+        if (_x + f.width > _right && _boxes.length > _partStart && !_nextPart()) _endLine('wrap');
         _place(f.box());
         continue;
       }
@@ -1091,9 +1312,9 @@ class _LineBreaker {
       for (final int c in f.text.runes) {
         final String next = '$part${String.fromCharCode(c)}';
         final int w = _width(next, f.format, f.metrics, f.fontSize);
-        if (_x + w > _right && (part.isNotEmpty || _boxes.isNotEmpty)) {
+        if (_x + w > _right && (part.isNotEmpty || _boxes.length > _partStart)) {
           if (part.isNotEmpty) _placePart(f, part.toString(), partStart, position);
-          _endLine('wrap');
+          if (!_nextPart()) _endLine('wrap');
           part.clear();
           partStart = position;
         }
@@ -1123,9 +1344,10 @@ class _LineBreaker {
         break;
       }
     }
-    if (_firstLine && format.indentFirstLine < 0 && format.indentLeft > _x &&
-        (stop == null || format.indentLeft < stop.position)) {
-      stop = (position: format.indentLeft, alignment: 'left', leader: 'none');
+    final int hanging = format.indentLeft + _moved;
+    if (_firstLine && _part == 0 && format.indentFirstLine < 0 && hanging > _x &&
+        (stop == null || hanging < stop.position)) {
+      stop = (position: hanging, alignment: 'left', leader: 'none');
       custom = false;
     }
     stop ??= (position: (_x ~/ defaultTabStop + 1) * defaultTabStop, alignment: 'left', leader: 'none');
@@ -1143,8 +1365,8 @@ class _LineBreaker {
         stop = (position: _right, alignment: 'right', leader: stop.leader);
       }
     }
-    if (stop.position > (custom ? _right : _baseRight) && _boxes.isNotEmpty && (custom || _reach == null)) {
-      _endLine('wrap');
+    if (stop.position > (custom ? _right : _baseRight) && _boxes.length > _partStart && (custom || _reach == null)) {
+      if (!_nextPart()) _endLine('wrap');
       _tab(f);
       return;
     }
@@ -1198,12 +1420,31 @@ class _LineBreaker {
   }
 
   void _endLine(String end) {
-    _alignPendingTab();
+    _finishPart(last: end == 'paragraph', wraps: end == 'wrap');
     final WoLayoutLine line = WoLayoutLine._(_boxes, end);
-    final bool last = end == 'paragraph';
+    if (_boxes.isEmpty && _parts.isNotEmpty) {
+      line.emptyX = switch (format.alignment) {
+        'center' => (_left + _baseRight) ~/ 2,
+        'right' || 'end' => _baseRight,
+        _ => _left,
+      };
+    }
+    lines.add(line);
+    if (obstacles.isNotEmpty) {
+      _measureLine(line, labelBoxes: lines.length == 1 ? _labelBoxes : 0);
+      _checkHeight(line);
+    }
+    _boxes = <WoLayoutBox>[];
+    _reach = null;
+    _startLine();
+  }
+
+  // The text of a part of the line is complete.
+  void _finishPart({required bool last, required bool wraps}) {
+    _alignPendingTab();
     // A soft hyphen where the line wraps shows a hyphen.
-    if (end == 'wrap') {
-      for (int i = _boxes.length - 1; i >= 0; i--) {
+    if (wraps) {
+      for (int i = _boxes.length - 1; i >= _partStart; i--) {
         final WoLayoutBox b = _boxes[i];
         if (b.kind == WoBoxKind.space) continue;
         if (b.kind == WoBoxKind.text && b.text.isEmpty && b.length == 1) {
@@ -1217,28 +1458,33 @@ class _LineBreaker {
       }
     }
     WoBoxKind? lastKind;
-    for (int i = _boxes.length - 1; i >= 0; i--) {
+    for (int i = _boxes.length - 1; i >= _partStart; i--) {
       if (_boxes[i].kind != WoBoxKind.space) {
         lastKind = _boxes[i].kind;
         break;
       }
     }
-    _hyphenatedLines = end == 'wrap' && lastKind == WoBoxKind.hyphen ? _hyphenatedLines + 1 : 0;
-    _align(line, last);
-    lines.add(line);
-    _boxes = <WoLayoutBox>[];
-    _reach = null;
-    _x = _left;
+    _hyphenatedLines = wraps && lastKind == WoBoxKind.hyphen ? _hyphenatedLines + 1 : 0;
+    _align(last);
   }
 
-  void _align(WoLayoutLine line, bool last) {
-    final List<WoLayoutBox> boxes = line.boxes;
-    if (boxes.isEmpty) return;
-    final int free = _baseRight - line.contentRight;
+  // The right edge of the text in the current part, without spaces at its
+  // end.
+  int get _contentRight {
+    for (int i = _boxes.length - 1; i >= _partStart; i--) {
+      if (_boxes[i].kind != WoBoxKind.space) return _boxes[i].x + _boxes[i].width;
+    }
+    return _boxes[_partStart].x;
+  }
+
+  void _align(bool last) {
+    final List<WoLayoutBox> boxes = _boxes;
+    if (boxes.length == _partStart) return;
+    final int free = _baseRight - _contentRight;
     if (free == 0 || (free < 0 && (!compressSpaces || _reach != null))) return;
     // Alignment applies to the text after the last tab.
-    int first = 0;
-    for (int i = boxes.length - 1; i >= 0; i--) {
+    int first = _partStart;
+    for (int i = boxes.length - 1; i >= _partStart; i--) {
       if (boxes[i].kind == WoBoxKind.tab) {
         first = i + 1;
         break;
@@ -1296,82 +1542,87 @@ class _LineBreaker {
 
   // Heights and baselines of all lines.
   void _verticalMetrics() {
-    final WoFontMetrics markMetrics = woLayoutMetrics(markFormat, 0x20);
     int top = 0;
     for (final WoLayoutLine line in lines) {
-      int ascent = 0;
-      int descent = 0;
-      // As in Word (measured): the Windows ascent and descent, and above
-      // them the external leading of GDI, the part of the hhea height
-      // (with its line gap) beyond them (Times New Roman, Arial).
-      void measureHeight(WoFontHeight h, int size) {
-        // twips = units * half points * 10 / 2048
-        final int a = (h.ascent * size * 10 + 1024) ~/ 2048;
-        final int d = (h.descent * size * 10 + 1024) ~/ 2048;
-        if (a > ascent) ascent = a;
-        if (d > descent) descent = d;
-      }
-
-      // [font] is what the document names, [m] what stands in for it.
-      void measure(String font, WoFontMetrics m, int size) {
-        final WoFontHeight? known = woLayoutFontHeight(font);
-        if (known != null) return measureHeight(known, size);
-        final int leading = m.hheaAscender - m.hheaDescender + m.hheaLineGap - m.winAscent - m.winDescent;
-        final int a = m.unitsToTwips(m.winAscent + (leading > 0 ? leading : 0), size);
-        final int d = m.unitsToTwips(m.winDescent, size);
-        if (a > ascent) ascent = a;
-        if (d > descent) descent = d;
-      }
-
-      void measureBox(WoLayoutBox b) {
-        final bool ascii = b.text.isEmpty || b.text.codeUnitAt(0) < 0x80;
-        measure(ascii ? b.format.font : b.format.fontOther, woLayoutLineMetrics(b.format, b.metrics, b.text),
-            b.format.fontSize);
-        final WoFontHeight? symbols = woLayoutSymbolHeight(b.format, b.text);
-        if (symbols != null) measureHeight(symbols, b.format.fontSize);
-      }
-
-      // Of a list label only the ascent counts, and nothing of the tab or
-      // space behind it (measured with labels of 30 pt before text of 11 pt).
-      final int labelBoxes = identical(line, lines.first) ? _labelBoxes : 0;
-      for (final WoLayoutBox b in line.boxes.take(labelBoxes)) {
-        if (b.kind != WoBoxKind.label) continue;
-        if (_labelHeight != null) {
-          measureHeight(_labelHeight!, b.format.fontSize);
-        } else {
-          measureBox(b);
-        }
-      }
-      descent = 0;
-
-      for (final WoLayoutBox b in line.boxes.skip(labelBoxes)) {
-        measureBox(b);
-        // an inline drawing stands on the baseline
-        if (b.objectHeight > ascent) ascent = b.objectHeight;
-      }
-      if (line.boxes.length <= labelBoxes) measure(markFormat.font, markMetrics, markFormat.fontSize);
-      final int natural = ascent + descent;
-      final int height = switch (format.lineRule) {
-        'exact' => format.lineSpacing,
-        'atLeast' => format.lineSpacing > natural ? format.lineSpacing : natural,
-        _ => (natural * format.lineSpacing + 120) ~/ 240,
-      };
-      // Measured in PDFs of Word: the extra space of multiple spacing is
-      // below the text, that of atLeast above; less than single spacing
-      // takes from both in proportion; with exact spacing the baseline is
-      // at 4/5 of the height, whatever the font.
-      final int baseline = switch (format.lineRule) {
-        'exact' => (height * 4 + 2) ~/ 5,
-        'atLeast' => height - descent,
-        _ => height >= natural ? ascent : (ascent * height / natural).round(),
-      };
-      line
-        ..ascent = ascent
-        ..descent = descent
-        ..top = top
-        ..height = height
-        ..baseline = baseline;
-      top += height;
+      _measureLine(line, labelBoxes: identical(line, lines.first) ? _labelBoxes : 0);
+      line.top = top;
+      top += line.height;
     }
+  }
+
+  // The height and the baseline of [line], which begins with [labelBoxes]
+  // for the list label.
+  void _measureLine(WoLayoutLine line, {required int labelBoxes}) {
+    final WoFontMetrics markMetrics = woLayoutMetrics(markFormat, 0x20);
+    int ascent = 0;
+    int descent = 0;
+    // As in Word (measured): the Windows ascent and descent, and above
+    // them the external leading of GDI, the part of the hhea height
+    // (with its line gap) beyond them (Times New Roman, Arial).
+    void measureHeight(WoFontHeight h, int size) {
+      // twips = units * half points * 10 / 2048
+      final int a = (h.ascent * size * 10 + 1024) ~/ 2048;
+      final int d = (h.descent * size * 10 + 1024) ~/ 2048;
+      if (a > ascent) ascent = a;
+      if (d > descent) descent = d;
+    }
+
+    // [font] is what the document names, [m] what stands in for it.
+    void measure(String font, WoFontMetrics m, int size) {
+      final WoFontHeight? known = woLayoutFontHeight(font);
+      if (known != null) return measureHeight(known, size);
+      final int leading = m.hheaAscender - m.hheaDescender + m.hheaLineGap - m.winAscent - m.winDescent;
+      final int a = m.unitsToTwips(m.winAscent + (leading > 0 ? leading : 0), size);
+      final int d = m.unitsToTwips(m.winDescent, size);
+      if (a > ascent) ascent = a;
+      if (d > descent) descent = d;
+    }
+
+    void measureBox(WoLayoutBox b) {
+      final bool ascii = b.text.isEmpty || b.text.codeUnitAt(0) < 0x80;
+      measure(ascii ? b.format.font : b.format.fontOther, woLayoutLineMetrics(b.format, b.metrics, b.text),
+          b.format.fontSize);
+      final WoFontHeight? symbols = woLayoutSymbolHeight(b.format, b.text);
+      if (symbols != null) measureHeight(symbols, b.format.fontSize);
+    }
+
+    // Of a list label only the ascent counts, and nothing of the tab or
+    // space behind it (measured with labels of 30 pt before text of 11 pt).
+    for (final WoLayoutBox b in line.boxes.take(labelBoxes)) {
+      if (b.kind != WoBoxKind.label) continue;
+      if (_labelHeight != null) {
+        measureHeight(_labelHeight!, b.format.fontSize);
+      } else {
+        measureBox(b);
+      }
+    }
+    descent = 0;
+
+    for (final WoLayoutBox b in line.boxes.skip(labelBoxes)) {
+      measureBox(b);
+      // an inline drawing stands on the baseline
+      if (b.objectHeight > ascent) ascent = b.objectHeight;
+    }
+    if (line.boxes.length <= labelBoxes) measure(markFormat.font, markMetrics, markFormat.fontSize);
+    final int natural = ascent + descent;
+    final int height = switch (format.lineRule) {
+      'exact' => format.lineSpacing,
+      'atLeast' => format.lineSpacing > natural ? format.lineSpacing : natural,
+      _ => (natural * format.lineSpacing + 120) ~/ 240,
+    };
+    // Measured in PDFs of Word: the extra space of multiple spacing is
+    // below the text, that of atLeast above; less than single spacing
+    // takes from both in proportion; with exact spacing the baseline is
+    // at 4/5 of the height, whatever the font.
+    final int baseline = switch (format.lineRule) {
+      'exact' => (height * 4 + 2) ~/ 5,
+      'atLeast' => height - descent,
+      _ => height >= natural ? ascent : (ascent * height / natural).round(),
+    };
+    line
+      ..ascent = ascent
+      ..descent = descent
+      ..height = height
+      ..baseline = baseline;
   }
 }

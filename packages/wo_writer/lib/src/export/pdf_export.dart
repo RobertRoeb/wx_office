@@ -81,20 +81,23 @@ Future<Map<String, WxPDFGraphicsBitmap>> _loadImages(List<WoPage> pages) async {
   final Map<String, WxPDFGraphicsBitmap> images = <String, WxPDFGraphicsBitmap>{};
   final Set<String> seen = <String>{};
   for (final WoPage page in pages) {
-    for (final WoPlacedLine placed in page.contents.expand((WoPlacedContent c) => c.lines)) {
-      for (final WoLayoutBox box in placed.line.boxes) {
-        final String? part = box.object?.picture?.part;
-        if (part == null || !seen.add(part)) continue;
-        final Uint8List? bytes = placed.paragraph.document.package.bytesOf(part);
-        final WoImageData? image = bytes == null ? null : WoImageData.read(bytes);
-        if (image == null) continue;
-        if (image.format == WoImageFormat.jpeg && image.components != 4) {
-          images[part] = WxPDFGraphicsBitmap.fromJPEG(image.bytes, image.width, image.height, components: image.components);
-          continue;
-        }
-        final WxBitmap? bitmap = await woDecodeImage(bytes);
-        if (bitmap != null) images[part] = WxPDFGraphicsBitmap.fromBitmap(bitmap);
+    final Iterable<(WoParagraph, WoPicture?)> pictures = page.contents.expand((WoPlacedContent c) => <(WoParagraph, WoPicture?)>[
+          for (final WoPlacedLine placed in c.lines)
+            for (final WoLayoutBox box in placed.line.boxes) (placed.paragraph, box.object?.picture),
+          for (final WoPlacedFloat f in c.floats) (f.paragraph, f.object.picture),
+        ]);
+    for (final (WoParagraph paragraph, WoPicture? picture) in pictures) {
+      final String? part = picture?.part;
+      if (part == null || !seen.add(part)) continue;
+      final Uint8List? bytes = paragraph.document.package.bytesOf(part);
+      final WoImageData? image = bytes == null ? null : WoImageData.read(bytes);
+      if (image == null) continue;
+      if (image.format == WoImageFormat.jpeg && image.components != 4) {
+        images[part] = WxPDFGraphicsBitmap.fromJPEG(image.bytes, image.width, image.height, components: image.components);
+        continue;
       }
+      final WxBitmap? bitmap = await woDecodeImage(bytes);
+      if (bitmap != null) images[part] = WxPDFGraphicsBitmap.fromBitmap(bitmap);
     }
   }
   return images;

@@ -108,7 +108,7 @@ void main() {
     expect(d.paragraphs.single.text, 'a${woObjectCharacter}b');
     final WoDocument read = WoDocument.read(d.save());
     final WoObject o = objectOf(read);
-    expect((o.kind, o.width, o.height, o.floating), ('drawing', 1440, 720, false));
+    expect((o.kind, o.width, o.height, o.isFloating), ('drawing', 1440, 720, false));
     expect(o.picture!.part, 'word/media/image1.png');
     expect(read.package.bytesOf(o.picture!.part), image);
     expect(read.package.contentTypeOf(o.picture!.part), 'image/png');

@@ -16,6 +16,11 @@ class _StoryPart {
   final List<WoBlock> blocks;
   final Set<String> fields;
 
+  // Whether there are floating objects in it.
+  late final bool hasFloats = blocks.whereType<WoParagraph>().any((WoParagraph p) =>
+      p.text.contains(woObjectCharacter) &&
+      p.runs.any((WoRun r) => r.objects.any((WoObject o) => o.isFloating)));
+
   // Whether it shows numbers only known when all pages are laid out.
   bool get needsCounts => fields.contains('NUMPAGES') || fields.contains('SECTIONPAGES');
 
@@ -31,7 +36,7 @@ class _StoryPart {
 }
 
 // What the layout of a header or footer depends on.
-typedef _StoryKey = ({String part, bool footer, int left, int width, int distance, int pageHeight, WoPageNumbers numbers});
+typedef _StoryKey = ({String part, bool footer, int left, int width, int distance, int pageHeight, WoPageNumbers numbers, _PageBox? page});
 
 // The layout of a paragraph with page number fields.
 typedef _FieldKey = (WoParagraph paragraph, int width, WoPageNumbers numbers);
@@ -139,12 +144,45 @@ class _HeaderFooterLayouter {
       distance: (footer ? s.footerDistance : s.headerDistance) ?? _defaultDistance,
       pageHeight: page.height,
       numbers: part.reduce(numbers),
+      page: !part.hasFloats
+          ? null
+          : (
+              width: page.width,
+              height: page.height,
+              left: left,
+              right: left + width,
+              top: (s.marginTop ?? _defaultMargin).abs(),
+              bottom: page.height - (s.marginBottom ?? _defaultMargin).abs(),
+              isOdd: page.pageNumber.isOdd,
+            ),
     );
     return _placed[key] ??= _layout(part, key);
   }
 
   WoPlacedContent _layout(_StoryPart part, _StoryKey key) {
-    WoParagraphLayout layoutOf(WoParagraph paragraph, int width, {bool inTable = false}) {
+    if (!key.footer) return _layoutAt(part, key, key.distance);
+    // where it begins depends on its height, and that on the floating
+    // objects, whose places may be those on the page
+    int top = key.pageHeight - key.distance;
+    WoPlacedContent result = _layoutAt(part, key, top);
+    for (int i = 0; i < 4 && key.pageHeight - key.distance - result._height != top; i++) {
+      top = key.pageHeight - key.distance - result._height;
+      if (key.page == null) return result._moved(top - key.pageHeight + key.distance);
+      result = _layoutAt(part, key, top);
+    }
+    return result;
+  }
+
+  // The header or footer with its top at [top].
+  WoPlacedContent _layoutAt(_StoryPart part, _StoryKey key, int top) {
+    WoParagraphLayout layoutOf(WoParagraph paragraph, int width,
+        {bool inTable = false, List<WoObstacle> obstacles = const <WoObstacle>[]}) {
+      if (obstacles.isNotEmpty) {
+        return woLayoutDocumentParagraph(document, paragraph, width,
+            pageNumbers: paragraph.fields.any((WoField f) => f.isPageNumber) ? key.numbers : null,
+            previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next,
+            showRevisions: showRevisions, obstacles: obstacles);
+      }
       if (part.fields.isEmpty || !paragraph.fields.any((WoField f) => f.isPageNumber)) {
         return _plainLayoutOf(paragraph, width, inTable: inTable);
       }
@@ -173,24 +211,40 @@ class _HeaderFooterLayouter {
         const int unlimited = 1000000000;
         final _Part whole = tables.cut(table, _TableAt.start, unlimited,
             fresh: true, header: false, following: 0, pageHeight: unlimited).part;
-        content._addPart(whole, key.left + table.left, y);
+        content._addPart(whole, key.left + table.left, top + y);
         y += whole.height;
       } else if (block is WoParagraph) {
-        final WoParagraphLayout layout = layoutOf(block, key.width);
+        WoParagraphLayout layout = layoutOf(block, key.width);
         final ({int after, int before}) space = _spaceBetween(previous, layout.format);
         y += max(space.after, space.before);
+        final _PageBox? page = key.page;
+        final _Column column = (x: key.left, width: key.width);
+        if (page != null) {
+          final List<WoObstacle> around = _obstaclesAt(<_Obstacle>[
+            for (final WoPlacedFloat f in content.floats) ?f._obstacle,
+            for (final WoLayoutBox box in layout.floating) ?_placeFloat(block, box, page, column, top: top + y)._obstacle,
+          ], key.left, top + y);
+          if (around.isNotEmpty) layout = layoutOf(block, key.width, obstacles: around);
+        }
+        final int first = top + y;
         for (final WoLayoutLine line in layout.lines) {
-          content.lines.add(WoPlacedLine._(block, layout, line, key.left, y));
+          y += line.skip;
+          final WoPlacedLine placed = WoPlacedLine._(block, layout, line, key.left, top + y);
+          content.lines.add(placed);
+          for (final WoLayoutBox box in page == null ? const <WoLayoutBox>[] : line.boxes) {
+            if (box.isDeleted || !(box.object?.isFloating ?? false)) continue;
+            content.floats.add(_placeFloat(block, box, page!, column,
+                top: first, lineTop: top + y, character: key.left + box.x));
+          }
           y += line.height;
         }
         previous = layout.format;
       }
     }
     y += previous?.spaceAfter ?? 0;
-    content
+    return content
       .._height = y
       .._part = key.part;
-    return content._moved(key.footer ? key.pageHeight - key.distance - y : key.distance);
   }
 }
 

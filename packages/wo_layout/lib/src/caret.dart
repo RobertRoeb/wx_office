@@ -149,6 +149,8 @@ class WoTextMap {
   // pages indexed so far, and lines indexed of the last of them
   int _pagesDone = 0;
   int _linesDone = 0;
+  // and how often it had been arranged anew
+  int _rearranged = 0;
 
   /// Takes in the lines added to [pages] since the last call.
   /// (A header or footer does not grow.)
@@ -166,6 +168,11 @@ class WoTextMap {
       }
       return;
     }
+    if (_pagesDone > 0 && _pagesDone <= pages.length && pages[_pagesDone - 1].rearranged != _rearranged) {
+      _order.clear();
+      _paragraphs.clear();
+      _pagesDone = 0;
+    }
     // the last page indexed may have grown
     int index = _pagesDone > 0 ? _pagesDone - 1 : 0;
     int linesFrom = _pagesDone > 0 ? _linesDone : 0;
@@ -175,6 +182,7 @@ class WoTextMap {
       final List<WoPlacedLine> lines = pages[index].lines;
       _addLines(lines, index, linesFrom);
       _linesDone = lines.length;
+      _rearranged = pages[index].rearranged;
       linesFrom = 0;
     }
     _pagesDone = index;
@@ -659,6 +667,8 @@ class WoTextMap {
 
   // Where the caret stands on a line without boxes.
   static int _emptyLineX(_ParagraphLines p, int i) {
+    final int? emptyX = p.lines[i].placed.line.emptyX;
+    if (emptyX != null) return emptyX;
     final WoParagraphFormat format = p.layout.format;
     final int left = format.indentLeft + (i == 0 ? format.indentFirstLine : 0);
     final int right = p.layout.width - format.indentRight;

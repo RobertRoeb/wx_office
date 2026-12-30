@@ -143,12 +143,12 @@ final class WoHyperlink extends WoInline {
 /// An object in the text of a run ([WoRun.objects]): what it is
 /// (`drawing`, `pict`, `object`, `sym`, `footnoteReference`,
 /// `endnoteReference`; in notes `footnoteRef`, `endnoteRef` for their number
-/// and `separator`, `continuationSeparator`), its size in twips if known, and whether it floats
-/// (an anchored drawing or an absolutely positioned VML shape: not part of
-/// the line). [picture] is the image if it is a picture. The size is that
+/// and `separator`, `continuationSeparator`), its size in twips if known, and where it stands if
+/// it floats (an anchored drawing or an absolutely positioned VML shape: not
+/// part of the line; null for all others). [picture] is the image if it is a picture. The size is that
 /// of the box in the text: of a picture on its side
 /// ([WoPicture.isSideways]), the height of the image is the width.
-typedef WoObject = ({String kind, int? width, int? height, bool floating, WoPicture? picture});
+typedef WoObject = ({String kind, int? width, int? height, WoFloating? floating, WoPicture? picture});
 
 /// A run (`w:r`): text with the same character formatting.
 final class WoRun extends WoInline {
@@ -209,7 +209,7 @@ final class WoRun extends WoInline {
           result.add(_objectOf(document, local, element));
         case 'sym' || 'footnoteReference' || 'endnoteReference' || 'footnoteRef' || 'endnoteRef' || //
               'separator' || 'continuationSeparator':
-          result.add((kind: local, width: null, height: null, floating: false, picture: null));
+          result.add((kind: local, width: null, height: null, floating: null, picture: null));
       }
     }
     return result;
@@ -238,7 +238,7 @@ final class WoRun extends WoInline {
           kind: kind,
           width: sideways ? height : width,
           height: sideways ? width : height,
-          floating: local == 'anchor',
+          floating: local == 'anchor' ? WoFloating._ofAnchor(e) : null,
           picture: picture,
         );
       }
@@ -254,18 +254,18 @@ final class WoRun extends WoInline {
             kind: kind,
             width: width,
             height: height,
-            floating: floating,
+            floating: floating ? WoFloating._ofStyle(style, e) : null,
             picture: part == null ? null : WoPicture._(part),
           );
         }
       }
     }
-    return (kind: kind, width: null, height: null, floating: false, picture: null);
+    return (kind: kind, width: null, height: null, floating: null, picture: null);
   }
 
   // A length of a CSS style of VML (`width:72pt`) in twips.
   static int? _cssLength(String style, String property) {
-    final RegExpMatch? m = RegExp('(?:^|;)\\s*$property\\s*:\\s*([0-9.]+)\\s*(pt|in|cm|mm|px)?').firstMatch(style);
+    final RegExpMatch? m = RegExp('(?:^|;)\\s*$property\\s*:\\s*(-?[0-9.]+)\\s*(pt|in|cm|mm|px)?').firstMatch(style);
     if (m == null) return null;
     final double? value = double.tryParse(m.group(1)!);
     if (value == null) return null;

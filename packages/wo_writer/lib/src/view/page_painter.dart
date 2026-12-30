@@ -7,6 +7,19 @@ import 'package:wo_fonts/wo_fonts.dart';
 import 'package:wo_layout/wo_layout.dart';
 import 'package:wx_dart/wx_dart.dart';
 
+/// The floating objects of [content] that are behind the text, or those in
+/// front of it, in the order in which they are drawn.
+List<WoPlacedFloat> woFloatsInOrder(WoPlacedContent content, {required bool behindText}) {
+  final List<(int, WoPlacedFloat)> result = <(int, WoPlacedFloat)>[
+    for (int i = 0; i < content.floats.length; i++)
+      if (content.floats[i].floating.behindText == behindText) (i, content.floats[i]),
+  ]..sort(((int, WoPlacedFloat) a, (int, WoPlacedFloat) b) {
+      final int z = a.$2.floating.zOrder.compareTo(b.$2.floating.zOrder);
+      return z != 0 ? z : a.$1 - b.$1;
+    });
+  return <WoPlacedFloat>[for (final (int _, WoPlacedFloat f) in result) f];
+}
+
 /// Draws what the layout engine placed on a page: shading, highlights, text
 /// decorations, tab leaders, objects and the borders of table cells. The
 /// document view and the PDF export both use it, so that they look alike;
@@ -103,6 +116,7 @@ abstract class WxPagePainter {
 
   void _drawContent(WoPlacedContent page, double left, double top, {void Function()? drawBehindText}) {
     gc.setPen(wxTRANSPARENT_PEN);
+    _drawFloats(page, left, top, behindText: true);
     // backgrounds: table cells, paragraphs, text
     final Set<(int, int)> shaded = <(int, int)>{
       for (final WoPlacedCell cell in page.cells)
@@ -157,6 +171,22 @@ abstract class WxPagePainter {
       if (box.borders != null) _drawParagraphBorders(box, left, top);
     }
     _drawBorders(page.cells, left, top);
+    _drawFloats(page, left, top, behindText: false);
+  }
+
+  // The floating objects behind or in front of the text, the lowest first.
+  void _drawFloats(WoPlacedContent page, double left, double top, {required bool behindText}) {
+    if (page.floats.isEmpty) return;
+    for (final WoPlacedFloat f in woFloatsInOrder(page, behindText: behindText)) {
+      // shapes and text boxes cannot be drawn yet: a placeholder only where
+      // the text leaves room for them
+      if (f.object.picture == null && f.floating.wrap == WoWrap.none) continue;
+      final double x = left + _pixels(f.x);
+      final double y = top + _pixels(f.y);
+      final double height = _pixels(f.height);
+      if (_isHidden(y, y + height)) continue;
+      _drawPictureBox(f.object.picture, x, y, _pixels(f.width), height, cross: true);
+    }
   }
 
   // ---- borders of paragraphs
@@ -595,10 +625,10 @@ abstract class WxPagePainter {
 
   // A picture, or a placeholder for a drawing: a grey box with a cross, as large as the
   // drawing; a small frame for objects without a size (symbols, footnote
-  // references). Floating drawings are not placed yet.
+  // references). Floating ones are drawn by [_drawFloats].
   void _drawObject(WoLayoutBox box, double x, double baseline) {
     final WoObject? object = box.object;
-    if (object != null && object.floating) return;
+    if (object != null && object.isFloating) return;
     if (object != null && (object.kind == 'separator' || object.kind == 'continuationSeparator')) {
       // the line above notes: half a point, a fifth of the font size above
       // the baseline
@@ -613,7 +643,11 @@ abstract class WxPagePainter {
     if (width < 1 || height < 1) return;
     final double y = baseline - height;
     if (_isHidden(y, baseline)) return;
-    final WoPicture? picture = object?.picture;
+    _drawPictureBox(object?.picture, x, y, width, height, cross: box.objectHeight > 0);
+  }
+
+  void _drawPictureBox(WoPicture? picture, double x, double y, double width, double height, {required bool cross}) {
+    if (width < 1 || height < 1) return;
     final WxGraphicsBitmap? image = picture == null ? null : imageOf(picture);
     if (image != null) {
       _drawPicture(picture!, image, x, y, width, height);
@@ -622,7 +656,7 @@ abstract class WxPagePainter {
     gc.setPen(WxPen(WxColour(0xa0, 0xa0, 0xa0), width: minThickness.round()));
     gc.setBrush(WxBrush(WxColour(0xf0, 0xf0, 0xf0)));
     gc.drawRectangle(x, y, width, height);
-    if (box.objectHeight > 0) {
+    if (cross) {
       gc.strokeLine(x, y, x + width, y + height);
       gc.strokeLine(x, y + height, x + width, y);
     }

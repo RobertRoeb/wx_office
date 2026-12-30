@@ -105,11 +105,50 @@ void main() {
     final WoRun run = d.paragraphs.first.runs.first;
     expect(run.text, '\uFFFCx\uFFFC\uFFFC\uFFFC');
     expect(run.objects, <WoObject>[
-      (kind: 'drawing', width: 2000, height: 1000, floating: false, picture: null),
-      (kind: 'drawing', width: 1, height: 2, floating: true, picture: null),
-      (kind: 'pict', width: 1440, height: 720, floating: false, picture: null),
-      (kind: 'sym', width: null, height: null, floating: false, picture: null),
+      (kind: 'drawing', width: 2000, height: 1000, floating: null, picture: null),
+      (kind: 'drawing', width: 1, height: 2, floating: const WoFloating(), picture: null),
+      (kind: 'pict', width: 1440, height: 720, floating: null, picture: null),
+      (kind: 'sym', width: null, height: null, floating: null, picture: null),
     ]);
+  });
+
+  test('places of floating objects', () {
+    WoFloating? place(String object) =>
+        WoDocument.read(_docx('<w:p><w:r>$object</w:r></w:p>')).paragraphs.first.runs.first.objects.single.floating;
+    WoFloating anchor(String attributes, String content) =>
+        place('<w:drawing><wp:anchor $attributes>$content</wp:anchor></w:drawing>')!;
+
+    const String position = '<wp:positionH relativeFrom="page"><wp:posOffset>-635000</wp:posOffset></wp:positionH>'
+        '<wp:positionV relativeFrom="margin"><wp:align>bottom</wp:align></wp:positionV>';
+    const String attributes = 'distL="114300" distR="63500" distT="6350" relativeHeight="7"';
+    expect(
+        anchor(attributes, '$position<wp:wrapSquare wrapText="largest" distR="127000"/>'),
+        const WoFloating(
+          horizontalFrom: 'page',
+          x: -1000,
+          verticalFrom: 'margin',
+          verticalAlign: 'bottom',
+          wrap: WoWrap.square,
+          wrapSide: WoWrapSide.largest,
+          distances: (left: 180, top: 10, right: 200, bottom: 0),
+          zOrder: 7,
+        ));
+    // behindDoc counts only without wrapping
+    expect(anchor('behindDoc="1"', '<wp:wrapNone/>').behindText, isTrue);
+    expect(anchor('behindDoc="1"', '<wp:wrapTopAndBottom/>').behindText, isFalse);
+    expect(anchor('', '<wp:wrapNone/>').movesWithText, isTrue);
+    final WoFloating simple = anchor('simplePos="1"', '<wp:simplePos x="635" y="1270"/>$position');
+    expect((simple.horizontalFrom, simple.x, simple.verticalFrom, simple.y, simple.verticalAlign), ('page', 1, 'page', 2, null));
+
+    WoFloating shape(String style, [String content = '']) =>
+        place('<w:pict><v:shape style="position:absolute;width:72pt;height:36pt;$style">$content</v:shape></w:pict>')!;
+    final WoFloating vml = shape('margin-left:-10pt;margin-top:20pt;z-index:-5;mso-position-vertical-relative:page');
+    expect((vml.x, vml.y, vml.verticalFrom, vml.wrap, vml.behindText, vml.zOrder), (-200, 400, 'page', WoWrap.none, true, -5));
+    final WoFloating wrapped = shape('mso-position-horizontal:center;mso-wrap-distance-left:5pt',
+        '<w10:wrap xmlns:w10="urn:schemas-microsoft-com:office:word" type="square" side="left"/>');
+    expect((wrapped.horizontalAlign, wrapped.wrap, wrapped.wrapSide, wrapped.behindText),
+        ('center', WoWrap.square, WoWrapSide.left, false));
+    expect((wrapped.distances.left, wrapped.distances.right), (100, 180));
   });
 
   // A table with the style T: rows of cells that hold one paragraph "x".

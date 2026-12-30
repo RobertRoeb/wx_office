@@ -3113,8 +3113,8 @@ Split into steps on 2026-12-23; the order may change.
       Checked in Chrome (open, select, copy, paste), in Native on macOS
       (paste TIFF and JPEG, copy), the saved file in Word and LibreOffice.
       Not tested: Windows, Linux, pasting pictures from and into Word.
-    - Limits: floating pictures stay placeholders (M9b), as do EMF, WMF, TIFF
-      and SVG; no resizing with the mouse; not from a URL; effects are lost
+    - Limits: EMF, WMF, TIFF and SVG stay placeholders (floating pictures:
+      M9b); no resizing with the mouse; not from a URL; effects are lost
       when copying; the line height ignores `wp:effectExtent`, which Word
       adds; a copied picture goes to graphics programs as a bitmap only if it
       is neither turned nor cropped, and not from Web.
@@ -3178,8 +3178,53 @@ Split into steps on 2026-12-23; the order may change.
       program still has only lines and rectangles, and no zoom.
 - ☐ Later the same for inserted drawings (vector graphics).
 
-## M9b
-- Evaluate free floating images, how to attach image to either page or text.
+## M9b — Floating pictures ☐
+Goal: "Evaluate free floating images, how to attach image to either page or
+text."
+
+How .docx does it: a floating object always belongs to a place in the text
+(its anchor), which decides on which page it is. What its position counts from
+is a separate choice for each direction: the page or its margins (it stays
+where it is while the text on the page moves), or the paragraph, line, column
+or character (it moves with the text). So "attached to the page" is
+`relativeFrom="page"` or `"margin"`, "attached to the text" is `"paragraph"`.
+
+- ☑ M9b.1 Show them, and the text around them (2026-12-30)
+    - Model: `WoFloating` (`WoObject.floating`, null if the object is in the
+      line): position, wrapping, distances, order; from `wp:anchor` and from
+      VML shapes (`w:pict`).
+    - Layout: `WoPlacedContent.floats` with the place of each object. A line
+      can have several parts side by side. Text beside (both sides, left,
+      right, the larger one), above and below, in front of or behind the
+      object. Objects with a fixed place also push away the text before their
+      anchor: the page is then laid out again. Also in headers and footers.
+    - View and PDF: pictures behind the text first, the others last, in their
+      order. A click selects a picture; one behind the text only where there is
+      no text.
+    - Tests: `floating_layout_test.dart` (also in Chrome), `decoration_test.dart`,
+      `floating_picture_test.dart` of the app. Checked in Web (Chromium, with
+      the mouse) with a made document. Not tested: Native, macOS, Linux, a
+      document made by Word.
+    - No Word was at hand. These rules are from memory of Word and the
+      standard, and still **to be measured in Word**:
+        - whether the vertical position of the paragraph counts from above or
+          below its space before
+        - an object that would go over the end of the page is moved up
+        - the least width of text beside an object (an inch)
+        - indents, lists and tab stops beside an object
+        - objects in the header that push the text of the body away
+        - tables: they begin below an object, and are never beside it
+        - text before the anchor that goes around an object with a fixed place
+    - Limits: tight and through are laid out as square; in a table cell all
+      positions count from the text area of the cell, only the paragraph of the
+      anchor goes around the object, and the row does not grow with it; an
+      object above its paragraph does not push away the text there; shapes and
+      text boxes are not drawn (a placeholder where text goes around them); a
+      floating picture that is copied, cut or moved comes back in the line.
+- ☐ M9b.2 Change them: from the line to floating and back, how the text goes
+  around, attached to the page or to the text, drag to move; keep them floating
+  when they are copied. Commands and a place in the ribbon (the group Arrange of
+  [RIBBON.md](RIBBON.md)).
 
 ## M10 — Collaboration ☐
 - Comments from different contributors - how are they identified in MSO 365?
