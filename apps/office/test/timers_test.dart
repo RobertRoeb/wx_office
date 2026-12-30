@@ -63,7 +63,7 @@ void main() {
       frame.commands.executeById('edit.find');
       _view().setFocus();
       await tester.pump(const Duration(milliseconds: 300));
-      // the caret blinks; the title, the search and the backup follow the change later
+      // the caret blinks; the counts, the search and the backup follow the change later
       frame.document.history.apply(WoInsertText(frame.document.document.paragraphs.first, 0, 'text ' * 20));
       frame.undo();
       expect(running(), hasLength(greaterThanOrEqualTo(4)));

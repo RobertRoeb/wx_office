@@ -3811,6 +3811,10 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
   The welcome text says that agents work in the desktop versions; the web and
   phone versions refer to these (section "Desktop versions" of README.md; to
   become the page of the releases when there are installers to download).
+- Changes that are not saved (2026-12-30, by the user): an asterisk before the
+  name in the title, in both programs (`woShowDocumentTitle` of wo_shell); in
+  wxDart Native on macOS the dot in the close button instead. On phones no title
+  is shown, so there is no sign there yet.
 - Packaging (2026-12-23): scripts in `packaging/` (Inno Setup, pkgbuild,
   dpkg-deb, rpmbuild), all with wxDart Native. The macOS package was
   built for real, and the Windows installer built, installed, updated and

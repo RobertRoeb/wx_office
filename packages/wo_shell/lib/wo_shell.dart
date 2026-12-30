@@ -43,3 +43,4 @@ export 'src/window/user_name.dart';
 export 'src/window/welcome_panel.dart';
 export 'src/window/window_gone.dart';
 export 'src/window/window_model.dart';
+export 'src/window/window_title.dart';

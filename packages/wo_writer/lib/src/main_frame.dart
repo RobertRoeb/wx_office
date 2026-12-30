@@ -63,7 +63,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
       : _session = document,
         super(null, -1, '', size: const WxSize(1200, 800)) {
     woSetAppIcon(this);
-    setTitle(_frameTitle());
+    _showTitle();
     // On a touch device (a phone, a tablet) pages are shown at the width of
     // the view; the zoom can be changed afterwards.
     if (wxTheApp.isTouch()) state.zoomFit = WoZoomFit.width;
@@ -255,9 +255,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
       _infoStatistics[i].setLabel('${values[i]}');
     }
     _statusBar.setWordCount(statistics.words);
-    setTitle(_frameTitle());
-    // on macOS a dot in the close button
-    indicateModified(_session.isModified);
+    _showTitle();
   }
 
   // ---- Editing ----
@@ -344,9 +342,10 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     _document.popupMenu(menu, pos: position);
   }
 
-  // Undo, Redo and the modified state follow the history.
+  // Undo, Redo, the modified state and the title follow the history.
   void _onHistoryChanged() {
     _session.backup.changed();
+    if (!isBeingDeleted()) _showTitle();
     commands.notifyStateChanged();
   }
 
@@ -1666,7 +1665,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     if (after != null) _showChange(after, page: page);
   }
 
-  // The document has changed: the view now, the counts and the title a
+  // The document has changed: the view now, the counts a
   // moment after the last change (counting the words of a long document
   // after every key would slow typing down).
   void _showChange(WoTextSelection selection, {int? page, bool scroll = true}) {
@@ -1689,7 +1688,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     super.dispose();
   }
 
-  String _frameTitle() => woTr('{document} – WxOffice', args: <String, String>{'document': _session.name});
+  void _showTitle() => woShowDocumentTitle(this, _session.name, isModified: _session.isModified);
 
   // ---- Backstage (File tab) ----
 

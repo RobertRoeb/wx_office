@@ -229,12 +229,7 @@ class WxPaintFrame extends WxFrame
     _ribbon.update();
   }
 
-  // a dot shows changes that are not saved: on macOS in the close button
-  void _showTitle() {
-    final bool dot = _session.isModified && !(wxUsesNative() && wxIsMac());
-    setTitle('${dot ? '• ' : ''}${_session.name} – WxOffice');
-    indicateModified(_session.isModified);
-  }
+  void _showTitle() => woShowDocumentTitle(this, _session.name, isModified: _session.isModified);
 
   void _onImageChanged(WoImageRect changed) {
     // (while a line is drawn by hand: the rest when it is done)
