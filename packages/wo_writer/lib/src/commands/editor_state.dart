@@ -97,6 +97,16 @@ class WoEditorState {
   /// Last colour chosen for paragraph shading.
   String shadingColour = '#d9d9d9';
 
+  // ---- Pictures ----
+
+  /// How the text goes around the picture that is selected alone, one of
+  /// [woPictureWraps]; empty if there is none.
+  String pictureWrap = '';
+
+  /// What that picture is attached to, if it floats: `text` (it moves with it)
+  /// or `page`; else empty.
+  String pictureAttached = '';
+
   // ---- Links ----
 
   /// The caret is in a link, or the selection begins in one.

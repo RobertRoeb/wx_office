@@ -376,6 +376,7 @@ extension on WoDocument {
       }
     }
     final ({double left, double top, double right, double bottom}) c = picture.crop;
+    final String? place = o.floating?._asText;
     _setPicture(result, key,
         width: (picture.isSideways ? height : width) * _emuPerTwip,
         height: (picture.isSideways ? width : height) * _emuPerTwip,
@@ -384,7 +385,8 @@ extension on WoDocument {
         flipVertical: picture.flipVertical,
         crop: <double>[c.left, c.top, c.right, c.bottom].map((double v) => (v * 100000).round()).join(','),
         description: description,
-        id: id);
+        id: id,
+        place: place != null && WoFloating._ofText(place) != null ? place : null);
     return result;
   }
 
@@ -392,6 +394,7 @@ extension on WoDocument {
   // [_pictureForFragment]) by drawings of the part [part].
   void _placePictures(XmlElement block, WoFragment fragment, String part, ({int width, int height}) space,
       Set<int> placed) {
+    final bool isNote = RegExp(r'(foot|end)notes\d*\.xml$').hasMatch(part);
     for (final XmlElement e in block.descendantElements.toList()) {
       if (!_isW(e, 'drawing')) continue;
       final WoImageData? image = fragment._images[_attrW(e, 'image')];
@@ -419,9 +422,12 @@ extension on WoDocument {
         width = max(1, (width * scale).floor());
         height = max(1, (height * scale).floor());
       }
-      e.parent!.children[e.parent!.children.indexOf(e)] = _drawing(
-          e, image, _imageRelationship(part, image), width, height,
+      final XmlElement drawing = _drawing(e, image, _imageRelationship(part, image), width, height,
           rotation: rotation, sideways: sideways, placed: placed);
+      // (Word has no floating pictures in notes)
+      final WoFloating? floating = isNote ? null : WoFloating._ofText(_attrW(e, 'place') ?? '');
+      if (floating != null) WoPicturePlaces._place(drawing, floating);
+      e.parent!.children[e.parent!.children.indexOf(e)] = drawing;
     }
   }
 
@@ -536,7 +542,8 @@ void _setPicture(XmlElement drawing, String key,
     bool flipVertical = false,
     String crop = '0,0,0,0',
     String? description,
-    String? id}) {
+    String? id,
+    String? place}) {
   for (final (String name, String value) in <(String, String)>[
     ('image', key),
     ('cx', '$width'),
@@ -547,6 +554,7 @@ void _setPicture(XmlElement drawing, String key,
     if (crop != '0,0,0,0') ('crop', crop),
     if (description != null && description.isNotEmpty) ('descr', description),
     if (id != null) ('id', id),
+    if (place != null) ('place', place),
   ]) {
     drawing.attributes.add(_newAttrW(drawing, name, value));
   }
@@ -559,9 +567,11 @@ bool _isPicture(XmlElement drawing, Map<String, WoImageData> images) {
   final int? height = _int(_attrW(drawing, 'cy'));
   final String? rotation = _attrW(drawing, 'rot');
   final String? crop = _attrW(drawing, 'crop');
+  final String? place = _attrW(drawing, 'place');
   return images.containsKey(_attrW(drawing, 'image')) &&
       width != null && width > 0 && width <= _maxPictureEmu * 4 &&
       height != null && height > 0 && height <= _maxPictureEmu * 4 &&
       (rotation == null || _int(rotation) != null) &&
+      (place == null || WoFloating._ofText(place) != null) &&
       (crop == null || RegExp(r'^-?\d{1,7},-?\d{1,7},-?\d{1,7},-?\d{1,7}$').hasMatch(crop));
 }

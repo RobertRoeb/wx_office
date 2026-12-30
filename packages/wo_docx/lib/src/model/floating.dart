@@ -96,6 +96,33 @@ final class WoFloating {
   /// The order in which objects are drawn: a larger one over a smaller one.
   final int zOrder;
 
+  /// The same with other values. Another position or area ([horizontalFrom],
+  /// [x], [verticalFrom], [y]) replaces the alignment in that direction.
+  WoFloating copyWith({
+    String? horizontalFrom,
+    int? x,
+    String? verticalFrom,
+    int? y,
+    WoWrap? wrap,
+    WoWrapSide? wrapSide,
+    bool? behindText,
+    ({int left, int top, int right, int bottom})? distances,
+    int? zOrder,
+  }) =>
+      WoFloating(
+        horizontalFrom: horizontalFrom ?? this.horizontalFrom,
+        horizontalAlign: horizontalFrom == null && x == null ? horizontalAlign : null,
+        x: x ?? this.x,
+        verticalFrom: verticalFrom ?? this.verticalFrom,
+        verticalAlign: verticalFrom == null && y == null ? verticalAlign : null,
+        y: y ?? this.y,
+        wrap: wrap ?? this.wrap,
+        wrapSide: wrapSide ?? this.wrapSide,
+        behindText: behindText ?? this.behindText,
+        distances: distances ?? this.distances,
+        zOrder: zOrder ?? this.zOrder,
+      );
+
   /// Whether the object moves up and down with the text it is attached to.
   bool get movesWithText => verticalFrom == 'paragraph' || verticalFrom == 'line';
 
@@ -117,6 +144,65 @@ final class WoFloating {
   @override
   int get hashCode => Object.hash(horizontalFrom, horizontalAlign, x, verticalFrom, verticalAlign, y, wrap, wrapSide,
       behindText, distances, zOrder);
+
+  // A `wp:anchor` with this place; [height] is its `relativeHeight` if
+  // [zOrder] is 0.
+  XmlElement _toAnchor(int height) {
+    String position(String name, String from, String? align, int offset) =>
+        '<wp:$name relativeFrom="$from">${align != null ? '<wp:align>$align</wp:align>' : '<wp:posOffset>${offset * _emuPerTwip}</wp:posOffset>'}</wp:$name>';
+    final String side = switch (wrapSide) { WoWrapSide.both => 'bothSides', _ => wrapSide.name };
+    const String outline = '<wp:wrapPolygon edited="0"><wp:start x="0" y="0"/><wp:lineTo x="0" y="21600"/>'
+        '<wp:lineTo x="21600" y="21600"/><wp:lineTo x="21600" y="0"/><wp:lineTo x="0" y="0"/></wp:wrapPolygon>';
+    return XmlDocument.parse('<wp:anchor xmlns:wp="${WoRun._nsWp}" distT="${distances.top * _emuPerTwip}" '
+            'distB="${distances.bottom * _emuPerTwip}" distL="${distances.left * _emuPerTwip}" distR="${distances.right * _emuPerTwip}" '
+            'simplePos="0" relativeHeight="${zOrder > 0 ? zOrder : height}" behindDoc="${behindText ? 1 : 0}" '
+            'locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'
+            '${position('positionH', horizontalFrom, horizontalAlign, x)}'
+            '${position('positionV', verticalFrom, verticalAlign, y)}'
+            '${switch (wrap) {
+              WoWrap.none => '<wp:wrapNone/>',
+              WoWrap.square => '<wp:wrapSquare wrapText="$side"/>',
+              WoWrap.tight => '<wp:wrapTight wrapText="$side">$outline</wp:wrapTight>',
+              WoWrap.through => '<wp:wrapThrough wrapText="$side">$outline</wp:wrapThrough>',
+              WoWrap.topAndBottom => '<wp:wrapTopAndBottom/>',
+            }}</wp:anchor>')
+        .rootElement;
+  }
+
+  // The place as text, for the pictures of a fragment.
+  String get _asText => <Object>[
+        horizontalFrom, horizontalAlign ?? '', x, verticalFrom, verticalAlign ?? '', y, //
+        wrap.name, wrapSide.name, behindText ? 1 : 0, //
+        distances.left, distances.top, distances.right, distances.bottom, zOrder,
+      ].join(',');
+
+  static final RegExp _textForm = RegExp(r'^(page|margin|column|character|(?:left|right|inside|outside)Margin),'
+      r'(|left|center|right|inside|outside),(-?\d{1,6}),'
+      r'(page|margin|paragraph|line|(?:top|bottom|inside|outside)Margin),(|top|center|bottom|inside|outside),(-?\d{1,6}),'
+      r'([a-zA-Z]+),([a-z]+),([01]),(\d{1,5}),(\d{1,5}),(\d{1,5}),(\d{1,5}),(-?\d{1,10})$');
+
+  // The reverse of [_asText]; null if [text] is none.
+  static WoFloating? _ofText(String text) {
+    final RegExpMatch? m = _textForm.firstMatch(text);
+    final WoWrap? wrap = WoWrap.values.asNameMap()[m?.group(7)];
+    final WoWrapSide? side = WoWrapSide.values.asNameMap()[m?.group(8)];
+    if (m == null || wrap == null || side == null) return null;
+    int number(int group) => int.parse(m.group(group)!);
+    String? align(int group) => m.group(group)!.isEmpty ? null : m.group(group);
+    return WoFloating(
+      horizontalFrom: m.group(1)!,
+      horizontalAlign: align(2),
+      x: number(3),
+      verticalFrom: m.group(4)!,
+      verticalAlign: align(5),
+      y: number(6),
+      wrap: wrap,
+      wrapSide: side,
+      behindText: number(9) == 1,
+      distances: (left: number(10), top: number(11), right: number(12), bottom: number(13)),
+      zOrder: number(14),
+    );
+  }
 
   static int _twips(String? emu) {
     final int? value = _int(emu?.trim());

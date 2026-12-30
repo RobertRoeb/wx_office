@@ -7,13 +7,14 @@ import 'package:wx_dart/wx_dart.dart';
 /// [params] (JSON, as for the MCP server).
 class WoMenuEntry {
   /// Creates an entry; without [label] the label of the command is shown.
-  const WoMenuEntry(this.command, {this.label, this.params = const <String, Object?>{}, this.colour});
+  const WoMenuEntry(this.command, {this.label, this.params = const <String, Object?>{}, this.colour, this.isChecked});
 
   /// A separator line.
   const WoMenuEntry.separator()
       : command = '',
         label = null,
         params = const <String, Object?>{},
+        isChecked = null,
         colour = null;
 
   /// The command id; empty for a separator.
@@ -27,6 +28,10 @@ class WoMenuEntry {
 
   /// A colour (CSS syntax) shown as swatch in front of the label, or null.
   final String? colour;
+
+  /// Whether the entry has a check mark, for one of several choices; null if
+  /// it never has one.
+  final bool Function()? isChecked;
 
   /// Whether this entry is a separator.
   bool get isSeparator => command.isEmpty;

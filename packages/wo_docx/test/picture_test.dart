@@ -61,6 +61,7 @@ WoDocument withPicture(Uint8List bytes, {String? description}) {
 
 void main() {
   _replaceTests();
+  _placeTests();
 
   test('image headers', () {
     WoImageData read(Uint8List b) => WoImageData.read(b)!;
@@ -204,6 +205,7 @@ void main() {
       '<w:drawing w:image="1" w:cx="-1" w:cy="5"/>',
       '<w:drawing w:image="1" w:cx="5" w:cy="5" w:rot="x"/>',
       '<w:drawing w:image="1" w:cx="5" w:cy="5" w:crop="1,2"/>',
+      '<w:drawing w:image="1" w:cx="5" w:cy="5" w:place="page,,x"/>',
       '<w:drawing w:image="2" w:cx="5" w:cy="5"/>',
       '<w:drawing w:image="3" w:cx="5" w:cy="5"/>',
       '<w:pict/>',
@@ -264,6 +266,100 @@ void main() {
       // the character itself is no picture
       expect((await woFragmentFromHtml('a\uFFFCb<img src="a.png">', loadImage: load))!.text, 'ab$woObjectCharacter');
     });
+  });
+}
+
+void _placeTests() {
+  String xmlOf(WoDocument d) => utf8.decode(WoDocument.read(d.save()).package.bytesOf('word/document.xml')!);
+  WoFloating? floating(WoDocument d) => objectOf(d).floating;
+  const WoFloating place = WoFloating(
+      x: -100, y: 300, wrap: WoWrap.square, distances: (left: 180, top: 0, right: 180, bottom: 0), zOrder: 4);
+
+  test('from the line to floating and back', () {
+    final WoDocument d = withPicture(png(96, 48), description: 'd');
+    final WoHistory history = WoHistory(d);
+    final String before = xmlOf(d);
+    WoParagraph p() => d.paragraphs.first;
+    history.apply(WoPlacePicture(p(), 1, place));
+    expect((floating(WoDocument.read(d.save())), p().text), (place, 'a${woObjectCharacter}b'));
+    expect(d.package.bytesOf(d.pictureAt(p(), 1)!.part), png(96, 48));
+    // the order of the elements that the schema wants
+    final RegExp names = RegExp('<wp:([a-zA-Z]+)');
+    expect(names.allMatches(xmlOf(d)).map((RegExpMatch m) => m[1]), <String>[
+      'anchor', 'simplePos', 'positionH', 'posOffset', 'positionV', 'posOffset', 'extent', 'effectExtent', //
+      'wrapSquare', 'docPr', 'cNvGraphicFramePr',
+    ]);
+    for (final WoWrap wrap in WoWrap.values) {
+      final WoFloating other = WoFloating(
+          horizontalFrom: 'page', horizontalAlign: 'right', verticalFrom: 'margin', verticalAlign: 'bottom', //
+          wrap: wrap, wrapSide: wrap == WoWrap.tight ? WoWrapSide.largest : WoWrapSide.both, behindText: wrap == WoWrap.none, zOrder: 9);
+      history.apply(WoPlacePicture(p(), 1, other));
+      expect(floating(WoDocument.read(d.save())), other);
+    }
+    history.apply(WoPlacePicture(p(), 1, null));
+    expect(xmlOf(d), before);
+    while (history.canUndo) {
+      history.undo();
+    }
+    expect(xmlOf(d), before);
+    expect(() => d.apply(WoPlacePicture(p(), 0, place)), throwsA(isA<WoDocxException>()));
+  });
+
+  test('the outline of a tight picture and attributes of others stay', () {
+    final WoDocument d = withPicture(png(96, 48));
+    d.apply(WoPlacePicture(d.paragraphs.first, 1, place.copyWith(wrap: WoWrap.tight)));
+    final WoDocxPackage package = WoDocxPackage.read(d.save());
+    package.setBytes('word/document.xml', utf8.encode(utf8.decode(package.bytesOf('word/document.xml')!)
+        .replaceFirst('<wp:lineTo x="0" y="21600"/>', '<wp:lineTo x="7" y="21600"/>')
+        .replaceFirst(' simplePos=', ' xmlns:q="urn:q" q:id="5" simplePos=')
+        .replaceFirst('locked="0"', 'locked="1"')));
+    final WoDocument e = WoDocument.read(package.save());
+    e.apply(WoPlacePicture(e.paragraphs.first, 1, floating(e)!.copyWith(y: 77)));
+    expect(floating(e)!.y, 77);
+    expect(xmlOf(e), allOf(contains('x="7"'), contains('q:id="5"'), contains('locked="1"')));
+  });
+
+  test('attached to another paragraph', () {
+    final WoDocument d = withPicture(png(96, 48));
+    final WoHistory history = WoHistory(d);
+    history.apply(WoSplitParagraph(d.paragraphs.first, 3));
+    history.apply(WoInsertText(d.paragraphs.last, 0, 'cde'));
+    final String before = xmlOf(d);
+    List<String> texts() => <String>[for (final WoParagraph p in d.paragraphs) p.text];
+    void move(int from, int offset, int to, int at) {
+      final WoChange c = history.apply(WoPlacePicture(d.paragraphs.elementAt(from), offset, place, to: (paragraph: d.paragraphs.elementAt(to), offset: at)));
+      expect((c.caret.paragraph, c.caret.offset), (d.paragraphs.elementAt(to), d.paragraphs.elementAt(to).text.indexOf(woObjectCharacter) + 1));
+    }
+
+    const String o = woObjectCharacter;
+    move(0, 1, 1, 0);
+    expect(texts(), <String>['ab', '${o}cde']);
+    move(1, 0, 1, 3);
+    expect(texts(), <String>['ab', 'cd${o}e']);
+    move(1, 2, 0, 1);
+    expect(texts(), <String>['a${o}b', 'cde']);
+    move(0, 1, 0, 3);
+    expect(texts(), <String>['ab$o', 'cde']);
+    expect(floating(d), place);
+    for (int i = 0; i < 4; i++) {
+      history.undo();
+    }
+    expect(xmlOf(d), before);
+  });
+
+  test('copied pictures stay floating', () {
+    final WoDocument d = withPicture(png(96, 48));
+    d.apply(WoPlacePicture(d.paragraphs.first, 1, place));
+    final WoParagraph p = d.paragraphs.first;
+    final WoFragment f = WoFragment.fromXml(d.copyFragment((paragraph: p, offset: 0), (paragraph: p, offset: 3)).toXml());
+    final WoDocument to = WoDocument.blank();
+    to.apply(WoInsertFragment(to.paragraphs.first, 0, f));
+    expect(floating(WoDocument.read(to.save())), place);
+    // not in a footnote
+    final WoParagraph note =
+        to.apply(WoInsertNote(to.paragraphs.first, 3, WoNoteKind.footnote, text: 'n')).caret.paragraph;
+    final WoChange c = to.apply(WoInsertFragment(note, 0, f));
+    expect(to.objectAt(c.caret.paragraph, c.caret.paragraph.text.indexOf('a$woObjectCharacter') + 1)!.floating, isNull);
   });
 }
 

@@ -1080,6 +1080,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _focused = false;
     _dragging = false;
     _cancelTextDrag();
+    _endPictureDrag();
     _endColumnDrag();
     _blink?.cancel();
     _blink = null;
@@ -1251,6 +1252,11 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       final WoTextPosition? at = _positionAt(point);
       if (at != null && _document?.linkAt((paragraph: at.paragraph, offset: at.offset)) != null) cursor = wxCURSOR_HAND;
     }
+    if (cursor == wxCURSOR_IBEAM) {
+      // over a picture that a drag moves
+      final WoTextPosition? at = _pictureAt(point);
+      if (at != null && (_document?.objectAt(at.paragraph, at.offset)?.isFloating ?? false)) cursor = wxCURSOR_SIZING;
+    }
     if (cursor == _cursor) return;
     _cursor = cursor;
     setCursor(WxCursor(cursor));
@@ -1355,12 +1361,135 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     if (hasCapture()) releaseMouse();
   }
 
+  // ---- moving floating pictures with the mouse
+
+  // The picture that is dragged: its size, and where the button went down in
+  // it (twips); and where the mouse is.
+  ({int width, int height, int x, int y})? _pictureDrag;
+  WxPoint _pictureDragPoint = WxPoint(0, 0);
+
+  // Begins moving the picture at [point], if it is the one that is selected
+  // and floats.
+  bool _startPictureDrag(WxPoint point) {
+    final WoTextPosition? selected = selectedPicture;
+    final (int index, int x, int y)? at = _pagePoint(point);
+    if (selected == null || at == null || _pictureAt(point) != selected) return false;
+    if (!(_document!.objectAt(selected.paragraph, selected.offset)?.isFloating ?? false) ||
+        !_document!.canPlacePicture(selected.paragraph, selected.offset)) {
+      return false;
+    }
+    final ({int page, int x, int y, int width, int height})? shown = shownPicture;
+    if (shown == null || shown.page != at.$1) return false;
+    _pictureDrag = (width: shown.width, height: shown.height, x: at.$2 - shown.x, y: at.$3 - shown.y);
+    _pictureDragPoint = point;
+    return true;
+  }
+
+  // Where the picture would go: on the page under the mouse, as a whole.
+  ({int page, int x, int y})? get _pictureDragPlace {
+    final ({int width, int height, int x, int y})? drag = _pictureDrag;
+    final (int index, int x, int y)? at = drag == null ? null : _pagePoint(_pictureDragPoint);
+    if (at == null) return null;
+    final WoPage page = pages[at.$1];
+    return (
+      page: at.$1,
+      x: max(0, min(at.$2 - drag!.x, page.width - drag.width)),
+      y: max(0, min(at.$3 - drag.y, page.height - drag.height)),
+    );
+  }
+
+  void _onPictureDragMotion(WxMouseEvent event) {
+    if (!event.leftIsDown()) {
+      _endPictureDrag();
+      return;
+    }
+    _pictureDragPoint = event.getPosition();
+    final int top = getViewStartPixels().y;
+    if (_pictureDragPoint.y < 0) _scrollToY(top - _scrollStep);
+    if (_pictureDragPoint.y > getClientSize().y) _scrollToY(top + _scrollStep);
+    refresh();
+  }
+
+  void _onPictureDragUp(WxPoint point) {
+    _pictureDragPoint = point;
+    final ({int page, int x, int y})? to = _pictureDragPlace;
+    _endPictureDrag();
+    if (to == null) return;
+    onCommand?.call('picture.move', <String, Object?>{'x': to.x / 20, 'y': to.y / 20, 'page': to.page + 1});
+  }
+
+  void _endPictureDrag() {
+    if (_pictureDrag == null) return;
+    _pictureDrag = null;
+    if (hasCapture()) releaseMouse();
+    refresh();
+  }
+
+  void _drawPictureDrag(WxGraphicsContext gc, int index, double left, double top) {
+    final ({int page, int x, int y})? to = _pictureDragPlace;
+    if (to == null || to.page != index) return;
+    gc.setPen(WxPen(WxColour(0x2b, 0x7c, 0xd3), width: 1));
+    gc.setBrush(WxBrush(WxColour(0x5b, 0xa7, 0xf5, alpha: 0x40)));
+    gc.drawRectangle((left + _pixels(to.x)).roundToDouble(), (top + _pixels(to.y)).roundToDouble(),
+        _pixels(_pictureDrag!.width), _pixels(_pictureDrag!.height));
+    gc.setPen(wxTRANSPARENT_PEN);
+  }
+
+  /// Where the picture that is selected alone is shown: the index of the page
+  /// and its box there in twips. Null if there is none or it is not laid out.
+  ({int page, int x, int y, int width, int height})? get shownPicture {
+    final WoTextPosition? at = selectedPicture;
+    final int page = at == null ? -1 : _map?.caretRect(at)?.page ?? -1;
+    if (page < 0) return null;
+    for (final _ShownPicture p in _picturesOn(page)) {
+      if (p.paragraph == at!.paragraph && p.box.start == at.offset) {
+        return (page: page, x: p.x, y: p.y, width: p.width, height: p.height);
+      }
+    }
+    return null;
+  }
+
+  /// The place in the text that the floating picture at [picture] is to be
+  /// attached to, to be shown at [x], [y] (twips) of the page with the index
+  /// [page]: the start of the paragraph beside it, so that the text from there
+  /// on goes around it. Null if it is to stay where it is, or cannot be on that page
+  /// (from a table cell, header or note).
+  WoTextPoint? anchorFor(WoTextPosition picture, int page, int x, int y) {
+    if (_storyPart != null || _noteKind != null || _document?.cellOf(picture.paragraph) != null) return null;
+    if (page >= pages.length) return null;
+    final List<WoPlacedLine> lines = <WoPlacedLine>[
+      for (final WoPlacedLine l in pages[page].lines)
+        if (!l.clipped && !l.repeated && _document?.cellOf(l.paragraph) == null) l,
+    ];
+    if (lines.isEmpty) return null;
+    int startOf(WoPlacedLine l) => l.line.boxes.isEmpty ? 0 : max(0, l.line.boxes.first.start);
+    List<WoPlacedLine> places =
+        lines.where((WoPlacedLine l) => identical(l.line, l.layout.lines.first) && startOf(l) == 0).toList();
+    // a page in the middle of a paragraph
+    if (places.isEmpty) places = <WoPlacedLine>[lines.first];
+    // those of the column
+    final List<WoPlacedLine> column =
+        places.where((WoPlacedLine l) => x >= l.x && x < l.x + l.layout.width).toList();
+    if (column.isNotEmpty) places = column;
+    WoPlacedLine best = places.first;
+    for (final WoPlacedLine l in places) {
+      if (l.y <= y) best = l;
+    }
+    if (best.paragraph == picture.paragraph && _map?.caretRect(picture)?.page == page) return null;
+    return (paragraph: best.paragraph, offset: startOf(best));
+  }
+
   void _onTextDragMotion(WxMouseEvent event) {
     final WxPoint from = _textDragFrom!;
     final WxPoint point = event.getPosition();
     if (event.leftIsDown() &&
         (point.x - from.x).abs() < _dragThreshold &&
         (point.y - from.y).abs() < _dragThreshold) {
+      return;
+    }
+    if (event.leftIsDown() && _startPictureDrag(from)) {
+      _textDragFrom = null; // (the mouse stays captured)
+      _onPictureDragMotion(event);
       return;
     }
     _cancelTextDrag();
@@ -1467,6 +1596,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       _onTextDragMotion(event);
       return;
     }
+    if (_pictureDrag != null) {
+      _onPictureDragMotion(event);
+      return;
+    }
     if (_columnDrag != null) {
       _onColumnDragMotion(event);
       return;
@@ -1495,6 +1628,11 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   }
 
   void _onLeftUp(WxMouseEvent event) {
+    if (_pictureDrag != null) {
+      _onPictureDragUp(event.getPosition());
+      event.skip();
+      return;
+    }
     if (_textDragFrom != null) {
       // a click in the selection without dragging puts the caret there
       _cancelTextDrag();
@@ -1675,6 +1813,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         target = event.cmdDown() ? map.start : map.lineStart(caret);
       case WXK_END:
         target = event.cmdDown() ? map.end : map.lineEnd(caret);
+      case WXK_ESCAPE when _pictureDrag != null:
+        _endPictureDrag();
+        return;
       case WXK_ESCAPE when _storyPart != null || _noteKind != null:
         editBody();
         return;
@@ -1849,6 +1990,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _ScreenPainter(this, dc, gc, visible: visible).drawPage(page, left, top,
         edited: _editedOn(index) ?? WoPlacedContent.empty, drawBehindText: () => _drawSelection(gc, index, left, top));
     _drawSelectedPictures(gc, index, left, top);
+    if (_pictureDrag != null) _drawPictureDrag(gc, index, left, top);
     if (_storyPart != null) _drawHeaderMarks(dc, gc, page, left, top);
     _drawCaret(gc, index, left, top);
     _drawComposition(dc, gc, index, left, top);

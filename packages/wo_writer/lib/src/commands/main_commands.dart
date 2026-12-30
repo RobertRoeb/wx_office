@@ -187,6 +187,21 @@ abstract interface class WoMainCommandHost {
   /// it back when it is saved.
   void editPicture();
 
+  /// Whether a picture alone is selected that [wrapPicture] can change.
+  bool get canPlacePicture;
+
+  /// Puts the selected picture into the line, or lets it float with the text
+  /// around it: [mode] is one of [woPictureWraps].
+  void wrapPicture(String mode);
+
+  /// Attaches the selected picture, which floats, to the text or with [toPage]
+  /// to the page; it stays where it is.
+  void attachPicture({required bool toPage});
+
+  /// Moves the selected picture, which floats: its corner to [x], [y] in twips
+  /// from that of the page, on the page with the index [page] or its own.
+  void movePicture(int x, int y, {int? page});
+
   /// Character formatting: gives the selected text [format]; with nothing
   /// selected, the text typed next.
   void formatCharacters(WoCharacterFormat format);
@@ -373,6 +388,40 @@ class WoTableSizeCodec extends WoParamCodec<WoTableSize> {
   @override
   Map<String, Object?> encode(WoTableSize params) =>
       <String, Object?>{'rows': params.rows, 'columns': params.columns};
+}
+
+/// The ways a picture can stand in the text, for `layout.wrap_text`.
+final List<(String, String)> woPictureWraps = <(String, String)>[
+  ('inline', woTrMark('In line with text')),
+  ('square', woTrMark('Square')),
+  ('top_bottom', woTrMark('Top and bottom')),
+  ('behind', woTrMark('Behind text')),
+  ('front', woTrMark('In front of text')),
+];
+
+/// The parameters of `picture.move`: a place in points from the corner of the
+/// page, and the number of the page, null for the same one.
+typedef WoPictureTarget = ({double x, double y, int? page});
+
+/// JSON form of [WoPictureTarget].
+class WoPictureTargetCodec extends WoParamCodec<WoPictureTarget> {
+  /// Creates the codec.
+  const WoPictureTargetCodec();
+
+  @override
+  List<WoParamSpec> get specs => const <WoParamSpec>[
+        WoParamSpec('x', WoParamType.number, description: 'Left edge in points from the left edge of the page'),
+        WoParamSpec('y', WoParamType.number, description: 'Top edge in points from the top edge of the page'),
+        WoParamSpec('page', WoParamType.integer, required: false, minimum: 1, description: 'Another page, from 1'),
+      ];
+
+  @override
+  WoPictureTarget decode(WoParamReader reader) =>
+      (x: reader.number('x'), y: reader.number('y'), page: reader.optionalInteger('page'));
+
+  @override
+  Map<String, Object?> encode(WoPictureTarget params) =>
+      <String, Object?>{'x': params.x, 'y': params.y, if (params.page != null) 'page': params.page};
 }
 
 /// The zoom steps of zoom in and zoom out, in percent.
@@ -1250,7 +1299,38 @@ class _MainCommandFactory {
         todoString('layout.line_numbers', woTrMark('Line numbers'), 'mode', icon: 'layout.line_numbers'),
         todoString('layout.hyphenation', woTrMark('Hyphenation'), 'mode', icon: 'layout.hyphenation'),
         // Arrange: only enabled when an object is selected (M7 and later).
-        todo('layout.wrap_text', woTrMark('Wrap text'), icon: 'layout.wrap', enabled: false),
+        WoCommand<String>(
+            id: 'layout.wrap_text',
+            label: woTrMark('Wrap text'),
+            icon: 'layout.wrap',
+            codec: const WoStringParamCodec('mode',
+                description: 'inline, square, top_bottom, behind or front: how the selected picture stands in the text'),
+            execute: (String mode) {
+              if (!woPictureWraps.any(((String, String) w) => w.$1 == mode)) {
+                throw WoCommandException('layout.wrap_text: there is no mode "$mode"');
+              }
+              host.wrapPicture(mode);
+            },
+            isEnabled: () => host.canPlacePicture),
+        WoCommand<String>(
+            id: 'layout.attach_picture',
+            label: woTrMark('Attach picture'),
+            icon: 'layout.wrap',
+            codec: const WoStringParamCodec('to',
+                description: 'text (the selected picture moves with it) or page (it stays at its place on the page)'),
+            execute: (String to) {
+              if (to != 'text' && to != 'page') throw WoCommandException('layout.attach_picture: "to" is text or page');
+              host.attachPicture(toPage: to == 'page');
+            },
+            isEnabled: () => host.canPlacePicture && state.pictureAttached.isNotEmpty),
+        WoCommand<WoPictureTarget>(
+            id: 'picture.move',
+            label: woTrMark('Move picture'),
+            icon: 'layout.wrap',
+            codec: const WoPictureTargetCodec(),
+            execute: (WoPictureTarget to) =>
+                host.movePicture((to.x * 20).round(), (to.y * 20).round(), page: to.page == null ? null : to.page! - 1),
+            isEnabled: () => host.canPlacePicture && state.pictureAttached.isNotEmpty),
         todo('layout.bring_forward', woTrMark('Bring forward'), icon: 'layout.bring_forward', enabled: false),
         todo('layout.send_backward', woTrMark('Send backward'), icon: 'layout.send_backward', enabled: false),
         todo('layout.align', woTrMark('Align'), icon: 'layout.align', enabled: false),

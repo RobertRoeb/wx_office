@@ -3219,12 +3219,33 @@ or character (it moves with the text). So "attached to the page" is
       positions count from the text area of the cell, only the paragraph of the
       anchor goes around the object, and the row does not grow with it; an
       object above its paragraph does not push away the text there; shapes and
-      text boxes are not drawn (a placeholder where text goes around them); a
-      floating picture that is copied, cut or moved comes back in the line.
-- ☐ M9b.2 Change them: from the line to floating and back, how the text goes
-  around, attached to the page or to the text, drag to move; keep them floating
-  when they are copied. Commands and a place in the ribbon (the group Arrange of
-  [RIBBON.md](RIBBON.md)).
+      text boxes are not drawn (a placeholder where text goes around them).
+- ☑ M9b.2 Change them (2026-12-30)
+    - Layout > Arrange > Wrap text, also in the context menu of a picture:
+      in line with text, square, top and bottom, behind or in front of the text
+      (`layout.wrap_text`); move with text or fix position on page
+      (`layout.attach_picture`). The menus check what is set
+      (`WoMenuEntry.isChecked`). The picture stays where it is shown.
+    - A floating picture is dragged with the mouse, also to another page; a
+      frame shows where it goes, Escape ends it. For programs `picture.move`
+      (points from the corner of the page, for the selected picture).
+    - A picture that moves with the text is attached to the paragraph beside
+      which it is put; one that is fixed on the page keeps its anchor unless it
+      goes to another page. What its position counts from is known to the
+      layout only, so it is placed, laid out and corrected until it is where it
+      was put (`_placePicture()` of the main frame), as one step to undo.
+    - Model: `WoPlacePicture`; the anchor keeps what is not about its place
+      (outline of a tight picture, attributes of others). Copied, cut and
+      dropped pictures stay floating (`w:place` in the fragment), except in
+      notes.
+    - Tests: `picture_test.dart` of wo_docx, `floating_picture_test.dart` of
+      the app. Checked in Web (Chromium): drag, both menus, cut and paste.
+      Not tested: Native, macOS, Linux, a changed file in Word.
+    - Limits: pictures only, not shapes, nor pictures in the old VML format; a
+      picture cannot be dragged out of a table cell, header or note; not with a
+      finger; no snapping to margins.
+- ☐ M9b.3 The rest of Arrange: bring forward and send backward, align; size of
+  a picture with the mouse; the distance to the text and on which side it is.
 
 ## M10 — Collaboration ☐
 - Comments from different contributors - how are they identified in MSO 365?

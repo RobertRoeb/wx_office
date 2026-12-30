@@ -124,6 +124,108 @@ void main() {
     expect(await clicked(0), 0);
     expect(await clicked(1), isNull);
     expect(await clicked(2), 2);
+
+    // dragged further down: the text goes around it there, in one step
+    final WoHistory history = _frame.document.history;
+    final WoDocument d = _frame.document.document;
+    WoPlacedFloat red() => woLayoutDocument(d).pages.first.floats.firstWhere((WoPlacedFloat f) => f.object.floating!.wrap != WoWrap.none);
+    Offset on(int x, int y) => corner + Offset(left + x / 15, 20 + y / 15);
+    Future<void> drag(Offset from, Offset to) async {
+      final TestGesture g = await tester.startGesture(from, kind: ui.PointerDeviceKind.mouse);
+      await g.moveTo(from + (to - from) / 2);
+      await tester.pump(const Duration(milliseconds: 50));
+      await g.moveTo(to);
+      await tester.pump(const Duration(milliseconds: 50));
+      await g.up();
+      await settle();
+    }
+
+    await drag(on(3300, 2100), on(4800, 3000));
+    expect((red().x, red().y, history.undoLabel), (4500, 2700, 'Move picture'));
+    expect(_frame.isPictureSelected, isTrue);
+    _frame.commands.executeById('edit.undo');
+    await settle();
+    expect((red().x, red().y, history.canUndo), (3000, 1800, false));
+
+    // attached to the text: at the same place, and it moves with it
+    void run(String id, Map<String, Object?> params) => _frame.commands.executeById(id, params);
+    expect(await clicked(0), 0);
+    expect((_frame.state.pictureWrap, _frame.state.pictureAttached), ('square', 'page'));
+    run('layout.attach_picture', <String, Object?>{'to': 'text'});
+    await settle();
+    expect((red().x, red().y, red().floating.movesWithText, _frame.state.pictureAttached), (3000, 1800, true, 'text'));
+    final WoParagraph first = d.paragraphs.first;
+    history.apply(WoSplitParagraph(first, d.paragraphs.first.text.indexOf('word')));
+    history.undo();
+
+    // into the line and back
+    for (final (String mode, String label) in woPictureWraps) {
+      run('layout.wrap_text', <String, Object?>{'mode': mode});
+      await settle();
+      expect((label, _frame.state.pictureWrap), (label, mode));
+    }
+    run('layout.wrap_text', <String, Object?>{'mode': 'square'});
+    run('picture.move', <String, Object?>{'x': 300, 'y': 200.5});
+    await settle();
+    expect((red().x, red().y), (6000, 4010));
+    // it stays on the page
+    run('picture.move', <String, Object?>{'x': 5000, 'y': -5});
+    await settle();
+    expect((red().x + red().width, red().y), (woLayoutDocument(d).pages.first.width, 0));
+    while (history.canUndo) {
+      _frame.commands.executeById('edit.undo');
+    }
+    await settle();
+    expect((red().x, red().y), (3000, 1800));
+
+    // from the line to beside other paragraphs, and to another page
+    final WoDocument made = WoDocument.blank();
+    for (int i = 0; i < 40; i++) {
+      made.apply(WoInsertText(made.paragraphs.last, 0, 'word ' * 60));
+      made.apply(WoSplitParagraph(made.paragraphs.last, 300));
+    }
+    final WoImage image = WoImage(200, 200, background: _colours[0]);
+    made.apply(WoInsertFragment(made.paragraphs.elementAt(2), 10, WoFragment.picture(WoImageData.read(image.writePng())!)));
+    final WoDocument read = WoDocument.read(made.save());
+    _frame.setDocument(WoDocumentSession.recovered(read, 'floating'));
+    await settle();
+    final WoHistory steps = _frame.document.history;
+    final WoParagraph p = read.paragraphs.elementAt(2);
+    _frame.select((anchor: (paragraph: p, offset: 10), caret: (paragraph: p, offset: 11)));
+    await settle();
+    expect((_frame.state.pictureWrap, _frame.state.pictureAttached), ('inline', ''));
+    final int lines = woLayoutDocument(read).pages.length;
+    (int, WoPlacedFloat)? shown() {
+      final List<WoPage> pages = woLayoutDocument(read).pages;
+      for (int i = 0; i < pages.length; i++) {
+        if (pages[i].floats.isNotEmpty) return (i, pages[i].floats.single);
+      }
+      return null;
+    }
+
+    int paragraphOf() => read.paragraphs.toList().indexOf(shown()!.$2.paragraph);
+    run('layout.wrap_text', <String, Object?>{'mode': 'square'});
+    await settle();
+    expect((paragraphOf(), _frame.state.pictureAttached), (2, 'text'));
+    // the text above moves up when the picture goes: it is where it was put all the same
+    run('picture.move', <String, Object?>{'x': 200, 'y': 500});
+    await settle();
+    expect((shown()!.$1, shown()!.$2.x, shown()!.$2.y), (0, 4000, 10000));
+    expect(paragraphOf(), greaterThan(4));
+    expect(shown()!.$2.floating.y, greaterThanOrEqualTo(0));
+    run('picture.move', <String, Object?>{'x': 72, 'y': 300, 'page': 2});
+    await settle();
+    expect((shown()!.$1, shown()!.$2.x, shown()!.$2.y), (1, 1440, 6000));
+    run('layout.attach_picture', <String, Object?>{'to': 'page'});
+    await settle();
+    expect((shown()!.$1, shown()!.$2.x, shown()!.$2.y, shown()!.$2.floating.verticalFrom), (1, 1440, 6000, 'page'));
+    run('picture.move', <String, Object?>{'x': 72, 'y': 300, 'page': 1});
+    await settle();
+    expect((shown()!.$1, shown()!.$2.x, shown()!.$2.y), (0, 1440, 6000));
+    for (int i = 0; i < 5; i++) {
+      steps.undo();
+    }
+    expect((steps.canUndo, shown(), woLayoutDocument(read).pages.length), (false, null, lines));
     // (its timers end with it)
     _frame.close(true);
   });

@@ -268,6 +268,8 @@ class WxMainRibbon {
       for (final (int id, WoMenuEntry entry) in items) {
         if (entry.isSeparator) {
           menu.appendSeparator();
+        } else if (entry.isChecked case final bool Function() isChecked) {
+          menu.appendCheckItem(id, woTr(entry.label ?? _command(entry.command).label)).check(isChecked());
         } else {
           menu.appendItem(id, woTr(entry.label ?? _command(entry.command).label));
         }

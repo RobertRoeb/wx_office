@@ -37,6 +37,7 @@ part 'src/model/document.dart';
 part 'src/model/edit.dart';
 part 'src/model/history.dart';
 part 'src/model/floating.dart';
+part 'src/model/floating_edit.dart';
 part 'src/model/format.dart';
 part 'src/model/format_edit.dart';
 part 'src/model/page_setup_edit.dart';

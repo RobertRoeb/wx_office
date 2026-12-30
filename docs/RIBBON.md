@@ -98,7 +98,7 @@ characters).
 |---------------|----------|
 | Page setup    | Margins ▾, Orientation ▾, Size ▾, Columns ▾, Breaks ▾, Line numbers ▾, Hyphenation ▾ |
 | Paragraph     | Left indent, Right indent (spin controls in cm); Spacing before, Spacing after (spin controls in cm) |
-| Arrange       | six icons ▾ for objects, all *(disabled)*: wrap text, bring forward, send backward, align, group, … *(?)* |
+| Arrange       | six icons ▾ for objects, *(disabled)* without one: wrap text (and what the picture is attached to), bring forward, send backward, align, group, … *(?)* |
 | Background    | two icons ▾ *(?)*, probably watermark and page colour |
 | (last group)  | one icon ▾ *(?)* |
 

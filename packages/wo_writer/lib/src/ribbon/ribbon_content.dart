@@ -109,6 +109,21 @@ final List<(String, String)> _strongColours = <(String, String)>[
   (woTrMark('Black'), '#000000'),
 ];
 
+/// How a picture stands in the text, and what it is attached to: the menu of
+/// Wrap text in the ribbon and the context menu.
+List<WoMenuEntry> woPictureMenu(WoEditorState state) => <WoMenuEntry>[
+      for (final (String mode, String label) in woPictureWraps)
+        WoMenuEntry('layout.wrap_text',
+            label: label, params: <String, Object?>{'mode': mode}, isChecked: () => state.pictureWrap == mode),
+      const WoMenuEntry.separator(),
+      for (final (String to, String label) in <(String, String)>[
+        ('text', woTrMark('Move with text')),
+        ('page', woTrMark('Fix position on page')),
+      ])
+        WoMenuEntry('layout.attach_picture',
+            label: label, params: <String, Object?>{'to': to}, isChecked: () => state.pictureAttached == to),
+    ];
+
 List<WoMenuEntry> _stringMenu(String command, String param, List<(String, String)> entries) => <WoMenuEntry>[
       for (final (String value, String label) in entries)
         WoMenuEntry(command, label: label, params: <String, Object?>{param: value}),
@@ -409,12 +424,12 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
             icon: 'layout.indent_left'),
         WoRibbonGroup(
             woTrMark('Arrange'),
-            const WoRibbonButtons(<WoRibbonButton>[
-              WoRibbonButton('layout.wrap_text'),
-              WoRibbonButton('layout.bring_forward'),
-              WoRibbonButton('layout.send_backward'),
-              WoRibbonButton('layout.align'),
-              WoRibbonButton('layout.group'),
+            WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('layout.wrap_text', menu: woPictureMenu(state)),
+              const WoRibbonButton('layout.bring_forward'),
+              const WoRibbonButton('layout.send_backward'),
+              const WoRibbonButton('layout.align'),
+              const WoRibbonButton('layout.group'),
             ])),
         WoRibbonGroup(
             woTrMark('Background'),

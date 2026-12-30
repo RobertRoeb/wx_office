@@ -1,6 +1,7 @@
 // The main window of wxoffice: it shows one document at a time.
 
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:wo_automation/wo_automation.dart';
@@ -285,8 +286,24 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     menu.appendSeparator();
     if (isPictureSelected) {
       add('picture.edit');
-      menu.appendSeparator();
     }
+    if (canPlacePicture) {
+      final WxMenu wrap = WxMenu();
+      for (final WoMenuEntry entry in woPictureMenu(state)) {
+        if (entry.isSeparator) {
+          wrap.appendSeparator();
+          continue;
+        }
+        final int item = id++;
+        wrap.appendCheckItem(item, woTr(entry.label!))
+          ..check(entry.isChecked!())
+          ..enable(commands.find(entry.command)!.isEnabled);
+        // (events of a submenu go to the menu that is shown)
+        menu.bindMenuEvent((_) => commands.executeById(entry.command, entry.params), item);
+      }
+      menu.appendSubMenu(wrap, woTr('Wrap text'));
+    }
+    if (isPictureSelected || canPlacePicture) menu.appendSeparator();
     if (state.inLink) add('link.open');
     add('insert.link');
     if (state.inLink) add('link.remove');
@@ -499,6 +516,131 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
       _editedPictures.remove(editing);
       if (!isBeingDeleted()) _showError(woTr('The picture could not be opened.'), error);
     });
+  }
+
+  @override
+  bool get canPlacePicture {
+    final WoTextPosition? at = _document.selectedPicture;
+    return at != null && _session.document.canPlacePicture(at.paragraph, at.offset);
+  }
+
+  // The place of the selected picture; null if it is in the line or there is
+  // none.
+  WoFloating? get _pictureFloating {
+    final WoTextPosition? at = _document.selectedPicture;
+    return at == null ? null : _session.document.objectAt(at.paragraph, at.offset)?.floating;
+  }
+
+  @override
+  void wrapPicture(String mode) {
+    if (!canPlacePicture) return;
+    final WoFloating? now = _pictureFloating;
+    if (mode == 'inline') {
+      if (now != null) _placePicture(null);
+      return;
+    }
+    final WoWrap wrap = switch (mode) {
+      'square' => WoWrap.square,
+      'top_bottom' => WoWrap.topAndBottom,
+      _ => WoWrap.none,
+    };
+    if (now != null) {
+      _placePicture(now.copyWith(wrap: wrap, behindText: mode == 'behind'));
+      return;
+    }
+    // it stays where it is in the line
+    _placePicture(
+        WoFloating(
+            wrap: wrap,
+            behindText: mode == 'behind',
+            distances: (left: 180, top: 0, right: 180, bottom: 0)), // as Word: an eighth of an inch
+        at: _document.shownPicture);
+  }
+
+  @override
+  void attachPicture({required bool toPage}) {
+    final WoFloating? now = _pictureFloating;
+    final ({int page, int x, int y, int width, int height})? shown = _document.shownPicture;
+    if (!canPlacePicture || now == null || shown == null || toPage != now.movesWithText) return;
+    _placePicture(
+        now.copyWith(
+            horizontalFrom: toPage ? 'page' : 'column',
+            x: shown.x,
+            verticalFrom: toPage ? 'page' : 'paragraph',
+            y: toPage ? shown.y : 0),
+        at: shown);
+  }
+
+  @override
+  void movePicture(int x, int y, {int? page}) {
+    final WoFloating? now = _pictureFloating;
+    final ({int page, int x, int y, int width, int height})? shown = _document.shownPicture;
+    if (!canPlacePicture || now == null || shown == null) return;
+    final int index = page ?? shown.page;
+    if (index < 0 || index >= _document.pages.length) {
+      _refuse(woTr('There is no such page.'));
+      return;
+    }
+    // it stays on the page
+    final WoPage target = _document.pages[index];
+    int within(int value, int most) => max(0, min(value, most));
+    _placePicture(now, at: (
+      page: index,
+      x: within(x, target.width - shown.width),
+      y: within(y, target.height - shown.height),
+      width: shown.width,
+      height: shown.height,
+    ));
+  }
+
+  int _picturePlacings = 0;
+
+  // Gives the selected picture the place [floating], as one step of the
+  // history. With [at] it goes there: what the lengths of [floating] count
+  // from is where the layout says, so the difference is taken from the
+  // picture as it is then shown.
+  void _placePicture(WoFloating? floating, {({int page, int x, int y, int width, int height})? at}) {
+    final WoTextSelection? selection = _document.place;
+    final WoTextPosition? selected = _document.selectedPicture;
+    if (selection == null || selected == null) return;
+    WoTextPoint picture = (paragraph: selected.paragraph, offset: selected.offset);
+    final String key = 'picture.place ${_picturePlacings++}';
+    final String label = floating == null || _pictureFloating == null ? woTrMark('Wrap text') : woTrMark('Move picture');
+    bool place(WoFloating? floating, {WoTextPoint? to, WoTextSelection? before}) {
+      try {
+        final WoTextPoint after = _session.history.transact(
+            label, () => _session.history.apply(WoPlacePicture(picture.paragraph, picture.offset, floating, to: to)).caret,
+            selection: before, mergeKey: key);
+        picture = (paragraph: after.paragraph, offset: after.offset - 1);
+        _showChange((anchor: picture, caret: after), scroll: false);
+        return true;
+      } on WoDocxException {
+        _refuse(woTr('This cannot be edited yet.'));
+        return false;
+      }
+    }
+
+    WoTextPoint? to;
+    if (at != null && floating != null) {
+      final bool otherPage = at.page != _document.shownPicture?.page;
+      if (otherPage || floating.movesWithText) {
+        to = _document.anchorFor(selected, at.page, at.x + at.width ~/ 2, at.y);
+        if (to == null && otherPage) {
+          _refuse(woTr('The picture cannot be moved there.'));
+          return;
+        }
+      }
+    }
+    if (!place(floating, to: to, before: selection) || at == null || floating == null) return;
+    WoFloating now = floating;
+    for (int i = 0; i < 4; i++) {
+      final ({int page, int x, int y, int width, int height})? shown = _document.shownPicture;
+      if (shown == null || shown.page != at.page || shown.x == at.x && shown.y == at.y) return;
+      now = now.copyWith(
+          x: shown.x == at.x ? null : (now.horizontalAlign == null ? now.x : 0) + at.x - shown.x,
+          y: shown.y == at.y ? null : (now.verticalAlign == null ? now.y : 0) + at.y - shown.y);
+      if (!place(now)) return;
+    }
   }
 
   static Future<WoImageData> _readPicture(WxFileStoreFile file) async =>
@@ -1070,6 +1212,16 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     state.inLink = woLinkPlaceOf(_session.document, selection).link != null;
     final WoTableCell? cell = _session.document.cellOf(selection.caret.paragraph);
     _updateHeaderState(selection);
+    final WoFloating? floating = _pictureFloating;
+    state.pictureWrap = !canPlacePicture
+        ? ''
+        : switch (floating?.wrap) {
+            null => 'inline',
+            WoWrap.none => floating!.behindText ? 'behind' : 'front',
+            WoWrap.topAndBottom => 'top_bottom',
+            _ => 'square',
+          };
+    state.pictureAttached = floating == null || !canPlacePicture ? '' : (floating.movesWithText ? 'text' : 'page');
     state.inTable = cell != null && _session.document.cellOf(selection.anchor.paragraph) != null;
     state.severalCells = state.inTable && woSelectedCells(_session.document, selection) != null;
     state.cellAlignment = cell == null ? 'top' : _session.document.formats.cellFormat(cell).verticalAlignment;
@@ -1098,6 +1250,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   Object _formatShown() => (
         hasSelection, // Cut and Copy
         isPictureSelected,
+        (state.pictureWrap, state.pictureAttached),
         state.bullets,
         state.numbering,
         state.style,
