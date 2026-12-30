@@ -186,8 +186,82 @@ class WoLayoutLine {
 
 /// A part of the page that lines leave free, for a floating object with the
 /// distances around it. In twips from the left edge of the text area and the
-/// top of the first line of the paragraph.
-typedef WoObstacle = ({int left, int top, int right, int bottom, WoWrap wrap, WoWrapSide side});
+/// top of the first line of the paragraph. With an [outline] lines leave only
+/// that free within the rectangle.
+typedef WoObstacle = ({int left, int top, int right, int bottom, WoWrap wrap, WoWrapSide side, WoOutline? outline});
+
+/// The shape of a [WoObstacle] that is no rectangle: a polygon, with the
+/// distances of the text from it.
+class WoOutline {
+  /// The polygon with these [corners], in twips.
+  WoOutline(this.corners, this.distances);
+
+  /// The corners; the last one is joined with the first one.
+  final List<({int x, int y})> corners;
+
+  /// The distances of the text.
+  final ({int left, int top, int right, int bottom}) distances;
+
+  /// The rectangle around the polygon with the distances.
+  late final ({int left, int top, int right, int bottom}) bounds = (
+    left: corners.map((({int x, int y}) c) => c.x).reduce(min) - distances.left,
+    top: corners.map((({int x, int y}) c) => c.y).reduce(min) - distances.top,
+    right: corners.map((({int x, int y}) c) => c.x).reduce(max) + distances.right,
+    bottom: corners.map((({int x, int y}) c) => c.y).reduce(max) + distances.bottom,
+  );
+
+  /// The same polygon at another place.
+  WoOutline moved(int dx, int dy) =>
+      WoOutline(<({int x, int y})>[for (final ({int x, int y}) c in corners) (x: c.x + dx, y: c.y + dy)], distances);
+
+  /// What a line from [top] to [bottom] leaves free, from left to right: the
+  /// extent of the polygon between them with the distances, several parts
+  /// where there are gaps in it over the whole height of the line. Empty if
+  /// the polygon is above or below the line.
+  List<({int left, int right})> spans(int top, int bottom) {
+    final int from = max(top - distances.bottom, bounds.top + distances.top);
+    final int to = min(bottom + distances.top, bounds.bottom - distances.bottom);
+    if (from >= to) return const <({int left, int right})>[];
+    // between two heights in a row no corner lies
+    final List<double> heights = <double>{
+      from.toDouble(),
+      to.toDouble(),
+      for (final ({int x, int y}) c in corners)
+        if (c.y > from && c.y < to) c.y.toDouble(),
+    }.toList()
+      ..sort();
+    final List<({double left, double right})> found = <({double left, double right})>[];
+    for (int i = 0; i + 1 < heights.length; i++) {
+      final double upper = heights[i];
+      final double lower = heights[i + 1];
+      final List<({double upper, double lower})> edges = <({double upper, double lower})>[];
+      for (int k = 0; k < corners.length; k++) {
+        final ({int x, int y}) a = corners[k];
+        final ({int x, int y}) b = corners[(k + 1) % corners.length];
+        if (min(a.y, b.y) > upper || max(a.y, b.y) < lower || a.y == b.y) continue;
+        double at(double y) => a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+        edges.add((upper: at(upper), lower: at(lower)));
+      }
+      edges.sort((({double upper, double lower}) a, ({double upper, double lower}) b) =>
+          (a.upper + a.lower).compareTo(b.upper + b.lower));
+      for (int k = 0; k + 1 < edges.length; k += 2) {
+        found.add((left: min(edges[k].upper, edges[k].lower), right: max(edges[k + 1].upper, edges[k + 1].lower)));
+      }
+    }
+    found.sort((({double left, double right}) a, ({double left, double right}) b) => a.left.compareTo(b.left));
+    final List<({int left, int right})> result = <({int left, int right})>[];
+    for (final ({double left, double right}) f in found) {
+      final int left = f.left.floor() - distances.left;
+      final int right = f.right.ceil() + distances.right;
+      if (result.isNotEmpty && left <= result.last.right) {
+        result.last = (left: result.last.left, right: max(right, result.last.right));
+      } else {
+        result.add((left: left, right: right));
+      }
+    }
+    return result;
+  }
+}
 
 /// The result of [woLayoutParagraph].
 class WoParagraphLayout {
@@ -319,11 +393,12 @@ class WoHyphenation {
 /// all changes had been accepted (but paragraphs with a deleted mark are not
 /// joined).
 ///
-/// The lines go around [obstacles].
+/// The lines go around [obstacles]; the first one with the [space] before the
+/// paragraph, as far as it is above it.
 WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph paragraph, int width,
     {WoHyphenation? hyphenation, bool inTable = false, WoPageNumbers? pageNumbers, Map<int, String>? noteMarks,
     int from = 0, WoParagraph? previous, WoParagraph? next, bool showRevisions = false,
-    List<WoObstacle> obstacles = const <WoObstacle>[]}) {
+    List<WoObstacle> obstacles = const <WoObstacle>[], int space = 0}) {
   noteMarks ??= woNoteMarks(document, paragraph);
   final WoFormats formats = document.formats;
   final List<WoLayoutRun> runs = <WoLayoutRun>[];
@@ -435,6 +510,7 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
     tracks: tracks,
     obstacles: obstacles,
     above: from == 0 ? frame?.above ?? 0 : 0,
+    space: space,
   );
   if (showRevisions) _showParagraphChanges(document, paragraph, layout);
   if (fields.isNotEmpty) _placeInParagraph(layout, fields, shownAt);
@@ -637,10 +713,11 @@ List<_FieldText> _fieldTexts(WoParagraph paragraph, WoPageNumbers numbers) {
 /// another width.
 ///
 /// The lines go around [obstacles]: a line has text on all sides of them
-/// where there is room, at least an inch, and starts below them if there is
-/// none ([WoLayoutLine.skip]). The indents count from the edge of the text
-/// area, or from the obstacle if that reaches further. [above] is the space
-/// for a border above the first line. (Known from Word, not measured.)
+/// where there is room, at least a quarter of an inch, and starts below them
+/// if there is none ([WoLayoutLine.skip]). The indents count from the edge of
+/// the text area, or from the obstacle if that reaches further. [above] is the
+/// space for a border above the first line, [space] the one before the
+/// paragraph, which the first line takes with it. (Measured in Word.)
 ///
 /// Open: right-to-left text, East Asian line breaking.
 WoParagraphLayout woLayoutParagraph({
@@ -659,11 +736,12 @@ WoParagraphLayout woLayoutParagraph({
   Map<int, WoLayoutTrack> tracks = const <int, WoLayoutTrack>{},
   List<WoObstacle> obstacles = const <WoObstacle>[],
   int above = 0,
+  int space = 0,
 }) {
   _LineBreaker newBreaker(Map<int, int>? heights) => _LineBreaker(
       format, markFormat, width, defaultTabStop, format.suppressAutoHyphens ? null : hyphenation,
       compressSpaces: compressSpaces && (format.alignment == 'both' || format.alignment == 'distribute'),
-      word2013: compressSpaces, obstacles: obstacles, above: above, heights: heights)
+      word2013: compressSpaces, obstacles: obstacles, above: above, space: space, heights: heights)
     ..atStart = from == 0;
   List<_Fragment> fragments = _fragments(runs, objects, noteMarks, tracks, pageBreaks: pageBreaks);
   if (from > 0) {
@@ -917,20 +995,23 @@ class _OtherHeight implements Exception {
   const _OtherHeight();
 }
 
-// The least room for text beside an obstacle: an inch.
-const int _leastRoom = 1440;
+// The least room for text beside an obstacle, with the indent (measured in
+// Word: a quarter of an inch, with every font and size).
+const int _leastRoom = 360;
 
 class _LineBreaker {
   _LineBreaker(this.format, this.markFormat, this.width, this.defaultTabStop, this.hyphenation,
       {required this.compressSpaces, required this.word2013, this.obstacles = const <WoObstacle>[],
-      this.above = 0, this.heights});
+      this.above = 0, this.space = 0, this.heights});
 
   // ---- obstacles: the text of a line is in one or more parts side by side
 
   final List<WoObstacle> obstacles;
 
-  // The space for a border above the first line.
+  // The space for a border above the first line, and the one between the
+  // paragraphs, which the first line takes with it.
   final int above;
+  final int space;
 
   // The heights expected of the lines, found in the attempts before; null
   // to take the lines as they come.
@@ -952,36 +1033,50 @@ class _LineBreaker {
   // How far obstacles move the text of the line to the right.
   int get _moved => _parts.isEmpty ? 0 : _parts.first.left - _outerLeft;
 
-  // The obstacles beside a line at [top].
-  Iterable<WoObstacle> _beside(int top, int height) {
-    final int from = lines.isEmpty ? top : top + above;
-    final int to = from + max<int>(1, height) + (lines.isEmpty ? above : 0);
-    return obstacles.where((WoObstacle o) =>
-        o.top < to && o.bottom > from && o.right > _outerLeft && o.left < _outerRight);
+  // The obstacles beside a line at [top], with what it leaves free for them.
+  List<({WoObstacle obstacle, List<({int left, int right})> spans})> _beside(int top, int height) {
+    final int from = lines.isEmpty ? top - space : top + above;
+    final int to = top + above + max<int>(1, height);
+    final List<({WoObstacle obstacle, List<({int left, int right})> spans})> result =
+        <({WoObstacle obstacle, List<({int left, int right})> spans})>[];
+    for (final WoObstacle o in obstacles) {
+      if (o.top >= to || o.bottom <= from || o.right <= _outerLeft || o.left >= _outerRight) continue;
+      List<({int left, int right})> spans = o.outline?.spans(from, to) ?? <({int left, int right})>[(left: o.left, right: o.right)];
+      if (spans.isEmpty) continue;
+      if (o.wrap != WoWrap.through || o.side != WoWrapSide.both) {
+        spans = <({int left, int right})>[(left: spans.first.left, right: spans.last.right)];
+      }
+      result.add((obstacle: o, spans: spans));
+    }
+    return result;
   }
 
   // The room for a line at [top].
   List<({int left, int right})> _roomAt(int top, int height) {
-    final int left = _outerLeft;
-    final int right = _outerRight;
+    // the least room counts from the edges of the text area
+    final int left = min(0, _outerLeft);
+    final int right = max(width, _outerRight);
     List<({int left, int right})> room = <({int left, int right})>[(left: left, right: right)];
-    for (final WoObstacle o in _beside(top, height)) {
+    for (final (obstacle: WoObstacle o, spans: List<({int left, int right})> spans) in _beside(top, height)) {
       if (o.wrap == WoWrap.topAndBottom) return const <({int left, int right})>[];
-      final bool moreOnLeft = o.left - left > right - o.right;
+      final bool moreOnLeft = spans.first.left - _outerLeft > _outerRight - spans.last.right;
       final bool onLeft = o.side == WoWrapSide.both || o.side == WoWrapSide.left || o.side == WoWrapSide.largest && moreOnLeft;
       final bool onRight =
           o.side == WoWrapSide.both || o.side == WoWrapSide.right || o.side == WoWrapSide.largest && !moreOnLeft;
-      room = <({int left, int right})>[
-        for (final ({int left, int right}) r in room) ...<({int left, int right})>[
-          if (onLeft && r.left < o.left) (left: r.left, right: min(r.right, o.left)),
-          if (onRight && r.right > o.right) (left: max(r.left, o.right), right: r.right),
-        ],
-      ];
+      for (final ({int left, int right}) s in spans) {
+        room = <({int left, int right})>[
+          for (final ({int left, int right}) r in room) ...<({int left, int right})>[
+            if (onLeft && r.left < s.left) (left: r.left, right: min(r.right, s.left)),
+            if (onRight && r.right > s.right) (left: max(r.left, s.right), right: r.right),
+          ],
+        ];
+      }
     }
     final int least = min(_leastRoom, right - left);
     return <({int left, int right})>[
       for (final ({int left, int right}) r in room)
-        if (r.right - r.left >= least) r,
+        if (r.right - r.left >= least && r.right > _outerLeft && r.left < _outerRight)
+          (left: max(r.left, _outerLeft), right: min(r.right, _outerRight)),
     ];
   }
 
@@ -1000,10 +1095,13 @@ class _LineBreaker {
   // How far a line at [top] has to go down to leave the first obstacle.
   int _below(int top, int height) {
     int? bottom;
-    for (final WoObstacle o in _beside(top, height)) {
-      if (bottom == null || o.bottom < bottom) bottom = o.bottom;
+    for (final (obstacle: WoObstacle o, spans: _) in _beside(top, height)) {
+      // along an outline it goes down by its own height at a time
+      // (measured in Word)
+      final int end = o.outline == null ? o.bottom : top + above + max<int>(1, height);
+      if (bottom == null || end < bottom) bottom = end;
     }
-    return bottom == null ? 0 : bottom - (lines.isEmpty ? 0 : above) - _top;
+    return bottom == null ? 0 : bottom - (lines.isEmpty ? -space : above) - _top;
   }
 
   void _startLine({int skip = 0}) {
@@ -1040,6 +1138,8 @@ class _LineBreaker {
       _endLine('wrap');
       return true;
     }
+    // Before Word 2013 the word is broken instead (measured).
+    if (!word2013) return false;
     final int below = _below(_top + _skip, _height);
     if (below <= _skip) return false;
     _startLine(skip: below);
@@ -1598,7 +1698,10 @@ class _LineBreaker {
     }
     descent = 0;
 
+    // (measured: a floating object does not count beside text)
+    final bool onlyFloating = line.boxes.skip(labelBoxes).every((WoLayoutBox b) => b.object?.isFloating ?? false);
     for (final WoLayoutBox b in line.boxes.skip(labelBoxes)) {
+      if (!onlyFloating && (b.object?.isFloating ?? false)) continue;
       measureBox(b);
       // an inline drawing stands on the baseline
       if (b.objectHeight > ascent) ascent = b.objectHeight;

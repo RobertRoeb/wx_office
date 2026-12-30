@@ -656,14 +656,10 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     final int from = order.indexWhere(isSelected);
     if (from < 0) return;
     final WoPlacedFloat picture = order[from];
-    bool overlaps(WoPlacedFloat f) =>
-        !identical(f, picture) &&
-        f.x < picture.x + picture.width && picture.x < f.x + f.width && //
-        f.y < picture.y + picture.height && picture.y < f.y + f.height;
-    final int to = all
-        ? (forward ? order.length - 1 : 0)
-        : (forward ? order.indexWhere(overlaps, from + 1) : from == 0 ? -1 : order.lastIndexWhere(overlaps, from - 1));
-    if (to < 0 || to == from) {
+    // (as Word: a step passes the next object, also one that does not overlap)
+    final int last = forward ? order.length - 1 : 0;
+    final int to = all || from == last ? last : from + (forward ? 1 : -1);
+    if (to == from) {
       _refuse(forward ? woTr('There is nothing in front of the picture.') : woTr('There is nothing behind the picture.'));
       return;
     }
@@ -747,12 +743,26 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     }
     if (!place(floating, to: to, before: selection) || at == null || floating == null) return;
     WoFloating now = floating;
-    for (int i = 0; i < 4; i++) {
+    WoFloating? before;
+    ({int page, int x, int y, int width, int height})? last;
+    // Whether the layout keeps it on the page there.
+    bool keptX = false;
+    bool keptY = false;
+    for (int i = 0; i < 5; i++) {
       final ({int page, int x, int y, int width, int height})? shown = _document.shownPicture;
       if (shown == null || shown.page != at.page || shown.x == at.x && shown.y == at.y) return;
-      now = now.copyWith(
-          x: shown.x == at.x ? null : (now.horizontalAlign == null ? now.x : 0) + at.x - shown.x,
-          y: shown.y == at.y ? null : (now.verticalAlign == null ? now.y : 0) + at.y - shown.y);
+      // no further than where it stopped
+      final bool stoppedX = !keptX && last != null && shown.x != at.x && shown.x == last.x;
+      final bool stoppedY = !keptY && last != null && shown.y != at.y && shown.y == last.y;
+      keptX = keptX || stoppedX;
+      keptY = keptY || stoppedY;
+      final WoFloating next = now.copyWith(
+          x: stoppedX ? before!.x : (keptX || shown.x == at.x ? null : (now.horizontalAlign == null ? now.x : 0) + at.x - shown.x),
+          y: stoppedY ? before!.y : (keptY || shown.y == at.y ? null : (now.verticalAlign == null ? now.y : 0) + at.y - shown.y));
+      if (next == now) return;
+      before = now;
+      now = next;
+      last = shown;
       if (!place(now)) return;
     }
   }

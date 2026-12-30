@@ -107,6 +107,58 @@ class _CellTable extends _CellBlock {
   final _Table table;
 }
 
+// The floating objects attached to the text of a layout in a cell, by their
+// offsets: their places from the left edge of the text and the top of the
+// first line, the bottom of those with text around them, and these for the
+// next paragraphs, from the left edge of the cell and the top of its text.
+typedef _CellObjects = ({Map<int, ({int x, int y})> places, Map<int, int> bottoms, List<WoObstacle> obstacles});
+
+final Expando<_CellObjects> _objectsInCell = Expando<_CellObjects>();
+
+// The place in a cell of the paragraph that is laid out, for the floating
+// objects in it.
+class _InCell {
+  _InCell(this.marginLeft, this.marginRight);
+
+  final int marginLeft;
+  final int marginRight;
+
+  // The floating objects so far, from the left edge of the cell and the top
+  // of its text.
+  final List<WoObstacle> obstacles = <WoObstacle>[];
+
+  // The bottom of the blocks so far, and the format of the last paragraph.
+  int _bottom = 0;
+  WoParagraphFormat? _previous;
+
+  ({int after, int before}) _spacing(WoParagraphFormat format) {
+    final WoParagraphFormat? previous = _previous;
+    final bool same = previous != null && previous.styleId == format.styleId;
+    return (
+      after: previous == null || same && previous.contextualSpacing ? 0 : previous.spaceAfter,
+      before: same && format.contextualSpacing ? 0 : format.spaceBefore,
+    );
+  }
+
+  // The top of the text of the next paragraph, and the space above it that is
+  // its own.
+  ({int y, int space}) place(WoParagraphFormat format) {
+    final ({int after, int before}) spacing = _spacing(format);
+    return (y: _bottom + max(spacing.after, spacing.before), space: max(0, spacing.before - spacing.after));
+  }
+
+  // Adds a block of [height]: a paragraph with [format], or a table.
+  void add(int height, WoParagraphFormat? format) {
+    if (format == null) {
+      _bottom += _previous?.spaceAfter ?? 0;
+    } else {
+      _bottom = place(format).y;
+    }
+    _bottom += height;
+    _previous = format;
+  }
+}
+
 // ------------------------------------------------------------- positions
 
 // How far a cell has been placed: the next block, and the next line of it
@@ -204,6 +256,9 @@ class _TableLayouter {
 
   // The lines of a paragraph at a width.
   final WoParagraphLayout Function(WoParagraph, int) _layoutOf;
+
+  // Where the paragraph is that [_layoutOf] lays out now; null in notes.
+  _InCell? at;
 
   late final bool _modern = document.formats.compatibilityMode >= 15;
 
@@ -339,20 +394,28 @@ class _TableLayouter {
   }
 
   void _measureCell(_Cell c) {
-    c.height = _measureBlocks(c.cell.blocks, c.width - c.format.marginLeft - c.format.marginRight, c.blocks);
+    c.height = _measureBlocks(c.cell.blocks, c.width - c.format.marginLeft - c.format.marginRight, c.blocks,
+        cell: _InCell(c.format.marginLeft, c.format.marginRight));
   }
 
   // Lays out [content] in [width] and adds it to [blocks]; returns the
   // height of all.
-  int _measureBlocks(List<WoBlock> content, int width, List<_CellBlock> blocks, {bool nested = true}) {
+  int _measureBlocks(List<WoBlock> content, int width, List<_CellBlock> blocks, {bool nested = true, _InCell? cell}) {
     for (final WoBlock block in _flatBlocks(content)) {
       final _CellBlock? previous = blocks.lastOrNull;
       if (block is WoTable) {
         final _Table table = measure(block, width, nested: nested);
-        if (table.rows.isNotEmpty) blocks.add(_CellTable(table));
+        if (table.rows.isNotEmpty) {
+          blocks.add(_CellTable(table));
+          cell?.add(table.height, null);
+        }
       } else if (block is WoParagraph) {
+        at = cell;
         final _CellParagraph p = _CellParagraph(block, _layoutOf(block, width));
+        at = null;
         final WoParagraphFormat format = p.layout.format;
+        cell?.add(p.layout.height, format);
+        cell?.obstacles.addAll(_objectsInCell[p.layout]?.obstacles ?? const <WoObstacle>[]);
         p.before = format.spaceBefore;
         p.after = format.spaceAfter;
         if (previous is _CellParagraph && previous.layout.format.styleId == format.styleId) {
@@ -370,15 +433,21 @@ class _TableLayouter {
     }
     int height = 0;
     int after = 0;
+    int objects = 0; // the bottom of the floating objects
     for (final _CellBlock block in blocks) {
-      height += max(after, block.before) +
-          switch (block) {
-            _CellParagraph() => block.hidden ? 0 : block.layout.height,
-            _CellTable() => block.table.height,
-          };
+      height += max(after, block.before);
+      if (block is _CellParagraph && !forNotes) {
+        for (final int bottom in (_objectsInCell[block.layout]?.bottoms ?? const <int, int>{}).values) {
+          objects = max(objects, height + bottom);
+        }
+      }
+      height += switch (block) {
+        _CellParagraph() => block.hidden ? 0 : block.layout.height,
+        _CellTable() => block.table.height,
+      };
       after = block.after;
     }
-    return height + after;
+    return max(height + after, objects);
   }
 
   // Numbers the paragraphs of [table] in document order from [order];
@@ -457,6 +526,7 @@ class _TableLayouter {
     // for each block begun here: what was there before it
     final Map<int, ({int lines, int cells, int y})> marks = <int, ({int lines, int cells, int y})>{};
     int y = 0;
+    int objects = 0; // the bottom of the floating objects
     int i = from.block;
     int first = from.line;
     _TableAt? tableAt = from.table;
@@ -477,7 +547,7 @@ class _TableLayouter {
           part.add(cut.part, table.left, top);
           y = top + cut.part.height;
           if (!cut.done) {
-            part.height = y;
+            part.height = max(y, objects);
             return (part: part, at: _CellAt(i, 0, cut.at), done: false);
           }
           tableAt = null;
@@ -489,13 +559,32 @@ class _TableLayouter {
           if (count == 0 && lines.isNotEmpty) {
             return _blocked(blocks, from, i, part, marks, y, begun: begun, fresh: fresh);
           }
+          final Map<int, int> bottoms = _objectsInCell[block.layout]?.bottoms ?? const <int, int>{};
+          if (bottoms.isNotEmpty && !forNotes) {
+            int bottom = 0;
+            int lineTop = top;
+            for (int n = first; n < first + count; n++) {
+              lineTop += lines[n].skip;
+              for (final WoLayoutBox b in lines[n].boxes) {
+                final int? end = bottoms[b.start];
+                if (end != null) bottom = max(bottom, lineTop - lines[n].top + end);
+              }
+              lineTop += lines[n].height;
+            }
+            // an object goes to the next page with its paragraph
+            if (bottom > available && !atTop && !force) {
+              return _blocked(blocks, from, i, part, marks, y, begun: begun, fresh: fresh);
+            }
+            objects = max(objects, bottom);
+          }
           y = top;
           for (int n = first; n < first + count; n++) {
+            y += lines[n].skip;
             part.lines.add(_PartLine(block, lines[n], 0, y));
             y += lines[n].height;
           }
           if (first + count < lines.length) {
-            part.height = y;
+            part.height = max(y, objects);
             return (part: part, at: _CellAt(i, first + count, null), done: false);
           }
           first = 0;
@@ -503,7 +592,7 @@ class _TableLayouter {
       }
       i++;
     }
-    part.height = y;
+    part.height = max(y, objects);
     return (part: part, at: _CellAt(i, 0, null), done: true);
   }
 
@@ -517,7 +606,7 @@ class _TableLayouter {
     int fit = 0;
     int height = 0;
     while (fit < rest) {
-      height += lines[first + fit].height;
+      height += lines[first + fit].skip + lines[first + fit].height;
       if (height + (fit + 1 == rest && _afterFits ? p.after : 0) > available) break;
       fit++;
     }

@@ -207,7 +207,7 @@ abstract interface class WoMainCommandHost {
   void alignPicture(String to);
 
   /// Puts the selected picture, which floats, in front of ([forward]) or behind
-  /// the next object that it overlaps, or with [all] all of them.
+  /// the next object, or with [all] all of them.
   void orderPicture({required bool forward, required bool all});
 
   /// Gives the selected picture another size, in twips; with [x] and [y]
@@ -1469,7 +1469,7 @@ class _MainCommandFactory {
               id: id,
               label: label,
               icon: id,
-              codec: WoStringParamCodec('to', description: 'step (past the next object that it overlaps) or $all (past all)'),
+              codec: WoStringParamCodec('to', description: 'step (past the next object) or $all (past all)'),
               execute: (String to) {
                 if (to != 'step' && to != all) throw WoCommandException('$id: "to" is step or $all');
                 host.orderPicture(forward: forward, all: to == all);

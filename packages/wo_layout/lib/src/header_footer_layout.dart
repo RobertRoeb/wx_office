@@ -176,12 +176,12 @@ class _HeaderFooterLayouter {
   // The header or footer with its top at [top].
   WoPlacedContent _layoutAt(_StoryPart part, _StoryKey key, int top) {
     WoParagraphLayout layoutOf(WoParagraph paragraph, int width,
-        {bool inTable = false, List<WoObstacle> obstacles = const <WoObstacle>[]}) {
+        {bool inTable = false, List<WoObstacle> obstacles = const <WoObstacle>[], int space = 0}) {
       if (obstacles.isNotEmpty) {
         return woLayoutDocumentParagraph(document, paragraph, width,
             pageNumbers: paragraph.fields.any((WoField f) => f.isPageNumber) ? key.numbers : null,
             previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next,
-            showRevisions: showRevisions, obstacles: obstacles);
+            showRevisions: showRevisions, obstacles: obstacles, space: space);
       }
       if (part.fields.isEmpty || !paragraph.fields.any((WoField f) => f.isPageNumber)) {
         return _plainLayoutOf(paragraph, width, inTable: inTable);
@@ -219,22 +219,39 @@ class _HeaderFooterLayouter {
         y += max(space.after, space.before);
         final _PageBox? page = key.page;
         final _Column column = (x: key.left, width: key.width);
+        final Map<int, WoPlacedFloat> floats = <int, WoPlacedFloat>{};
         if (page != null) {
-          final List<WoObstacle> around = _obstaclesAt(<_Obstacle>[
-            for (final WoPlacedFloat f in content.floats) ?f._obstacle,
-            for (final WoLayoutBox box in layout.floating) ?_placeFloat(block, box, page, column, top: top + y)._obstacle,
-          ], key.left, top + y);
-          if (around.isNotEmpty) layout = layoutOf(block, key.width, obstacles: around);
+          final int own = max(space.after, space.before) - space.after;
+          final WoParagraphLayout plain = layout;
+          final List<_Obstacle> all = <_Obstacle>[for (final WoPlacedFloat f in content.floats) ?f._obstacle];
+          void goAround() {
+            final List<WoObstacle> around = _obstaclesAt(all, key.left, top + y, space: own);
+            if (around.isNotEmpty) layout = layoutOf(block, key.width, obstacles: around, space: own);
+          }
+
+          goAround();
+          for (final WoLayoutBox box in plain.floating) {
+            final ({int character, int lineBottom, int lineTop, int top})? line = _lineOf(layout, box, top + y, space: own);
+            if (line == null) continue;
+            final WoPlacedFloat float = _placeFloat(block, box, page, column,
+                top: line.top, lineTop: line.lineTop, character: key.left + line.character,
+                // (measured: only before Word 2013)
+                keep: document.formats.compatibilityMode >= 15 ? _Keep.free : _Keep.onPage);
+            floats[box.start] = float;
+            final _Obstacle? obstacle = float._obstacle;
+            if (obstacle == null) continue;
+            all.add(obstacle);
+            goAround();
+          }
         }
-        final int first = top + y;
         for (final WoLayoutLine line in layout.lines) {
           y += line.skip;
           final WoPlacedLine placed = WoPlacedLine._(block, layout, line, key.left, top + y);
           content.lines.add(placed);
           for (final WoLayoutBox box in page == null ? const <WoLayoutBox>[] : line.boxes) {
             if (box.isDeleted || !(box.object?.isFloating ?? false)) continue;
-            content.floats.add(_placeFloat(block, box, page!, column,
-                top: first, lineTop: top + y, character: key.left + box.x));
+            final WoPlacedFloat? float = floats[box.start];
+            if (float != null) content.floats.add(float._withBox(box));
           }
           y += line.height;
         }

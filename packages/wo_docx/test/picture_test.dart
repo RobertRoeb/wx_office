@@ -310,13 +310,26 @@ void _placeTests() {
     d.apply(WoPlacePicture(d.paragraphs.first, 1, place.copyWith(wrap: WoWrap.tight)));
     final WoDocxPackage package = WoDocxPackage.read(d.save());
     package.setBytes('word/document.xml', utf8.encode(utf8.decode(package.bytesOf('word/document.xml')!)
-        .replaceFirst('<wp:lineTo x="0" y="21600"/>', '<wp:lineTo x="7" y="21600"/>')
+        .replaceFirst('<wp:lineTo x="0" y="21600"/>', '<wp:lineTo x="700" y="21600"/>')
         .replaceFirst(' simplePos=', ' xmlns:q="urn:q" q:id="5" simplePos=')
         .replaceFirst('locked="0"', 'locked="1"')));
     final WoDocument e = WoDocument.read(package.save());
     e.apply(WoPlacePicture(e.paragraphs.first, 1, floating(e)!.copyWith(y: 77)));
     expect(floating(e)!.y, 77);
-    expect(xmlOf(e), allOf(contains('x="7"'), contains('q:id="5"'), contains('locked="1"')));
+    expect(xmlOf(e), allOf(contains('x="700"'), contains('q:id="5"'), contains('locked="1"')));
+    // the text goes around the outline; one of the whole picture is none
+    const List<({int x, int y})> outline = <({int x, int y})>[(x: 0, y: 0), (x: 700, y: 21600), (x: 21600, y: 21600), (x: 21600, y: 0)];
+    expect(floating(d)!.outline, isNull);
+    expect(floating(e)!.outline, outline);
+    // it stays with another distance, and in copies
+    e.apply(WoPlacePicture(e.paragraphs.first, 1, floating(e)!.copyWith(wrap: WoWrap.through, distances: (left: 1, top: 2, right: 3, bottom: 4))));
+    expect(floating(WoDocument.read(e.save()))!.outline, outline);
+    final WoParagraph p = e.paragraphs.first;
+    final WoFragment f = WoFragment.fromXml(e.copyFragment((paragraph: p, offset: 0), (paragraph: p, offset: 3)).toXml());
+    final WoDocument to = WoDocument.blank();
+    to.apply(WoInsertFragment(to.paragraphs.first, 0, f));
+    expect(floating(to), floating(e));
+    expect(floating(e)!.copyWith(wrap: WoWrap.square).outline, isNull);
   });
 
   test('attached to another paragraph', () {

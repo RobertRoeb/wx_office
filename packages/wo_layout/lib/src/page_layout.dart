@@ -124,7 +124,8 @@ class WoPlacedContent {
   }
 
   // Places the objects attached to the text of [placed], a line in a table
-  // cell: whatever they count from, it is the text area of the cell.
+  // cell, where its layout has them ([_Layouter._layoutInCell]). In headers
+  // and footers: whatever they count from, it is the text area of the cell.
   void _addFloatsInCell(WoPlacedLine placed) {
     final int width = placed.layout.width;
     final int top = placed.y - placed.line.top;
@@ -132,8 +133,11 @@ class WoPlacedContent {
       width: placed.x + width, height: 1 << 30, left: placed.x, right: placed.x + width, top: top, bottom: top, isOdd: true);
     for (final WoLayoutBox box in placed.line.boxes) {
       if (box.isDeleted || !(box.object?.isFloating ?? false)) continue;
-      floats.add(_placeFloat(placed.paragraph, box, cell, (x: placed.x, width: width),
-          top: top, lineTop: placed.y, character: placed.x + box.x));
+      final ({int x, int y})? place = _objectsInCell[placed.layout]?.places[box.start];
+      floats.add(place != null
+          ? WoPlacedFloat._(placed.paragraph, box, placed.x + place.x, top + place.y, box.object!.width ?? 0, box.object!.height ?? 0)
+          : _placeFloat(placed.paragraph, box, cell, (x: placed.x, width: width),
+              top: top, lineTop: placed.y, character: placed.x + box.x));
     }
   }
 
@@ -435,13 +439,19 @@ const int _defaultMargin = 1440;
 ///   after the text of the document or section, see [WoNoteSettings].
 ///
 /// - Floating objects stand where [WoFloating] says, on the page of the line
-///   that they are attached to; in a table cell they count from its text area.
-///   Text goes around them ([woLayoutParagraph]): the lines from their
-///   paragraph on, and with a place that does not depend on the text those
-///   before it, too. Those of headers and footers push the body text away,
-///   too. Tables start below an object that is in their way; in table cells
-///   only the paragraph with the object goes around it. (These rules are
-///   known from Word, but not measured.)
+///   that they are attached to; in a table cell they count from the cell.
+///   Text goes around them ([woLayoutParagraph]), also the text before their
+///   paragraph if they reach into it; they stay where they were found then.
+///   Those of headers and footers push the body text away, too. Tables start
+///   below an object that is in their way.
+///
+///   A paragraph counts from the top of its space before. An object that moves
+///   with the text and has text around it stays on the page and, since Word
+///   2013, between the margins above and below; if it does not fit there below
+///   the line that it is attached to, that line goes to the next page. In a table
+///   cell it stays in the cell, and the row becomes high enough for it. An
+///   object in front of or behind the text stays where it is, also partly
+///   outside the page. (All this is measured in Word.)
 WoDocumentLayout woLayoutDocument(WoDocument document, {WoHyphenation? hyphenation, bool showRevisions = false}) {
   final WoLayoutJob job = WoLayoutJob(document, hyphenation: hyphenation, showRevisions: showRevisions);
   while (!job.step(1 << 30)) {}
@@ -690,7 +700,9 @@ class _Paginator {
     return _layouts[key] ??= old != null &&
             old.label == document.listLabel(paragraph)?.text &&
             _sameMarks(old.noteMarks, noteMarks) &&
-            old.frame == _frameOf(paragraph, old)
+            old.frame == _frameOf(paragraph, old) &&
+            // (beside the objects of other paragraphs in the cell)
+            !(inTable && (old.isWrapped || old.floating.isNotEmpty || (_tables.at?.obstacles.isNotEmpty ?? false)))
         ? old
         : inTable
             ? _layoutInCell(paragraph, width, noteMarks)
@@ -699,28 +711,65 @@ class _Paginator {
                 previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next);
   }
 
-  // A paragraph in a table cell or a note: around its own objects.
+  // A paragraph in a table cell or a note: around its own objects and those
+  // of the paragraphs before it in the cell.
+  //
+  // Measured in Word: an object counts from the cell (`page`, with its
+  // margins), or from its text area, across; down from the top of the text of
+  // the cell or from the paragraph. One with text around it stays in the
+  // cell, and the row becomes as high as it needs, in Word 2013 and later
+  // with the distance below it.
   WoParagraphLayout _layoutInCell(WoParagraph paragraph, int width, Map<int, String> noteMarks) {
-    WoParagraphLayout layOut(List<WoObstacle> obstacles) => woLayoutDocumentParagraph(document, paragraph, width,
+    final _InCell? at = _tables.at;
+    WoParagraphLayout layOut(List<WoObstacle> obstacles, int space) => woLayoutDocumentParagraph(
+        document, paragraph, width,
         hyphenation: hyphenation, inTable: true, noteMarks: noteMarks, showRevisions: showRevisions,
-        previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next, obstacles: obstacles);
-    final WoParagraphLayout plain = layOut(const <WoObstacle>[]);
-    if (plain.floating.isEmpty) return plain;
-    final _PageBox cell = (width: width, height: 1 << 30, left: 0, right: width, top: 0, bottom: 0, isOdd: true);
-    final List<WoObstacle> obstacles = <WoObstacle>[
-      for (final WoLayoutBox box in plain.floating)
-        ?_placeFloat(paragraph, box, cell, (x: 0, width: width), top: 0)._obstacle,
-    ];
-    return obstacles.isEmpty ? plain : layOut(obstacles);
+        previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next,
+        obstacles: obstacles, space: space);
+    WoParagraphLayout layout = layOut(const <WoObstacle>[], 0);
+    if (layout.floating.isEmpty && (at == null || at.obstacles.isEmpty)) return layout;
+    final ({int y, int space}) place = at?.place(layout.format) ?? (y: 0, space: 0);
+    final int marginLeft = at?.marginLeft ?? 0;
+    final int cellWidth = marginLeft + width + (at?.marginRight ?? 0);
+    final _PageBox cell =
+        (width: cellWidth, height: 0, left: marginLeft, right: marginLeft + width, top: 0, bottom: 0, isOdd: true);
+    final List<_Obstacle> all = <_Obstacle>[...?at?.obstacles];
+    final int before = all.length;
+    void goAround() {
+      final List<WoObstacle> obstacles = _obstaclesAt(all, marginLeft, place.y, space: place.space);
+      if (layout.isWrapped || !_areBeside(obstacles, width, layout.height)) layout = layOut(obstacles, place.space);
+    }
+
+    goAround();
+    final Map<int, ({int x, int y})> places = <int, ({int x, int y})>{};
+    final Map<int, int> bottoms = <int, int>{};
+    for (final WoLayoutBox box in layout.floating) {
+      final ({int character, int lineBottom, int lineTop, int top}) line = _lineOf(layout, box, place.y, space: place.space)!;
+      final WoPlacedFloat float = _placeFloat(paragraph, box, cell, (x: marginLeft, width: width),
+          top: line.top, lineTop: line.lineTop, character: marginLeft + line.character, keep: _Keep.inCell);
+      places[box.start] = (x: float.x - marginLeft, y: float.y - place.y);
+      final _Obstacle? obstacle = float._obstacle;
+      if (obstacle == null) continue;
+      bottoms[box.start] = float.y + float.height - place.y +
+          (document.formats.compatibilityMode >= 15 ? float.floating.distances.bottom : 0);
+      all.add(obstacle);
+      goAround();
+    }
+    if (places.isNotEmpty) {
+      _objectsInCell[layout] = (places: places, bottoms: bottoms, obstacles: all.sublist(before));
+    }
+    return layout;
   }
 
   // ---- floating objects
 
   // The parts of the page that the text leaves free: for the objects placed
-  // so far, and for those further down whose place does not depend on the
-  // text, once they have been found ([_early]).
+  // so far, and for those further down that reach into the text before
+  // text, once they have been found ([_early]). (Measured in Word: an object
+  // attached to a paragraph, too, stays where it was found, also if the text
+  // goes further down because of it.)
   final List<_Obstacle> _obstacles = <_Obstacle>[];
-  final Map<_FloatKey, _Obstacle> _early = <_FloatKey, _Obstacle>{};
+  final Map<_FloatKey, WoPlacedFloat> _early = <_FloatKey, WoPlacedFloat>{};
 
   // Those that would go to the next page if the text before went around them.
   final Set<_FloatKey> _notEarly = <_FloatKey>{};
@@ -731,7 +780,8 @@ class _Paginator {
   // Whether a block is being placed: only then [_Again] may be thrown.
   bool _placing = false;
 
-  Iterable<_Obstacle> get _allObstacles => _obstacles.followedBy(_early.values);
+  Iterable<_Obstacle> get _allObstacles => 
+      _obstacles.followedBy(<_Obstacle>[for (final WoPlacedFloat f in _early.values) ?f._obstacle]);
 
   Never _arrangeAgain() {
     final int item = _regionAgain!();
@@ -749,13 +799,13 @@ class _Paginator {
     final _FloatKey key = (float.paragraph, float.box.start);
     if (o == null || _early.containsKey(key)) return;
     _obstacles.add(o);
-    if (float.floating.movesWithText || _regionAgain == null || _notEarly.contains(key)) return;
+    if (_regionAgain == null || _notEarly.contains(key)) return;
     final bool covers = _page.lines.any((WoPlacedLine l) =>
         l.order != order &&
         l.y < o.bottom && l.y + l.line.height > o.top &&
         l.x < o.right && l.x + l.layout.width > o.left);
     if (!covers) return;
-    _early[key] = o;
+    _early[key] = float;
     _arrangeAgain();
   }
 
@@ -1446,6 +1496,14 @@ class _Paginator {
     return _column == 0 ? max(spacing.after, spacing.before) : format.spaceBefore;
   }
 
+  // The part of [_spaceAbove] that belongs to the paragraph: what its space
+  // before has more than the space after the text before.
+  int _ownSpace(WoParagraphFormat format) {
+    final int space = _spaceAbove(format);
+    if (!_columnIsEmpty || !_onTop && _column == 0) return space - min(space, _spacing(format).after);
+    return space;
+  }
+
   void _paragraph(_ParagraphItem item, _Items items, int index) {
     _position = (item: index, line: 0, at: null, rest: null);
     final List<WoNoteReference> references = _footnotesOf(item.paragraph);
@@ -1516,16 +1574,18 @@ class _Paginator {
         _kept = max(_kept, _y + needed);
       }
     }
+    final int own = min(space, _ownSpace(format));
     _y += space;
-    _placeLines(item, index);
+    _placeLines(item, index, space: own);
     // The space after is added when the next block starts, so that
     // contextual spacing can drop it.
     _previous = format;
   }
 
   // Places the lines of [item]; [itemIndex] is its place in the items.
-  // [rest]: some are placed already, it goes on with the line [line] of that.
-  void _placeLines(_ParagraphItem item, int itemIndex, {int line = 0, _Rest? rest}) {
+  // [space]: of the paragraph, above its first line. [rest]: some are placed
+  // already, it goes on with the line [line] of that.
+  void _placeLines(_ParagraphItem item, int itemIndex, {int space = 0, int line = 0, _Rest? rest}) {
     final int order = rest != null ? _order - 1 : _order++;
     _split = rest != null;
     final WoParagraph paragraph = item.paragraph;
@@ -1554,34 +1614,63 @@ class _Paginator {
     final Set<int> later = <int>{};
 
     // Lays the lines from [index] on out again if there are floating objects
-    // beside them in the current column.
-    void arrange() {
-      final int from = index > 0 ? _offsetOf(lines, index, start) : start;
-      own = <int, WoPlacedFloat>{
-        for (final WoLayoutBox box in item.layout.floating)
-          if (box.start >= from && !later.contains(box.start))
-            box.start: _placeFloat(paragraph, box, _page._box, (x: _left, width: _width), top: _y),
-      };
-      final List<WoObstacle> obstacles = _inEndnotes
-          ? const <WoObstacle>[]
-          : _obstaclesAt(<_Obstacle>[
-              ..._allObstacles,
-              for (final MapEntry<int, WoPlacedFloat> e in own.entries)
-                if (!_early.containsKey((paragraph, e.key))) ?e.value._obstacle,
-            ], _left, _y);
+    // beside them in the current column: [obstacles].
+    void goAround(Iterable<_Obstacle> all) {
+      final int above = index > 0 || start > 0 ? 0 : space;
+      final List<WoObstacle> obstacles =
+          _inEndnotes ? const <WoObstacle>[] : _obstaclesAt(all, _left, _y, space: above);
       if (!layout.isWrapped) {
         final int height = lines.isEmpty ? 0 : layout.height - lines[min(index, lines.length - 1)].top;
-        if (obstacles.every((WoObstacle o) => o.top >= height || o.right <= 0 || o.left >= _width)) return;
+        if (_areBeside(obstacles, _width, height)) return;
       }
-      start = from;
+      start = index > 0 ? _offsetOf(lines, index, start) : start;
       if (index > 0 && references.any((WoNoteReference r) => r.isNumberedByPage)) {
         _numberByPage(paragraph, references, from: start);
       }
       layout = woLayoutDocumentParagraph(document, paragraph, _width,
           hyphenation: hyphenation, noteMarks: _pageMarks[paragraph], from: start, showRevisions: showRevisions,
-          previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next, obstacles: obstacles);
+          previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next,
+          obstacles: obstacles, space: above);
       lines = layout.lines;
       index = 0;
+    }
+
+    // The same with the objects of the text from [index] on. Each one is
+    // where the lines around those before it have it, and it stays there.
+    void arrange() {
+      final int from = index > 0 ? _offsetOf(lines, index, start) : start;
+      final int above = from > 0 ? 0 : space;
+      own = <int, WoPlacedFloat>{};
+      final List<_Obstacle> all = _allObstacles.toList();
+      goAround(all);
+      for (final WoLayoutBox box in item.layout.floating) {
+        if (box.start < from || later.contains(box.start)) continue;
+        final WoPlacedFloat? early = _early[(paragraph, box.start)];
+        if (early != null) {
+          own[box.start] = early;
+          continue;
+        }
+        final ({int character, int lineBottom, int lineTop, int top})? line =
+            _lineOf(layout, box, _y, first: index, space: above);
+        if (line == null) continue;
+        WoPlacedFloat place(_Keep keep) => _placeFloat(paragraph, box, _page._box, (x: _left, width: _width),
+            top: line.top, lineTop: line.lineTop, character: _left + line.character, keep: keep);
+        final bool word2013 = document.formats.compatibilityMode >= 15;
+        final WoPlacedFloat float = place(word2013 ? _Keep.inText : _Keep.onPage);
+        // Since Word 2013 an object goes to the next page with its line if it
+        // would be moved up into that line, or above it (measured).
+        final bool first = line.lineTop <= _y;
+        if (word2013 && float.y < line.lineBottom && line.lineBottom <= _bottom && !(first && _fresh) &&
+            place(_Keep.free).y > float.y) {
+          later.add(box.start);
+          continue;
+        }
+        own[box.start] = float;
+        final _Obstacle? obstacle = float._obstacle;
+        if (obstacle == null) continue;
+        all.add(obstacle);
+        goAround(all);
+      }
     }
 
     // Goes on with the line [index] in the current column.
@@ -1617,6 +1706,7 @@ class _Paginator {
       List<WoNoteReference> before = const <WoNoteReference>[];
       while (index + fit < lines.length) {
         final WoLayoutLine line = lines[index + fit];
+        if (later.isNotEmpty && line.boxes.any((WoLayoutBox b) => b.object != null && later.contains(b.start))) break;
         final List<WoNoteReference> own = _referencesIn(line, references);
         bool split = false;
         if (own.isEmpty) {
@@ -1661,7 +1751,10 @@ class _Paginator {
           final bool begun = index > 0 || start > 0;
           if (begun) _previous = null;
           _next(flowed: true);
-          if (!begun) _y += _spaceAbove(item.format);
+          if (!begun) {
+            space = _ownSpace(item.format);
+            _y += _spaceAbove(item.format);
+          }
           goOn();
           continue;
         }
@@ -1684,7 +1777,6 @@ class _Paginator {
         }
       }
       final List<(WoNoteReference, String)> ownNotes = <(WoNoteReference, String)>[];
-      final int top = _y;
       int end = _y;
       for (int n = 0; n < count; n++) {
         final WoLayoutLine line = lines[index + n];
@@ -1698,10 +1790,7 @@ class _Paginator {
         if (own.isNotEmpty) {
           for (final WoLayoutBox box in line.boxes) {
             if (!own.containsKey(box.start) || !(box.object?.isFloating ?? false) || box.isDeleted) continue;
-            _addFloat(
-                _placeFloat(paragraph, box, _page._box, (x: _left, width: _width),
-                    top: top, lineTop: _y, character: _left + box.x),
-                order);
+            _addFloat(own[box.start]!._withBox(box), order);
           }
         }
         _y += line.height;

@@ -56,6 +56,7 @@ final class WoFloating {
     this.behindText = false,
     this.distances = (left: 0, top: 0, right: 0, bottom: 0),
     this.zOrder = 0,
+    this.outline,
   });
 
   /// What the horizontal position counts from: `page`, `margin` (the text
@@ -96,6 +97,11 @@ final class WoFloating {
   /// The order in which objects are drawn: a larger one over a smaller one.
   final int zOrder;
 
+  /// The corners of the shape that the text goes around ([WoWrap.tight],
+  /// [WoWrap.through]), in 1/21600 of the width and height of the object, on
+  /// or outside its edges; null for the whole object.
+  final List<({int x, int y})>? outline;
+
   /// The same with other values. Another position or area ([horizontalFrom],
   /// [x], [verticalFrom], [y]) replaces the alignment in that direction, if
   /// there is no new one.
@@ -124,6 +130,7 @@ final class WoFloating {
         behindText: behindText ?? this.behindText,
         distances: distances ?? this.distances,
         zOrder: zOrder ?? this.zOrder,
+        outline: wrap == null || wrap == WoWrap.tight || wrap == WoWrap.through ? outline : null,
       );
 
   /// Whether the object moves up and down with the text it is attached to.
@@ -142,11 +149,12 @@ final class WoFloating {
       other.wrapSide == wrapSide &&
       other.behindText == behindText &&
       other.distances == distances &&
-      other.zOrder == zOrder;
+      other.zOrder == zOrder &&
+      _outlineText(other.outline) == _outlineText(outline);
 
   @override
   int get hashCode => Object.hash(horizontalFrom, horizontalAlign, x, verticalFrom, verticalAlign, y, wrap, wrapSide,
-      behindText, distances, zOrder);
+      behindText, distances, zOrder, _outlineText(outline));
 
   // A `wp:anchor` with this place; [height] is its `relativeHeight` if
   // [zOrder] is 0.
@@ -154,8 +162,12 @@ final class WoFloating {
     String position(String name, String from, String? align, int offset) =>
         '<wp:$name relativeFrom="$from">${align != null ? '<wp:align>$align</wp:align>' : '<wp:posOffset>${offset * _emuPerTwip}</wp:posOffset>'}</wp:$name>';
     final String side = switch (wrapSide) { WoWrapSide.both => 'bothSides', _ => wrapSide.name };
-    const String outline = '<wp:wrapPolygon edited="0"><wp:start x="0" y="0"/><wp:lineTo x="0" y="21600"/>'
-        '<wp:lineTo x="21600" y="21600"/><wp:lineTo x="21600" y="0"/><wp:lineTo x="0" y="0"/></wp:wrapPolygon>';
+    final List<({int x, int y})> corners = this.outline ?? _whole;
+    final StringBuffer outline = StringBuffer('<wp:wrapPolygon edited="0">');
+    for (int i = 0; i < corners.length; i++) {
+      outline.write('<wp:${i == 0 ? 'start' : 'lineTo'} x="${corners[i].x}" y="${corners[i].y}"/>');
+    }
+    outline.write('<wp:lineTo x="${corners.first.x}" y="${corners.first.y}"/></wp:wrapPolygon>');
     return XmlDocument.parse('<wp:anchor xmlns:wp="${WoRun._nsWp}" distT="${distances.top * _emuPerTwip}" '
             'distB="${distances.bottom * _emuPerTwip}" distL="${distances.left * _emuPerTwip}" distR="${distances.right * _emuPerTwip}" '
             'simplePos="0" relativeHeight="${zOrder > 0 ? zOrder : height}" behindDoc="${behindText ? 1 : 0}" '
@@ -172,17 +184,45 @@ final class WoFloating {
         .rootElement;
   }
 
+  // The outline of the whole object.
+  static const List<({int x, int y})> _whole = <({int x, int y})>[
+    (x: 0, y: 0), (x: 0, y: 21600), (x: 21600, y: 21600), (x: 21600, y: 0), //
+  ];
+
+  // The outline with these [corners], null if it is none or that of the whole
+  // object.
+  static List<({int x, int y})>? _outlineOf(Iterable<({int x, int y})> corners) {
+    final List<({int x, int y})> result = <({int x, int y})>[];
+    for (final ({int x, int y}) c in corners) {
+      if (result.isEmpty || result.last != c) result.add(c);
+    }
+    if (result.length > 1 && result.first == result.last) result.removeLast();
+    if (result.length < 3 || result.length == 4 && result.toSet().containsAll(_whole)) return null;
+    return List<({int x, int y})>.unmodifiable(result);
+  }
+
+  static String _outlineText(List<({int x, int y})>? outline) =>
+      outline == null ? '' : outline.map((({int x, int y}) c) => '${c.x} ${c.y}').join(' ');
+
+  static List<({int x, int y})>? _outlineOfText(String? text) {
+    final List<int> numbers = <int>[for (final RegExpMatch m in RegExp(r'-?\d{1,7}').allMatches(text ?? '')) int.parse(m[0]!)];
+    return _outlineOf(<({int x, int y})>[
+      for (int i = 0; i + 1 < numbers.length; i += 2) (x: numbers[i], y: numbers[i + 1]),
+    ]);
+  }
+
   // The place as text, for the pictures of a fragment.
   String get _asText => <Object>[
         horizontalFrom, horizontalAlign ?? '', x, verticalFrom, verticalAlign ?? '', y, //
         wrap.name, wrapSide.name, behindText ? 1 : 0, //
-        distances.left, distances.top, distances.right, distances.bottom, zOrder,
+        distances.left, distances.top, distances.right, distances.bottom, zOrder, //
+        if (outline != null) _outlineText(outline),
       ].join(',');
 
   static final RegExp _textForm = RegExp(r'^(page|margin|column|character|(?:left|right|inside|outside)Margin),'
       r'(|left|center|right|inside|outside),(-?\d{1,6}),'
       r'(page|margin|paragraph|line|(?:top|bottom|inside|outside)Margin),(|top|center|bottom|inside|outside),(-?\d{1,6}),'
-      r'([a-zA-Z]+),([a-z]+),([01]),(\d{1,5}),(\d{1,5}),(\d{1,5}),(\d{1,5}),(-?\d{1,10})$');
+      r'([a-zA-Z]+),([a-z]+),([01]),(\d{1,5}),(\d{1,5}),(\d{1,5}),(\d{1,5}),(-?\d{1,10})(?:,([-\d ]{1,20000}))?$');
 
   // The reverse of [_asText]; null if [text] is none.
   static WoFloating? _ofText(String text) {
@@ -204,6 +244,7 @@ final class WoFloating {
       behindText: number(9) == 1,
       distances: (left: number(10), top: number(11), right: number(12), bottom: number(13)),
       zOrder: number(14),
+      outline: _outlineOfText(m.group(15)),
     );
   }
 
@@ -260,6 +301,13 @@ final class WoFloating {
       behindText: wrap == WoWrap.none && flag('behindDoc'),
       distances: (left: distance('distL'), top: distance('distT'), right: distance('distR'), bottom: distance('distB')),
       zOrder: _int(anchor.getAttribute('relativeHeight')) ?? 0,
+      outline: wrap != WoWrap.tight && wrap != WoWrap.through
+          ? null
+          : _outlineOf(<({int x, int y})>[
+              for (final XmlElement e in wrapping!.childElements.where((XmlElement e) => e.name.local == 'wrapPolygon').take(1))
+                for (final XmlElement c in e.childElements)
+                  (x: _int(c.getAttribute('x')) ?? 0, y: _int(c.getAttribute('y')) ?? 0),
+            ]),
     );
   }
 
@@ -325,6 +373,7 @@ final class WoFloating {
       // Word counts from the same number in both forms, down from it behind
       // the text: 251659264 in a `wp:anchor` is -251657216 here
       zOrder: zIndex < 0 ? max(0, zIndex + _vmlBehind) : zIndex,
+      outline: wrap == WoWrap.tight || wrap == WoWrap.through ? _outlineOfText(shape.getAttribute('wrapcoords')) : null,
     );
   }
 }

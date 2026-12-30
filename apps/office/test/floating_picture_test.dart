@@ -169,10 +169,14 @@ void main() {
     run('picture.move', <String, Object?>{'x': 300, 'y': 200.5});
     await settle();
     expect((red().x, red().y), (6000, 4010));
-    // it stays on the page
+    // it stays on the page, with the text around it below the top margin
     run('picture.move', <String, Object?>{'x': 5000, 'y': -5});
     await settle();
-    expect((red().x + red().width, red().y), (woLayoutDocument(d).pages.first.width, 0));
+    expect((red().x + red().width, red().y), (woLayoutDocument(d).pages.first.width, 1440));
+    run('layout.wrap_text', <String, Object?>{'mode': 'front'});
+    run('picture.move', <String, Object?>{'x': 300, 'y': 0});
+    await settle();
+    expect(woLayoutDocument(d).pages.first.floats.map((WoPlacedFloat f) => (f.x, f.y)), contains((6000, 0)));
     while (history.canUndo) {
       _frame.commands.executeById('edit.undo');
     }
@@ -268,8 +272,11 @@ void main() {
     expect(order(), '1 2 0');
     await undo();
     await select(2);
-    await does('layout.send_backward', <String, Object?>{'to': 'step'}); // nothing below it
+    await does('layout.bring_forward', <String, Object?>{'to': 'step'}); // nothing in front of it
     expect(changes.canUndo, isFalse);
+    await does('layout.send_backward', <String, Object?>{'to': 'step'}); // also past one that does not overlap
+    expect(order(), '0 2 1');
+    await undo();
     await does('layout.send_backward', <String, Object?>{'to': 'back'});
     expect(order(), '2 0 1');
     await undo();

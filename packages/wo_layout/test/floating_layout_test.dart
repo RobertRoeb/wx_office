@@ -12,7 +12,7 @@ const String _w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const String _wp = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 const String _r = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-Uint8List _docx(String body, {String? header}) {
+Uint8List _docx(String body, {String? header, int? mode}) {
   final Archive archive = Archive();
   void add(String name, String text) => archive.addFile(ArchiveFile.string(name, text));
   add('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -23,9 +23,14 @@ Uint8List _docx(String body, {String? header}) {
       'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>');
   add('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       '<Relationship Id="rId1" Type="$woRelOfficeDocument" Target="word/document.xml"/></Relationships>');
+  add('word/_rels/document.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '${header == null ? '' : '<Relationship Id="rId1" Type="$_r/header" Target="header1.xml"/>'}'
+      '${mode == null ? '' : '<Relationship Id="rId2" Type="$_r/settings" Target="settings.xml"/>'}</Relationships>');
+  if (mode != null) {
+    add('word/settings.xml', '<w:settings xmlns:w="$_w"><w:compat><w:compatSetting w:name="compatibilityMode" '
+        'w:uri="http://schemas.microsoft.com/office/word" w:val="$mode"/></w:compat></w:settings>');
+  }
   if (header != null) {
-    add('word/_rels/document.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        '<Relationship Id="rId1" Type="$_r/header" Target="header1.xml"/></Relationships>');
     add('word/header1.xml', '<w:hdr xmlns:w="$_w" xmlns:wp="$_wp">$header</w:hdr>');
   }
   final String section = '<w:sectPr>${header == null ? '' : '<w:headerReference w:type="default" r:id="rId1"/>'}</w:sectPr>';
@@ -45,7 +50,8 @@ String _float(int x, int y, {String h = 'column', String v = 'paragraph', String
 String _p(String content, [String pPr = '']) => '<w:p><w:pPr>$pPr</w:pPr>$content</w:p>';
 String _text(int words) => '<w:r><w:t>${'word ' * words}</w:t></w:r>';
 
-WoDocumentLayout _layout(String body, {String? header}) => woLayoutDocument(WoDocument.read(_docx(body, header: header)));
+WoDocumentLayout _layout(String body, {String? header, int? mode}) =>
+    woLayoutDocument(WoDocument.read(_docx(body, header: header, mode: mode)));
 
 (int, int) _at(WoPlacedFloat f) => (f.x, f.y);
 
@@ -77,7 +83,7 @@ void main() {
     expect(_at(place(_float(0, 0, h: 'margin', v: 'margin', alignH: 'right', alignV: 'bottom', wrap: none))), (8800, 12400));
     expect(_at(place(_float(0, 0, h: 'page', v: 'page', alignH: 'center', alignV: 'center', wrap: none))), (5120, 6920));
     // not over the end of the page with the text
-    expect(_at(place(_float(0, 15000, wrap: none))), (1440, 13840));
+    expect(_at(place(_float(0, 15000, wrap: none))), (1440, second + 15000));
     // the first character of the paragraph
     expect(place(_float(50, 0, h: 'character', wrap: none)).x, 1490);
   });
@@ -121,8 +127,9 @@ void main() {
     expect(besideOf('<wp:wrapSquare wrapText="largest"/>'), <int>[5500, 5500]);
     expect(besideOf('<wp:wrapSquare wrapText="bothSides"/>', anchor: 'distL="63500" distR="63500"'), <int>[0, 5600]);
     expect(besideOf('<wp:wrapTight wrapText="bothSides"/>'), <int>[0, 5500]);
-    // less than an inch on the left
-    expect(besideOf('<wp:wrapSquare wrapText="bothSides"/>', x: 1000), <int>[3000, 3000]);
+    // less than a quarter of an inch on the left
+    expect(besideOf('<wp:wrapSquare wrapText="bothSides"/>', x: 1000), <int>[0, 3000]);
+    expect(besideOf('<wp:wrapSquare wrapText="bothSides"/>', x: 355), <int>[2355, 2355]);
   });
 
   test('top and bottom: the text goes on below', () {
@@ -202,7 +209,7 @@ void main() {
     for (final WoPlacedFloat f in page.floats) {
       expect(_covered(page, f), isFalse);
     }
-    final WoPage full = _layout(_p('${_float(0, 0, width: 9000)}${_text(50)}')).pages.first;
+    final WoPage full = _layout(_p('${_float(0, 0, width: 9005)}${_text(50)}')).pages.first;
     expect(full.lines.first.y, 1440 + 2000);
     expect(full.lines.first.line.skip, 2000);
   });
@@ -216,6 +223,156 @@ void main() {
     final WoPlacedFloat f = inside.floats.single;
     expect(f.x, inside.lines[1].x + 500);
     expect(_covered(inside, f), isFalse);
+  });
+
+  // The numbers of the tests below are those of Word.
+
+  test('the space before a paragraph belongs to it', () {
+    const String space = '<w:spacing w:before="400"/>';
+    final int second = _layout('${_p(_text(1))}${_p(_text(1))}').pages.first.lines[1].y;
+    WoPage page(int y, String wrap) =>
+        _layout('${_p(_text(1))}${_p('${_float(3500, y, wrap: wrap)}${_text(5)}', space)}').pages.first;
+    expect(page(0, '<wp:wrapNone/>').floats.single.y, second);
+    // below an object with its space
+    final WoPage below = page(0, '<wp:wrapTopAndBottom/>');
+    expect((below.floats.single.y, below.lines[1].y), (second, second + 2000 + 400));
+    // at the top of the page the paragraph after a break has none
+    expect(page(-300, '<wp:wrapNone/>').floats.single.y, second - 300);
+  });
+
+  test('the least room beside an object', () {
+    int first(int width) => _layout(_p('${_float(width, 0, width: 9360 - width)}'
+            '<w:r><w:rPr><w:sz w:val="8"/></w:rPr><w:t>I am a I a I a</w:t></w:r>'), mode: 15).pages.first.lines.first.line.skip;
+    expect(first(360), 0);
+    expect(first(355), 2000);
+    // before Word 2013 a word is broken where it does not fit
+    List<String> words(int mode) => <String>[
+          for (final WoPlacedLine l in _layout(_p('${_float(380, 0, width: 8980)}'
+              '<w:r><w:t>The quick brown</w:t></w:r>'), mode: mode).pages.first.lines)
+            for (final WoLayoutBox b in l.line.boxes)
+              if (b.kind == WoBoxKind.text) b.text,
+        ];
+    expect(words(15), <String>['The', 'quick', 'brown']);
+    expect(words(14).take(2), <String>['The', 'quic']);
+  });
+
+  test('at the end of the page', () {
+    // the paragraph with the object begins 1000 twips above the end of the text
+    String body(String wrap) => '${_p(_text(1), '<w:spacing w:line="11960" w:lineRule="exact"/>')}'
+        '${_p('${_float(3000, 0, wrap: wrap, height: 1500)}${_text(60)}')}';
+    const String square = '<wp:wrapSquare wrapText="bothSides"/>';
+    final WoDocumentLayout now = _layout(body(square), mode: 15);
+    expect(now.pages.first.floats, isEmpty);
+    expect(now.pages[1].floats.single.y, 1440);
+    expect(now.pages[1].lines.first.y, 1440);
+    final WoDocumentLayout before = _layout(body(square), mode: 14);
+    expect(before.pages.first.floats.single.y, 13400);
+    final WoDocumentLayout front = _layout(body('<wp:wrapNone/>'), mode: 15);
+    expect(front.pages.first.floats.single.y, 13400);
+
+    // one that would be moved up into its line goes on with that line
+    List<int> linesWith(int height) {
+      final WoDocumentLayout l = _layout('${_p(_text(1), '<w:spacing w:line="11560" w:lineRule="exact"/>')}'
+          '${_p('${_text(60)}${_float(7000, 1100, width: 1000, height: height)}${_text(60)}')}', mode: 15);
+      final int page = l.pages.indexWhere((WoPage p) => p.floats.isNotEmpty);
+      return <int>[page, l.pages[page].floats.single.y, _shown(l).split(' ').length];
+    }
+
+    expect(linesWith(400), <int>[0, 14000, 121]);
+    expect(linesWith(1300), <int>[1, 1440 + 1100, 121]);
+
+    // moved up as far as it goes
+    int down(String wrap, int mode) => _layout(_p('${_float(3000, 13000, wrap: wrap)}${_text(5)}'), mode: mode).pages.first.floats.single.y;
+    expect((down(square, 15), down(square, 14), down('<wp:wrapNone/>', 15)), (12400, 13840, 14440));
+    int up(String wrap, int mode) => _layout(_p('${_float(3000, -3000, wrap: wrap)}${_text(5)}'), mode: mode).pages.first.floats.single.y;
+    expect((up(square, 15), up(square, 14), up('<wp:wrapNone/>', 15)), (1440, 0, -1560));
+    // and on the page from left to right
+    int across(int x, String wrap, [String v = 'paragraph']) =>
+        _layout(_p('${_float(x, 0, wrap: wrap, v: v)}${_text(5)}'), mode: 15).pages.first.floats.single.x;
+    expect((across(-3000, square), across(10000, square), across(-1000, square)), (0, 10240, 440));
+    expect((across(-3000, '<wp:wrapNone/>'), across(-3000, square, 'page')), (-1560, -1560));
+  });
+
+  test('an object that reaches into the text before', () {
+    final WoDocumentLayout l = _layout('${_p(_text(60))}${_p('${_float(3000, -300, wrap: '<wp:wrapTopAndBottom/>')}${_text(20)}')}');
+    final WoDocumentLayout without = _layout('${_p(_text(60))}${_p(_text(20))}');
+    final WoPage page = l.pages.first;
+    final WoPlacedFloat f = page.floats.single;
+    final WoPlacedLine second = without.pages.first.lines.firstWhere((WoPlacedLine x) => x.order == 1);
+    expect(f.y, second.y - 300);
+    expect(_covered(page, f), isFalse);
+    // it stays there, though its paragraph is below it now
+    expect(page.lines.lastWhere((WoPlacedLine x) => x.order == 0).y, greaterThan(f.y));
+    expect(page.lines.last.y, greaterThan(f.y + 2000));
+    expect(_shown(l).split(' '), hasLength(80));
+  });
+
+  test('objects in a table cell', () {
+    WoPage page(String cell, {int mode = 15}) => _layout('<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>'
+        '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr>'
+        '<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p/></w:tc>'
+        '<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/><w:tcMar><w:top w:w="200" w:type="dxa"/><w:left w:w="300" w:type="dxa"/>'
+        '<w:bottom w:w="100" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>$cell</w:tc>'
+        '</w:tr></w:tbl><w:p/>', mode: mode).pages.first;
+    String float(int x, int y, {String v = 'paragraph', String h = 'column', String? alignH,
+            String wrap = '<wp:wrapSquare wrapText="bothSides"/>', String anchor = ''}) =>
+        _float(x, y, h: h, v: v, alignH: alignH, wrap: wrap, anchor: anchor, width: 1000, height: 900);
+    (int, int, int) place(WoPage p) => (p.floats.single.x - p.cells[1].x, p.floats.single.y - p.cells[1].y, p.cells[1].height);
+
+    // kept in the cell, which is high enough for it
+    expect(place(page(_p('${float(0, 0)}${_text(1)}'))), (300, 200, 1200));
+    expect(place(page(_p('${float(-500, 0)}${_text(1)}'))), (0, 200, 1200));
+    expect(place(page(_p('${float(3500, 0)}${_text(1)}'))), (3000, 200, 1200));
+    expect(place(page(_p('${float(0, -400)}${_text(1)}'))), (300, 200, 1200));
+    expect(place(page('${_p(_text(1))}${_p('${float(0, 400, v: 'page')}${_text(1)}')}')), (300, 600, 1600));
+    // with the distance below it since Word 2013
+    expect(place(page(_p('${float(0, 0, anchor: 'distB="127000"')}${_text(1)}'))), (300, 200, 1400));
+    expect(place(page(_p('${float(0, 0, anchor: 'distB="127000"')}${_text(1)}'), mode: 14)).$3, 1200);
+    // not in front of the text
+    const String none = '<wp:wrapNone/>';
+    final int low = page(_p(_text(1))).cells[1].height;
+    expect(place(page(_p('${float(-500, -400, wrap: none)}${_text(1)}'))), (-200, -200, low));
+    // `page` is the cell with its margins, from left to right
+    expect(place(page(_p('${float(0, 500, h: 'page', v: 'page', wrap: none)}${_text(1)}'))), (0, 700, low));
+    expect(place(page(_p('${float(0, 500, h: 'page', v: 'page', alignH: 'right', wrap: none)}${_text(1)}'))), (3000, 700, low));
+
+    // the paragraphs after it go around it
+    final WoPage three = page('${_p('${float(0, 0)}${_text(1)}')}${_p(_text(1))}${_p(_text(1))}');
+    expect(_covered(three, three.floats.single), isFalse);
+    expect(three.lines.where((WoPlacedLine l) => l.line.boxes.any((WoLayoutBox b) => b.x == 1000)), hasLength(3));
+  });
+
+  test('text along the outline of an object', () {
+    String polygon(List<(int, int)> corners) => '<wp:wrapPolygon>${<String>[
+          for (int i = 0; i < corners.length; i++) '<wp:${i == 0 ? 'start' : 'lineTo'} x="${corners[i].$1}" y="${corners[i].$2}"/>',
+        ].join()}</wp:wrapPolygon>';
+    WoPage page(String kind, List<(int, int)> corners, {int words = 200}) => _layout(
+        _p('${_float(3000, 0, wrap: '<wp:$kind wrapText="bothSides">${polygon(corners)}</wp:$kind>')}${_text(words)}'),
+        mode: 15).pages.first;
+    List<int> starts(WoPlacedLine l) {
+      final List<int> result = <int>[];
+      int end = -1000;
+      for (final WoLayoutBox b in l.line.boxes) {
+        if (b.kind != WoBoxKind.text) continue;
+        if (b.x > end + 150) result.add(b.x);
+        end = b.x + b.width;
+      }
+      return result;
+    }
+
+    // a triangle with its right side going down to the right: the widest part beside each line
+    final WoPage triangle = page('wrapTight', const <(int, int)>[(0, 0), (0, 21600), (21600, 21600)]);
+    for (final WoPlacedLine l in triangle.lines.take(7)) {
+      expect(starts(l), <Object>[0, closeTo(3000 + l.y + l.line.height - 1440, 2)]);
+    }
+    // a frame with a hole of 1200 x 1200 twips: text in it only with `through`
+    const List<(int, int)> frame = <(int, int)>[
+      (0, 0), (21600, 0), (21600, 21600), (0, 21600), (0, 4320), (4320, 4320), //
+      (4320, 17280), (17280, 17280), (17280, 4320), (0, 4320),
+    ];
+    expect(starts(page('wrapTight', frame).lines[3]), <int>[0, 5000]);
+    expect(starts(page('wrapThrough', frame).lines[3]), <int>[0, 3400, 5000]);
+    expect(starts(page('wrapThrough', frame).lines[0]), <int>[0, 5000]);
   });
 
   test('an object of the header pushes the body text away', () {

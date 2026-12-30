@@ -36,15 +36,32 @@ class WoPlacedFloat {
   _Obstacle? get _obstacle {
     final WoFloating f = floating;
     if (f.wrap == WoWrap.none) return null;
+    final List<({int x, int y})>? corners = f.wrap == WoWrap.tight || f.wrap == WoWrap.through ? f.outline : null;
+    final WoOutline? outline = corners == null
+        ? null
+        : WoOutline(<({int x, int y})>[
+            for (final ({int x, int y}) c in corners) (x: x + (width * c.x / 21600).round(), y: y + (height * c.y / 21600).round()),
+          ], f.distances);
+    final ({int left, int top, int right, int bottom}) edges = outline?.bounds ??
+        (
+          left: x - f.distances.left,
+          top: y - f.distances.top,
+          right: x + width + f.distances.right,
+          bottom: y + height + f.distances.bottom,
+        );
     return (
-      left: x - f.distances.left,
-      top: y - f.distances.top,
-      right: x + width + f.distances.right,
-      bottom: y + height + f.distances.bottom,
+      left: edges.left,
+      top: edges.top,
+      right: edges.right,
+      bottom: edges.bottom,
       wrap: f.wrap,
       side: f.wrapSide,
+      outline: outline,
     );
   }
+
+  // The same object with its box in another layout of the text.
+  WoPlacedFloat _withBox(WoLayoutBox box) => WoPlacedFloat._(paragraph, box, x, y, width, height);
 
   WoPlacedFloat _moved(int dy) => WoPlacedFloat._(paragraph, box, x, y + dy, width, height);
 }
@@ -56,14 +73,20 @@ typedef _Obstacle = WoObstacle;
 // the edges of the text area.
 typedef _PageBox = ({int width, int height, int left, int right, int top, int bottom, bool isOdd});
 
+// Where an object that moves with the text and has text around it is kept:
+// nowhere, on the page, on it and between the margins above and below, or in
+// its table cell.
+enum _Keep { free, onPage, inText, inCell }
+
 // The place of the floating object in [box] of [paragraph]. [column]: the
-// text area of the paragraph; [top]: that of its first line, [lineTop] of the
-// line with the object, [character] the x of the object in it.
+// text area of the paragraph; [top]: that of its first line with the space
+// before it, [lineTop] of the line with the object, [character] the x of the
+// object in it.
 //
-// An object that moves with the text stays on the page: at its end it is
-// moved up. (Known from Word, not measured.)
+// [keep]: where the object is moved to if it is partly outside (measured in
+// Word; one without text around it stays where it is).
 WoPlacedFloat _placeFloat(WoParagraph paragraph, WoLayoutBox box, _PageBox page, _Column column,
-    {required int top, int? lineTop, int? character}) {
+    {required int top, int? lineTop, int? character, _Keep keep = _Keep.free}) {
   final WoObject o = box.object!;
   final WoFloating f = o.floating!;
   final int width = o.width ?? 0;
@@ -112,17 +135,58 @@ WoPlacedFloat _placeFloat(WoParagraph paragraph, WoLayoutBox box, _PageBox page,
           'bottom' || 'outside' => below - h,
           _ => above + f.y,
         };
-  if (f.movesWithText) y = max(0, min(y, page.height - h));
+  if (f.movesWithText && f.wrap != WoWrap.none && keep != _Keep.free) {
+    x = max(0, min(x, page.width - w));
+    y = switch (keep) {
+      _Keep.inText => max(page.top, min(y, page.bottom - h)),
+      _Keep.inCell => max(page.top, y),
+      _ => max(0, min(y, page.height - h)),
+    };
+  }
   x += (w - width) ~/ 2;
   y += (h - height) ~/ 2;
   return WoPlacedFloat._(paragraph, box, x, y, width, height);
 }
 
 // [obstacles] of the page as the lines of a paragraph at [x], [y] see them:
-// those that end below its top.
-List<WoObstacle> _obstaclesAt(Iterable<_Obstacle> obstacles, int x, int y) => <WoObstacle>[
+// those that end below its top with the [space] before it.
+List<WoObstacle> _obstaclesAt(Iterable<_Obstacle> obstacles, int x, int y, {int space = 0}) => <WoObstacle>[
       for (final _Obstacle o in obstacles)
-        if (o.bottom > y)
-          (left: o.left - x, top: o.top - y, right: o.right - x, bottom: o.bottom - y, wrap: o.wrap, side: o.side),
+        if (o.bottom > y - space)
+          (
+            left: o.left - x,
+            top: o.top - y,
+            right: o.right - x,
+            bottom: o.bottom - y,
+            wrap: o.wrap,
+            side: o.side,
+            outline: o.outline?.moved(-x, -y),
+          ),
     ];
+
+// Whether [obstacles] leave the text of [height] in [width] as it is, with
+// the [space] before it.
+bool _areBeside(List<WoObstacle> obstacles, int width, int height) =>
+    obstacles.every((WoObstacle o) => o.top >= height || o.right <= 0 || o.left >= width);
+
+// The place of the object [box] in the lines of [layout] from [first] on, of
+// which the first one is to begin at [y]: its line and its x there, and the
+// top of the first line.
+({int top, int lineTop, int lineBottom, int character})? _lineOf(WoParagraphLayout layout, WoLayoutBox box, int y,
+    {int first = 0, int space = 0}) {
+  final List<WoLayoutLine> lines = layout.lines;
+  final int top = y - space + (first < lines.length ? lines[first].skip : 0);
+  int at = y;
+  for (int n = first; n < lines.length; n++) {
+    at += lines[n].skip;
+    for (final WoLayoutBox b in lines[n].boxes) {
+      if (b.start == box.start && b.length == box.length && b.object != null) {
+        // (the first line begins with the space before it)
+        return (top: top, lineTop: n == first ? at - space : at, lineBottom: at + lines[n].height, character: b.x);
+      }
+    }
+    at += lines[n].height;
+  }
+  return null;
+}
 

@@ -3205,21 +3205,9 @@ or character (it moves with the text). So "attached to the page" is
       `floating_picture_test.dart` of the app. Checked in Web (Chromium, with
       the mouse) with a made document. Not tested: Native, macOS, Linux, a
       document made by Word.
-    - No Word was at hand. These rules are from memory of Word and the
-      standard, and still **to be measured in Word**:
-        - whether the vertical position of the paragraph counts from above or
-          below its space before
-        - an object that would go over the end of the page is moved up
-        - the least width of text beside an object (an inch)
-        - indents, lists and tab stops beside an object
-        - objects in the header that push the text of the body away
-        - tables: they begin below an object, and are never beside it
-        - text before the anchor that goes around an object with a fixed place
-    - Limits: tight and through are laid out as square; in a table cell all
-      positions count from the text area of the cell, only the paragraph of the
-      anchor goes around the object, and the row does not grow with it; an
-      object above its paragraph does not push away the text there; shapes and
-      text boxes are not drawn (a placeholder where text goes around them).
+    - No Word was at hand; its rules were measured in M9b.4.
+    - Limits: shapes and text boxes are not drawn (a placeholder where text goes
+      around them).
 - ☑ M9b.2 Change them (2026-12-30)
     - Layout > Arrange > Wrap text, also in the context menu of a picture:
       in line with text, square, top and bottom, behind or in front of the text
@@ -3240,13 +3228,13 @@ or character (it moves with the text). So "attached to the page" is
       notes.
     - Tests: `picture_test.dart` of wo_docx, `floating_picture_test.dart` of
       the app. Checked in Web (Chromium): drag, both menus, cut and paste.
-      Not tested: Native, macOS, Linux, a changed file in Word.
+      Not tested: Native, macOS, Linux.
     - Limits: pictures only, not shapes, nor pictures in the old VML format; a
       picture cannot be dragged out of a table cell, header or note; not with a
       finger; no snapping to margins.
 - ☑ M9b.3 The rest of Arrange (2026-12-30)
     - Bring forward and send backward (`layout.bring_forward`,
-      `layout.send_backward`; `to`: `step`, past the next object that overlaps,
+      `layout.send_backward`; `to`: `step`, past the next object,
       or `front` / `back`), also past shapes, among the objects of the page
       that are, as the picture, in front of or behind the text. The objects
       share the numbers they have (`WoOrderObject`). A `z-index` behind the text
@@ -3262,10 +3250,45 @@ or character (it moves with the text). So "attached to the page" is
     - Tests: `picture_test.dart` of wo_docx, `floating_picture_test.dart` of
       the app. Checked in Web (Chromium): handles, menus, the dialog. Not tested:
       Native, macOS, Linux.
-    - Limits: to be compared with Word: which objects a step passes, where the
-      text beside a picture with a distance breaks. The order cannot be changed
-      across pages; group needs several selected objects and stays disabled;
+    - Limits: the order cannot be changed across pages; group needs several selected objects and stays disabled;
       pictures cannot be cropped or turned here.
+- ☑ M9b.4 Compared with Word (2026-12-30)
+    - Over 100 made documents were opened in Word (Microsoft 365, Windows) by
+      automation, and the places of the lines and objects compared with ours.
+      The numbers are in `floating_layout_test.dart`. What Word does, and now we:
+        - A paragraph counts from the top of its space before; the first line
+          takes that space with it below an object.
+        - Beside an object there is text from a quarter of an inch on (indents
+          included) if the word fits. In documents of Word 2010 and before
+          (compatibility mode below 15) a word that does not fit is broken.
+        - An object that moves with the text and has text around it stays on the
+          page, from left to right and, since Word 2013, between the margins
+          above and below. If it would have to go up into its own line, that line
+          goes to the next page. In front of or behind the text it stays where it
+          is, also outside the page. In headers only the old modes move it.
+        - An object that reaches into the text before its paragraph pushes that
+          away, too, and stays where it was found.
+        - Tight and through follow the outline (`WoFloating.outline`); with
+          through there is text in holes. Where an outline leaves no room, the
+          line goes down by its own height.
+        - Table cells: `page` counts from the cell across, from the top of its
+          text down; the object stays in the cell, all paragraphs of it go around
+          the object, and the row grows with it.
+        - A floating object does not make its line higher.
+        - Bring forward and send backward pass the next object, also one that
+          does not overlap.
+      These were right already: fixed places with text before the anchor, sides,
+      distances, objects in headers, tables below and beside objects.
+    - 25 documents changed by us (moved, resized, ordered, other wrapping, copied)
+      open in Word without a message, with the pictures at the same places.
+    - A picture with text around it that is dragged into the top margin stops
+      at the text; in front of the text it goes there.
+    - Limits: in old modes a few lines beside objects break in another way (words
+      in narrow gaps, a line that begins exactly at the bottom of an object), and
+      a table whose first cell has margins of its own is too far left; an
+      object in the middle of a justified line is up to a space too far right;
+      objects in table cells of headers as before. Not measured: columns that
+      are balanced, right-to-left text, objects in nested tables.
 
 ## M10 — Collaboration ☐
 - Comments from different contributors - how are they identified in MSO 365?
