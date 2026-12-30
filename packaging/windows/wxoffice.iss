@@ -1,4 +1,4 @@
-; Installer of WxOffice for Windows, made with Inno Setup 6.3 or later.
+; Installer of WxOffice for Windows, made with Inno Setup 6.3 or later (also 7).
 ; Run by build_installer.ps1, which gives the defines:
 ;   Version  the version of the app
 ;   Source   the folder with the program

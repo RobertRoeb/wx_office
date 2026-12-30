@@ -3,7 +3,7 @@
 #
 # Usage: powershell -ExecutionPolicy Bypass -File packaging\windows\build_installer.ps1 [-NoBuild]
 #
-# Needs Inno Setup 6.3 or later (https://jrsoftware.org/isdl.php) and what
+# Needs Inno Setup 6.3 or later, also 7 (https://jrsoftware.org/isdl.php) and what
 # "flutter build windows" needs.
 param(
   # package the last release build
@@ -26,11 +26,14 @@ if (-not (Test-Path $WxDartLib)) { throw "No bridge library $WxDartLib (use -WxD
 
 $iscc = @(
   (Get-Command iscc.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }),
+  "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+  "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+  "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
   "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
   "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
   "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $iscc) { throw "Inno Setup 6 is missing: https://jrsoftware.org/isdl.php" }
+if (-not $iscc) { throw "Inno Setup 6 or 7 is missing: https://jrsoftware.org/isdl.php" }
 
 $version = (Select-String -Path "$app\pubspec.yaml" -Pattern '^version:\s*([^+\s]+)').Matches[0].Groups[1].Value
 

@@ -3805,8 +3805,9 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
   the height of the lines (two numbers measured in PDFs of Word) is that of
   Aptos; the widths, and so the line breaks, stay those of the fallback.
 - Packaging (2026-12-23): scripts in `packaging/` (Inno Setup, pkgbuild,
-  dpkg-deb, rpmbuild), all with wxDart Native. Only the macOS package was
-  built for real; Windows and Linux are still to be tried on those systems.
+  dpkg-deb, rpmbuild), all with wxDart Native. The macOS package was
+  built for real, and the Windows installer built, installed, updated and
+  uninstalled (2026-12-30, Inno Setup 7); Linux is still to be tried.
   Open: signing, opening a file given on the command line and then the file
   type `.docx`, `MAINTAINER` of the .deb.
 - Chinese, Japanese and Korean are postponed and belong to the local fonts

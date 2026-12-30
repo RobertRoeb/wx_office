@@ -7,7 +7,7 @@ is for; the version comes from `apps/office/pubspec.yaml`.
 | System                 | Script                                 | Needs                          | Result                                      |
 |------------------------|----------------------------------------|--------------------------------|---------------------------------------------|
 | macOS                  | `packaging/macos/build_pkg.sh`         | Xcode                          | `wxoffice-<version>-macos-<arch>.pkg`       |
-| Windows                | `packaging\windows\build_installer.ps1` | Visual Studio, Inno Setup 6.3 | `wxoffice-<version>-windows-x64-setup.exe`  |
+| Windows                | `packaging\windows\build_installer.ps1` | Visual Studio, Inno Setup 6.3 or 7 | `wxoffice-<version>-windows-x64-setup.exe`  |
 | Debian, Ubuntu, …      | `packaging/linux/build_deb.sh`         | `dpkg-dev`                     | `wxoffice_<version>-<build>_<arch>.deb`     |
 | Fedora, openSUSE, …    | `packaging/linux/build_rpm.sh`         | `rpm-build`                    | `wxoffice-<version>-<build>.<arch>.rpm`     |
 
@@ -83,3 +83,8 @@ with stand-ins for `dpkg-deb`, `rpmbuild` and the program. Windows: not run.
 With the program for AI agents in Dart (2026-12-25): macOS package built and
 unpacked, the program in it passes its tests, also signed ad hoc with the
 hardened runtime; Linux only the tree of files, with stand-ins; Windows not run.
+
+Windows 11 (2026-12-30), Inno Setup 7.1, with `-NoBuild`: installer built,
+installed silently for the user alone, the app started without MinGW in PATH,
+installed again over it, and uninstalled without leaving files. Not tried: the
+pages of the installer, "for all users", a PC without Visual Studio.
