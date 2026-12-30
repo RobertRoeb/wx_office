@@ -35,7 +35,7 @@ flutter_build() {
   [ $RUN_BUILD = yes ] || return 0
   OVERRIDES=$(cat "$APP/pubspec_overrides.yaml" 2>/dev/null || true)
   case "$OVERRIDES" in
-    *ports/native*) PORT_BEFORE="native" ;;
+    *ports/native* | *wx_dart_port/build/native*) PORT_BEFORE="native" ;;
     *ports/flutter*) PORT_BEFORE="flutter" ;;
     *wx_dart_port/native*) PORT_BEFORE="native --pub" ;;
     *wx_dart_port/web*) PORT_BEFORE="web --pub" ;;

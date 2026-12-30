@@ -14,8 +14,7 @@ is for; the version comes from `apps/office/pubspec.yaml`.
 `--no-build` (Windows: `-NoBuild`) packages the last release build; it must
 be one of wxDart Native. The bridge library is taken from `../wx_bridge/`
 next to this repository; `WXDART_LIB` (Windows: `-WxDartLib`) names another
-one. On macOS and Linux the wxDart port chosen before is chosen again after
-the build; on Windows it stays wxDart Native.
+one. The wxDart port chosen before is chosen again after the build.
 
 The program for AI agents (`helper_mcp/README.md`) is compiled by the scripts,
 also with `--no-build`; `WXOFFICE_MCP` (Windows: `-WxOfficeMcp`) names another
@@ -84,7 +83,7 @@ With the program for AI agents in Dart (2026-12-25): macOS package built and
 unpacked, the program in it passes its tests, also signed ad hoc with the
 hardened runtime; Linux only the tree of files, with stand-ins; Windows not run.
 
-Windows 11 (2026-12-30), Inno Setup 7.1, with `-NoBuild`: installer built,
+Windows 11 (2026-12-30), Inno Setup 7.1: app and installer built,
 installed silently for the user alone, the app started without MinGW in PATH,
 installed again over it, and uninstalled without leaving files. Not tried: the
 pages of the installer, "for all users", a PC without Visual Studio.

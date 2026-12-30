@@ -26,6 +26,12 @@ otherwise it uses pub.dev:
 | Flutter | `path: ../../../wx_dart/ports/flutter`  | `^0.9.39` (no package needed)     |
 | Native  | `path: ../../../wx_dart/ports/native`   | `path: ../../wx_dart_port/native` |
 
+A checkout of wx_dart without the folder `ports/` has one `pubspec.yaml`, that
+of wxDart Flutter, whose plugins (such as `flutter_angle`) wxDart Native does
+not need. For such a checkout `port.dart native` makes a package of its own in
+`build/native` here (not committed). It is a copy of the sources: run the
+script again after a change in wxDart.
+
 wxoffice needs wxDart 0.9.41 (`WxBitmap.updateRGBA`). Until it is on pub.dev the
 paint program builds only with the sources of wxDart. When it uses something newer from the
 sources of wxDart, raise the version in both `pubspec.yaml` files here as

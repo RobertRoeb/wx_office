@@ -39,12 +39,23 @@ $version = (Select-String -Path "$app\pubspec.yaml" -Pattern '^version:\s*([^+\s
 
 if (-not $NoBuild) {
   Push-Location $app
+  # the port chosen before is chosen again after the build
+  $overrides = @{}
+  foreach ($folder in $app, "$root\packages\wo_shell", "$root\packages\wo_writer", "$root\packages\wo_paint") {
+    $file = "$folder\pubspec_overrides.yaml"
+    $overrides[$file] = if (Test-Path $file) { [IO.File]::ReadAllText($file) } else { $null }
+  }
   try {
     dart tool/port.dart native
     if ($LASTEXITCODE -ne 0) { throw "Choosing wxDart Native failed" }
     flutter build windows --release
     if ($LASTEXITCODE -ne 0) { throw "flutter build failed" }
   } finally {
+    foreach ($file in $overrides.Keys) {
+      if ($null -ne $overrides[$file]) { [IO.File]::WriteAllText($file, $overrides[$file]) }
+      elseif (Test-Path $file) { Remove-Item $file }
+    }
+    flutter pub get | Out-Null
     Pop-Location
   }
 }
@@ -53,7 +64,19 @@ if (-not (Test-Path "$built\wxoffice.exe")) { throw "No release build in $built"
 
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage, $output | Out-Null
-Copy-Item -Recurse "$built\*" $stage
+# Only what the last build installed: libraries of plugins of a build with
+# wxDart Flutter stay in the folder.
+$files = @(Get-Content "$app\build\windows\x64\install_manifest.txt" | Where-Object { $_ })
+if ($files -match 'flutter_angle|desktop_window') {
+  throw "The last build has the plugins of wxDart Flutter: build without -NoBuild, or after dart tool/port.dart native"
+}
+foreach ($file in $files + "$built\wxoffice.exe") {
+  $path = [IO.Path]::GetFullPath($file)
+  if (-not $path.StartsWith("$built\", "OrdinalIgnoreCase")) { throw "Not in the release build: $path" }
+  $to = "$stage\" + $path.Substring($built.Length + 1)
+  New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+  Copy-Item $path $to
+}
 Copy-Item $WxDartLib "$stage\libwxdart.dll"
 if (-not $WxOfficeMcp) {
   $WxOfficeMcp = "$root\helper_mcp\build\wxoffice-mcp.exe"

@@ -6,7 +6,9 @@
 //
 // The port comes from the sources in ../../../wx_dart/ports if there is a
 // checkout of wx_dart next to this repository, otherwise (or with --pub)
-// from pub.dev, see ../../wx_dart_port/README.md.
+// from pub.dev, see ../../wx_dart_port/README.md. For a checkout without
+// ports/ the package of wxDart Native is made here, in wx_dart_port/build/,
+// as a copy: run this again after a change in wx_dart.
 
 import 'dart:io';
 
@@ -30,8 +32,17 @@ Future<void> main(List<String> args) async {
   final bool useSources = !args.contains('--pub') &&
       File('${app.path}/$sources/pubspec.yaml').existsSync();
 
+  final bool makeNative = !args.contains('--pub') &&
+      !useSources &&
+      port == 'native' &&
+      File('${app.path}/../../../wx_dart/lib/wx_dart_native.dart').existsSync();
+
   final String dependency;
-  if (useSources) {
+  if (makeNative) {
+    _makeNativePackage(Directory('${app.path}/../../wx_dart_port/build/native'),
+        Directory('${app.path}/../../../wx_dart/lib'));
+    dependency = '\n    path: ../../wx_dart_port/build/native';
+  } else if (useSources) {
     dependency = '\n    path: $sources';
   } else if (port == 'flutter') {
     // published under the name wx_dart; the version is the one of wx_dart_port
@@ -40,7 +51,7 @@ Future<void> main(List<String> args) async {
   } else {
     dependency = '\n    path: ../../wx_dart_port/$port';
   }
-  stdout.writeln('wxDart port: $port, from ${useSources ? 'the sources in $sources' : 'pub.dev'}');
+  stdout.writeln('wxDart port: $port, from ${useSources ? 'the sources in $sources' : makeNative ? 'the sources in ../../../wx_dart/lib' : 'pub.dev'}');
   for (final Directory folder in folders) {
     File('${folder.path}/pubspec_overrides.yaml').writeAsStringSync(
         '# Written by apps/office/tool/port.dart, not committed.\n'
@@ -52,6 +63,45 @@ Future<void> main(List<String> args) async {
     if (code != 0) {
       exitCode = code;
       return;
+    }
+  }
+}
+
+/// Writes the package wx_dart of wxDart Native to [package], for the sources in
+/// [lib], which are copied: after a change there, choose the port again.
+///
+/// The pubspec.yaml of the checkout itself is that of wxDart Flutter: with it,
+/// the plugins of that port (such as flutter_angle) and their libraries would
+/// get into the app.
+void _makeNativePackage(Directory package, Directory lib) async {
+  Directory('${package.path}/lib').createSync(recursive: true);
+  File('${package.path}/pubspec.yaml').writeAsStringSync('# Written by apps/office/tool/port.dart, not committed.\n'
+      'name: wx_dart\n'
+      'description: "wxDart Native from the sources in ../wx_dart."\n'
+      'version: 0.0.1\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: ^3.11.0\n'
+      'dependencies:\n'
+      '  flutter:\n'
+      '    sdk: flutter\n'
+      '  ffi: ^2.2.0\n');
+  final Directory target = Directory('${package.path}/lib');
+  if (target.existsSync()) target.deleteSync(recursive: true);
+  target.createSync();
+  // the files of the ports are parts of a library with the name wx_dart.dart
+  final String library = File('${lib.path}/wx_dart_native.dart').readAsStringSync();
+  File('${target.path}/wx_dart.dart').writeAsStringSync(library);
+  // the folders the library uses, such as common/ and native/
+  final Set<String> folders = <String>{
+    for (final RegExpMatch m in RegExp(r"^(?:part|import|export) '(\w+)/", multiLine: true).allMatches(library)) m[1]!,
+  };
+  for (final String folder in folders) {
+    for (final File f in Directory('${lib.path}/$folder').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart')) continue;
+      final File copy = File('${target.path}/${f.path.substring(lib.path.length + 1)}');
+      copy.parent.createSync(recursive: true);
+      f.copySync(copy.path);
     }
   }
 }

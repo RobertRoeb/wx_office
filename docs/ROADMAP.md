@@ -3808,6 +3808,9 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
   dpkg-deb, rpmbuild), all with wxDart Native. The macOS package was
   built for real, and the Windows installer built, installed, updated and
   uninstalled (2026-12-30, Inno Setup 7); Linux is still to be tried.
+  For a checkout of wx_dart without `ports/`, `port.dart native` makes a
+  package with the dependencies of wxDart Native alone, so that no plugins of
+  wxDart Flutter (flutter_angle, with debug libraries) get into the installer.
   Open: signing, opening a file given on the command line and then the file
   type `.docx`, `MAINTAINER` of the .deb.
 - Chinese, Japanese and Korean are postponed and belong to the local fonts
