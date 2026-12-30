@@ -55,6 +55,23 @@ void main() {
         (true, true, false, false));
   });
 
+  test('the area of a similar colour', () {
+    final WoImage image = WoImage(6, 4)
+      ..fill(const WoImageRect(3, 0, 1, 4), _blue)
+      ..fill(const WoImageRect(0, 0, 1, 1), const WoColour(245, 255, 255));
+    WoImageMask at(int x, int y, int tolerance) => WoImageMask.similarTo(image, x, y, tolerance: tolerance)!;
+    expect(_rows(at(1, 1, 0)), <String>['.##', '###', '###', '###']);
+    expect(_rows(at(1, 1, 9)), _rows(at(1, 1, 0)));
+    expect(_rows(at(1, 1, 10)), List<String>.filled(4, '###'));
+    // the difference to the pixel clicked counts, not that to the neighbour
+    expect(at(0, 0, 9).rect, const WoImageRect(0, 0, 1, 1));
+    expect(at(4, 2, 10).rect, const WoImageRect(4, 0, 2, 4), reason: 'not connected with the left side');
+    expect(at(3, 1, 0).rect, const WoImageRect(3, 0, 1, 4));
+    expect(at(1, 1, 255).rect, image.bounds);
+    expect(WoImageMask.similarTo(image, 6, 0), isNull);
+    expect(WoImageMask.similarTo(image, 0, -1), isNull);
+  });
+
   test('only what is in the image counts', () {
     const _Points around = <({int x, int y})>[(x: -9, y: -9), (x: 40, y: -9), (x: 40, y: 40), (x: -9, y: 40)];
     final WoImageMask all = WoImageMask.enclosedBy(around, _all)!;

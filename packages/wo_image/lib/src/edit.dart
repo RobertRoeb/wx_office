@@ -308,73 +308,17 @@ final class WoFloodFill extends WoImageEdit {
   final WoColour colour;
   final int tolerance;
 
-  @override
-  WoImageRect bounds(WoImage image) => _fill(image, change: false);
+  // The area, null if filling it changes nothing.
+  WoImageMask? _area(WoImage image) =>
+      tolerance == 0 && image.contains(x, y) && image.pixel(x, y) == colour
+          ? null
+          : WoImageMask.similarTo(image, x, y, tolerance: tolerance);
 
   @override
-  void _apply(WoImage image) => _fill(image, change: true);
+  WoImageRect bounds(WoImage image) => _area(image)?.rect ?? const WoImageRect(0, 0, 0, 0);
 
-  // Finds the area, returns the rectangle around it.
-  WoImageRect _fill(WoImage image, {required bool change}) {
-    const WoImageRect nothing = WoImageRect(0, 0, 0, 0);
-    if (!image.contains(x, y)) return nothing;
-    final WoColour old = image.pixel(x, y);
-    if (old == colour && tolerance == 0) return nothing;
-    final Uint8List p = image.pixels;
-    final int w = image.width;
-    final int h = image.height;
-    final Uint8List seen = Uint8List(w * h);
-    bool matches(int i) {
-      if (seen[i] != 0) return false;
-      final int at = i * 4;
-      return (p[at] - old.red).abs() <= tolerance &&
-          (p[at + 1] - old.green).abs() <= tolerance &&
-          (p[at + 2] - old.blue).abs() <= tolerance &&
-          (p[at + 3] - old.alpha).abs() <= tolerance;
-    }
-
-    int left = x, right = x, top = y, bottom = y;
-    final List<int> open = <int>[y * w + x];
-    while (open.isNotEmpty) {
-      final int i = open.removeLast();
-      if (!matches(i)) continue;
-      final int row = i ~/ w * w;
-      int from = i;
-      while (from > row && matches(from - 1)) {
-        from--;
-      }
-      int to = i;
-      while (to < row + w - 1 && matches(to + 1)) {
-        to++;
-      }
-      left = math.min(left, from - row);
-      right = math.max(right, to - row);
-      top = math.min(top, row ~/ w);
-      bottom = math.max(bottom, row ~/ w);
-      seen.fillRange(from, to + 1, 1);
-      // one start for every stretch above and below
-      for (final int next in <int>[if (row > 0) -w, if (row < (h - 1) * w) w]) {
-        bool before = false;
-        for (int j = from + next; j <= to + next; j++) {
-          final bool now = matches(j);
-          if (now && !before) open.add(j);
-          before = now;
-        }
-      }
-    }
-    if (change) {
-      for (int row = top; row <= bottom; row++) {
-        for (int i = row * w + left; i <= row * w + right; i++) {
-          if (seen[i] == 0) continue;
-          p[i * 4] = colour.red;
-          p[i * 4 + 1] = colour.green;
-          p[i * 4 + 2] = colour.blue;
-          p[i * 4 + 3] = colour.alpha;
-        }
-      }
-    }
-    return WoImageRect.fromCorners(left, top, right, bottom);
-  }
+  @override
+  void _apply(WoImage image) => _area(image)?._fill(image, colour);
 }
 
 /// Puts [part] with its top left corner at ([x], [y]): pasting. Where it is

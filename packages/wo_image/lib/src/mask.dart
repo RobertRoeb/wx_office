@@ -58,6 +58,57 @@ final class WoImageMask {
     return _tight(rect, inside);
   }
 
+  /// The area around ([x], [y]) of [image] that has the same colour: all pixels
+  /// connected with it left, right, above or below. A component may differ by up
+  /// to [tolerance] (0 to 255) from the pixel at ([x], [y]). Null if that is not
+  /// in the image.
+  static WoImageMask? similarTo(WoImage image, int x, int y, {int tolerance = 0}) {
+    if (!image.contains(x, y)) return null;
+    final Uint8List p = image.pixels;
+    final int w = image.width;
+    final int h = image.height;
+    final int first = (y * w + x) * 4;
+    final int red = p[first];
+    final int green = p[first + 1];
+    final int blue = p[first + 2];
+    final int alpha = p[first + 3];
+    final Uint8List seen = Uint8List(w * h);
+    bool matches(int i) {
+      if (seen[i] != 0) return false;
+      final int at = i * 4;
+      return (p[at] - red).abs() <= tolerance &&
+          (p[at + 1] - green).abs() <= tolerance &&
+          (p[at + 2] - blue).abs() <= tolerance &&
+          (p[at + 3] - alpha).abs() <= tolerance;
+    }
+
+    final List<int> open = <int>[y * w + x];
+    while (open.isNotEmpty) {
+      final int i = open.removeLast();
+      if (!matches(i)) continue;
+      final int row = i ~/ w * w;
+      int from = i;
+      while (from > row && matches(from - 1)) {
+        from--;
+      }
+      int to = i;
+      while (to < row + w - 1 && matches(to + 1)) {
+        to++;
+      }
+      seen.fillRange(from, to + 1, 1);
+      // one start for every stretch above and below
+      for (final int next in <int>[if (row > 0) -w, if (row < (h - 1) * w) w]) {
+        bool before = false;
+        for (int j = from + next; j <= to + next; j++) {
+          final bool now = matches(j);
+          if (now && !before) open.add(j);
+          before = now;
+        }
+      }
+    }
+    return _tight(image.bounds, seen);
+  }
+
   // The mask with the smallest rectangle; null if no pixel is inside.
   static WoImageMask? _tight(WoImageRect rect, Uint8List inside) {
     int left = rect.width, right = -1, top = rect.height, bottom = -1;

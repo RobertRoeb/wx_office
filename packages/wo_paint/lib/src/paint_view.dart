@@ -17,7 +17,8 @@ import 'paint_state.dart';
 ///
 /// With [WoPaintTool.select] a drag selects a part of the image
 /// ([selection]), with [WoPaintTool.lasso] what the way of the mouse encloses
-/// ([selectionMask]). A drag that begins in the selection moves that part, with
+/// ([selectionMask]), and with [WoPaintTool.wand] a click the area of nearly the
+/// same colour ([selectSimilar]). A drag that begins in the selection moves that part, with
 /// Ctrl (Command on macOS) a copy of it. What was moved or pasted ([place])
 /// stays a piece of its own until something else is done: moving it on shows
 /// again what was below, and all of it is one step for undo.
@@ -101,7 +102,10 @@ class WxPaintView extends WxScrolledWindow {
   }
 
   void _onImageChanged(WoImageRect changed) {
-    if (!changed.isEmpty) _computeFilterSoon();
+    if (!changed.isEmpty) {
+      _computeFilterSoon();
+      _similarTo = null;
+    }
     if (_placing) {
       // drawn above the bitmap; only the size may be new
       _updateSize();
@@ -307,6 +311,27 @@ class WxPaintView extends WxScrolledWindow {
     _setSelection(part?.rect, mask: part);
   }
 
+  // the pixel that was clicked for the selection there is now, and the
+  // tolerance used; null if it was made in another way
+  ({int x, int y, int tolerance})? _similarTo;
+
+  /// Selects the area around the pixel ([x], [y]) with nearly the same colour,
+  /// as [WoPaintState.tolerance] says; nothing if it is not in the image.
+  void selectSimilar(int x, int y) {
+    _finishDrag();
+    final int tolerance = state.tolerance;
+    final WoImageMask? mask = WoImageMask.similarTo(_history!.image, x, y, tolerance: tolerance);
+    _setSelection(mask?.rect, mask: mask);
+    if (mask != null) _similarTo = (x: x, y: y, tolerance: tolerance);
+  }
+
+  /// Selects anew from the pixel clicked last if the tolerance has changed and
+  /// nothing else was done since.
+  void updateTolerance() {
+    final ({int x, int y, int tolerance})? last = _similarTo;
+    if (last != null && last.tolerance != state.tolerance) selectSimilar(last.x, last.y);
+  }
+
   static bool _isSameMask(WoImageMask? a, WoImageMask? b) =>
       a == null || b == null ? a == b : a.rect == b.rect && a.hasShapeOf(b);
 
@@ -318,6 +343,7 @@ class WxPaintView extends WxScrolledWindow {
 
   void _setSelection(WoImageRect? rect, {WoImageMask? mask, WoPlaceImage? piece}) {
     _piece = piece;
+    _similarTo = null;
     if (rect == _selection && _isSameMask(mask, _mask)) return;
     _selection = rect;
     _mask = mask;
@@ -695,6 +721,7 @@ class WxPaintView extends WxScrolledWindow {
     switch (state.tool) {
       case WoPaintTool.select:
       case WoPaintTool.lasso:
+      case WoPaintTool.wand:
       case WoPaintTool.pencil:
       case WoPaintTool.eraser:
         break;
@@ -895,7 +922,12 @@ class WxPaintView extends WxScrolledWindow {
     // (the tool may have been changed with a key meanwhile)
     if (from != null && (state.isSelecting || _lasso != null || _movedFrom != null)) {
       _to = to;
-      if (_movedFrom != null) {
+      final bool isClick = _dragged == null && from.x == to.x && from.y == to.y;
+      if (state.tool == WoPaintTool.wand && _lasso == null && (_movedFrom == null || isClick)) {
+        // (a click in the selected part selects anew, a drag moves it)
+        _dropDrag();
+        selectSimilar(from.x, from.y);
+      } else if (_movedFrom != null) {
         _moveTo(to);
         _finishDrag();
       } else if (_lasso != null) {
@@ -919,6 +951,7 @@ class WxPaintView extends WxScrolledWindow {
     final WoImageEdit edit = switch (state.tool) {
       WoPaintTool.select ||
       WoPaintTool.lasso ||
+      WoPaintTool.wand ||
       WoPaintTool.pencil ||
       WoPaintTool.eraser => throw StateError('draws no shape'),
       WoPaintTool.line => WoDrawLine(from.x, from.y, to.x, to.y, colour: colour, width: state.width),

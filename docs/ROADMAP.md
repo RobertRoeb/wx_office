@@ -2461,7 +2461,7 @@ Proposed 2026-12-20 (may change as the work shows):
       and turned. Not tried: with a real finger, macOS, Linux; the pages of the
       dialog, which came last, not in Native.
 - ◐ M6.4 WoPaint: selections of any shape and filters (proposal of the user,
-  2026-12-28); the filters (2026-12-29) and the lasso (2026-12-30) are done
+  2026-12-28); the filters (2026-12-29), lasso and magic wand (2026-12-30) are done
     - ☑ Filters, tab "Filters": brightness, contrast and saturation, greyscale,
       invert, blur, pixelate, for the selected part or else the whole image, one
       undo step each. Commands `filter.*` with numbers, also for agents, and
@@ -2515,8 +2515,19 @@ Proposed 2026-12-20 (may change as the work shows):
       JavaScript, and none of them is repeated while the part is dragged.
     - Tests: `mask_test.dart` (wo_image), `paint_lasso_test.dart` (app). Tried by
       hand in Web. Not tried: Native, macOS, Linux, a finger.
-    - ☐ More tools to select: magic wand (the search of `WoFloodFill`, which
-      gives a `WoImageMask`), adding and taking away.
+    - ☑ Magic wand (`paint.wand`, key W; 2026-12-30): a click selects the area
+      around it with nearly the same colour, a drag in it moves it.
+      `paint.tolerance` (0 to 255, 32 at first) says how much red, green, blue and
+      alpha may differ from the pixel clicked; changed right after the click it
+      selects anew from there. `WoImageMask.similarTo`, used by `WoFloodFill`,
+      too; 0.3 s for 3000 × 2000 pixels in JavaScript.
+      Tests: `mask_test.dart`, `paint_wand_test.dart`. Tried by hand in Web only.
+    - The ribbon stretches a control that is alone in its group, so
+      `WoRibbonCombo` can show its label (`hasLabel`).
+    - wxDart Web (for a wxDart PR, not committed by Claude): `WxComboBox` did not
+      send the text enter event, so that Enter did nothing in the combo boxes of
+      the ribbon (`dispatch.dart`, `combo_box.dart`).
+    - ☐ Selecting: adding to the selection and taking away from it.
 
 ## M7 — PDF export ☑
 - European scripts first

@@ -457,6 +457,7 @@ class WxMainRibbon {
             pendingTools.add(button);
           case final WoRibbonCombo combo:
             flushTools();
+            if (combo.hasLabel) row.add(WxStaticText(panel, -1, woTr(_command(combo.command).label)));
             row.add(_buildCombo(panel, combo));
           case final WoRibbonSpin spin:
             flushTools();

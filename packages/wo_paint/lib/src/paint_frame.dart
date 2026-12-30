@@ -257,6 +257,7 @@ class WxPaintFrame extends WxFrame
 
   @override
   void stateChanged() {
+    _view.updateTolerance();
     _ribbon.update();
     _view.refresh();
   }

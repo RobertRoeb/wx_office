@@ -88,6 +88,8 @@ abstract interface class WoPaintCommandHost {
 /// | `edit.select_all`, `edit.deselect` | the selection |
 /// | `paint.crop` | leaves only the selected part |
 /// | `paint.select`, `paint.lasso` | choose the tool that selects and moves: a rectangle, or a shape drawn by hand |
+/// | `paint.wand` | the same: a click selects the area of nearly the same colour |
+/// | `paint.tolerance` | how much the colours of that area may differ (`difference`, 0 to 255) |
 /// | `paint.pencil`, `paint.eraser` | draw by hand; the eraser in the background colour |
 /// | `paint.line`, `paint.rectangle`, `paint.filled_rectangle` | choose the tool |
 /// | `paint.colour` | the colour (`colour`: `#rrggbb`) |
@@ -261,11 +263,22 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
           isEnabled: () => woAgentGate != null),
     tool('paint.select', woTrMark('Select'), WoPaintTool.select),
     tool('paint.lasso', woTrMark('Lasso'), WoPaintTool.lasso, shortcut: const WoShortcut('L')),
+    tool('paint.wand', woTrMark('Magic wand'), WoPaintTool.wand, shortcut: const WoShortcut('W')),
     tool('paint.pencil', woTrMark('Pencil'), WoPaintTool.pencil, shortcut: const WoShortcut('P')),
     tool('paint.eraser', woTrMark('Eraser'), WoPaintTool.eraser, shortcut: const WoShortcut('E')),
     tool('paint.line', woTrMark('Line'), WoPaintTool.line),
     tool('paint.rectangle', woTrMark('Rectangle'), WoPaintTool.rectangle),
     tool('paint.filled_rectangle', woTrMark('Filled rectangle'), WoPaintTool.filledRectangle),
+    WoCommand<int>(
+        id: 'paint.tolerance',
+        label: woTrMark('Tolerance'),
+        icon: 'paint.wand',
+        codec: const WoIntParamCodec('difference',
+            description: 'How much red, green and blue may differ from the pixel clicked, 0 to 255'),
+        execute: (int difference) {
+          state.tolerance = difference.clamp(0, 255);
+          host.stateChanged();
+        }),
     WoCommand<String>(
         id: 'paint.colour',
         label: woTrMark('Colour'),
@@ -367,10 +380,27 @@ List<WoRibbonTab> woPaintRibbonTabs(WoPaintState state, {bool isEmbedded = false
             const WoRibbonButtons(<WoRibbonButton>[
               WoRibbonButton('paint.select'),
               WoRibbonButton('paint.lasso'),
+              WoRibbonButton('paint.wand'),
               WoRibbonButton('edit.select_all'),
               WoRibbonButton('paint.crop'),
             ]),
             icon: 'paint.select'),
+        WoRibbonGroup(
+            woTrMark('Magic wand'),
+            WoRibbonControls(<List<WoRibbonItem>>[
+              <WoRibbonItem>[
+                WoRibbonCombo('paint.tolerance',
+                    choices: <String>[for (final int t in woPaintTolerances) '$t'],
+                    value: () => '${state.tolerance}',
+                    toParams: (String text) {
+                      final int? difference = int.tryParse(text.trim());
+                      return difference == null ? null : <String, Object?>{'difference': difference};
+                    },
+                    sizeText: '000',
+                    hasLabel: true),
+              ],
+            ]),
+            icon: 'paint.wand'),
         WoRibbonGroup(
             woTrMark('Draw'),
             const WoRibbonButtons(<WoRibbonButton>[

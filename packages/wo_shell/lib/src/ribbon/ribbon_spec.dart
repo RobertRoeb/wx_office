@@ -65,9 +65,14 @@ class WoRibbonButton extends WoRibbonItem {
 
 /// An editable combo box bound to [command].
 class WoRibbonCombo extends WoRibbonItem {
-  /// Creates a combo box with [choices], wide enough for [sizeText].
+  /// Creates a combo box with [choices], wide enough for [sizeText]. The
+  /// ribbon stretches a control that is alone in its group: show its label.
   const WoRibbonCombo(this.command,
-      {required this.choices, required this.value, required this.toParams, required this.sizeText});
+      {required this.choices,
+      required this.value,
+      required this.toParams,
+      required this.sizeText,
+      this.hasLabel = false});
 
   /// The command id.
   final String command;
@@ -85,6 +90,9 @@ class WoRibbonCombo extends WoRibbonItem {
   /// The longest text the combo box shows in full: its width follows from
   /// it (`WxWindow.getSizeFromText`), in desktop and in touch mode.
   final String sizeText;
+
+  /// Whether the label of the command is shown in front of it.
+  final bool hasLabel;
 }
 
 /// A spin control for a length in centimetres, with the icon and label of

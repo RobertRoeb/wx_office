@@ -10,6 +10,9 @@ enum WoPaintTool {
   /// The same with a shape drawn by hand.
   lasso,
 
+  /// The same with a click: the area around it that has nearly the same colour.
+  wand,
+
   /// A line along the way of the mouse.
   pencil,
 
@@ -29,6 +32,9 @@ enum WoPaintTool {
 
 /// The line widths offered, in pixels.
 const List<int> woPaintWidths = <int>[1, 2, 3, 5, 8, 12, 16, 24, 32, 48];
+
+/// The tolerances offered for [WoPaintTool.wand].
+const List<int> woPaintTolerances = <int>[0, 8, 16, 32, 48, 64, 96, 128];
 
 /// The settings of a paint window that the next drawing uses.
 class WoPaintState {
@@ -50,7 +56,11 @@ class WoPaintState {
   int eraserWidth = 16;
 
   /// Whether the tool selects, and moves what is selected.
-  bool get isSelecting => tool == WoPaintTool.select || tool == WoPaintTool.lasso;
+  bool get isSelecting => tool == WoPaintTool.select || tool == WoPaintTool.lasso || tool == WoPaintTool.wand;
+
+  /// How much red, green, blue and alpha may differ from the pixel clicked with
+  /// [WoPaintTool.wand], 0 to 255.
+  int tolerance = 32;
 
   /// The width for the current tool.
   int get width => tool == WoPaintTool.eraser ? eraserWidth : lineWidth;
