@@ -410,6 +410,15 @@ class WoTableSizeCodec extends WoParamCodec<WoTableSize> {
       <String, Object?>{'rows': params.rows, 'columns': params.columns};
 }
 
+/// Where a page may end in or beside a paragraph (`para.flow`): name and
+/// label, as in Word.
+final List<(String, String)> woParagraphFlows = <(String, String)>[
+  ('keep_with_next', woTrMark('Keep with next paragraph')),
+  ('keep_lines', woTrMark('Keep lines together')),
+  ('page_break_before', woTrMark('Page break before')),
+  ('widow_control', woTrMark('Widow control')),
+];
+
 /// The ways a picture can stand in the text, for `layout.wrap_text`.
 final List<(String, String)> woPictureWraps = <(String, String)>[
   ('inline', woTrMark('In line with text')),
@@ -1018,6 +1027,26 @@ class _MainCommandFactory {
             (int t) => host.formatParagraphs(WoParagraphSettings(spaceBefore: t.clamp(0, 31680)))),
         twips('para.space_after', woTrMark('Spacing after'), 'layout.space_after',
             (int t) => host.formatParagraphs(WoParagraphSettings(spaceAfter: t.clamp(0, 31680)))),
+        WoCommand<String>(
+            id: 'para.flow',
+            label: woTrMark('Line and page breaks'),
+            icon: 'paragraph.flow',
+            codec: WoStringParamCodec('setting',
+                description: 'What to turn on or off: ${woParagraphFlows.map(((String, String) f) => f.$1).join(', ')}'),
+            execute: (String setting) {
+              final bool on = !state.paragraphFlow.contains(setting);
+              final WoParagraphSettings? settings = switch (setting) {
+                'keep_with_next' => WoParagraphSettings(keepWithNext: on),
+                'keep_lines' => WoParagraphSettings(keepLines: on),
+                'page_break_before' => WoParagraphSettings(pageBreakBefore: on),
+                'widow_control' => WoParagraphSettings(widowControl: on),
+                _ => null,
+              };
+              if (settings == null) {
+                throw WoCommandException('para.flow: there is no setting "$setting"', WoCommandError.invalidParameters);
+              }
+              host.formatParagraphs(settings);
+            }),
 
         // ---- Insert ----
         WoSimpleCommand(
@@ -1544,7 +1573,7 @@ class _MainCommandFactory {
             icon: 'view.dark_document'),
         toggle('view.formatting_marks', woTrMark('Show formatting marks'), () => state.formattingMarks,
             (bool v) => state.formattingMarks = v,
-            icon: 'paragraph.formatting_marks', shortcut: const WoShortcut('8', primary: true, shift: true)),
+            icon: 'paragraph.formatting_marks', applyView: true, shortcut: const WoShortcut('8', primary: true, shift: true)),
         toggle('view.always_show_toolbar', woTrMark('Always show toolbar'), () => state.alwaysShowToolbar,
             (bool v) => state.alwaysShowToolbar = v,
             applyView: true),

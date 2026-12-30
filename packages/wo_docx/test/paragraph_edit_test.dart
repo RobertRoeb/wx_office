@@ -149,6 +149,23 @@ void main() {
     expect(bodyXml(d), before);
   });
 
+  test('where a page may end', () {
+    // on: without a value; off: only where the style (or the default) says on
+    final WoDocument d = doc('<w:p><w:pPr><w:jc w:val="center"/></w:pPr></w:p><w:p><w:pPr><w:pStyle w:val="H"/></w:pPr></w:p>',
+        styles: heading);
+    final String before = bodyXml(d);
+    final WoChange c = format(d, (0, 0), (0, 0),
+        const WoParagraphSettings(keepWithNext: true, keepLines: true, pageBreakBefore: true, widowControl: false));
+    expect(body(d), startsWith('<w:p><w:pPr><w:keepNext/><w:keepLines/><w:pageBreakBefore/><w:widowControl w:val="0"/><w:jc '));
+    c.undo();
+    expect(bodyXml(d), before);
+    format(d, (1, 0), (1, 0), const WoParagraphSettings(keepWithNext: false));
+    expect(body(d), endsWith('<w:pStyle w:val="H"/><w:keepNext w:val="0"/></w:pPr></w:p>'));
+    expect(effective(d, 1).keepWithNext, isFalse);
+    format(d, (1, 0), (1, 0), const WoParagraphSettings(keepWithNext: true));
+    expect(bodyXml(d), before, reason: 'as the style says');
+  });
+
   test('refused values change nothing', () {
     final WoDocument d = doc('<w:p><w:r><w:t>abc</w:t></w:r></w:p>');
     final String before = bodyXml(d);

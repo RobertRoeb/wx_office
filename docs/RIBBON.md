@@ -69,7 +69,7 @@ characters).
 | Group     | Controls |
 |-----------|----------|
 | Font      | Font name combo box, font size combo box, Grow font, Shrink font, Change case ▾; Bold, Italic, Underline, Strikethrough, Superscript, Subscript, Highlight colour ▾, Font colour ▾, Clear formatting |
-| Paragraph | Bullets ▾, Numbering ▾, Multilevel list ▾, Decrease indent, Increase indent, Line spacing ▾, Text direction ▾ *(?)*; Align left, Center, Align right, Justify, Show formatting marks ¶ ▾, Shading ▾, Borders ▾ |
+| Paragraph | Bullets ▾, Numbering ▾, Multilevel list ▾, Decrease indent, Increase indent, Line spacing ▾, Line and page breaks ▾ (Keep with next paragraph, Keep lines together, Page break before, Widow control), Text direction ▾ *(?)*; Align left, Center, Align right, Justify, Show formatting marks ¶ ▾, Shading ▾, Borders ▾ |
 | Styles    | Style gallery (Normal, No spacing, Heading 1, Heading 2, …) with a button that shows all of them in a popup |
 | Editing   | Replace *(?)*, Select *(?)* (two small icons) |
 

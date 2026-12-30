@@ -139,9 +139,10 @@ void main() {
     final List<Json> read = list((await call('doc.read'))['paragraphs']);
     expect(read[1]['list'], <String, Object?>{'kind': 'number', 'level': 2, 'label': '1a.'});
     await call('doc.set_list', <String, Object?>{'paragraph': id(1), 'endParagraph': id(2), 'kind': 'none'});
-    await call('doc.format_paragraphs', <String, Object?>{'paragraph': id(1), 'alignment': 'justify', 'spaceAfter': 6, 'lineSpacing': 1.5});
+    await call('doc.format_paragraphs', <String, Object?>{'paragraph': id(1), 'alignment': 'justify', 'spaceAfter': 6, 'lineSpacing': 1.5, 'keepWithNext': true, 'widowControl': false});
     final Json f = await call('doc.formatting', <String, Object?>{'paragraph': id(1)});
     expect((f['alignment'], f['spaceAfter'], f['lineSpacing'], f['list']), ('justify', 6, 1.5, null));
+    expect((f['keepWithNext'], f['keepLines'], f['pageBreakBefore'], f['widowControl']), (true, false, false, false));
 
     await call('doc.set_link', <String, Object?>{'paragraph': id(1), 'start': 9, 'end': 13, 'url': 'https://example.org/'});
     expect(list((await call('doc.formatting', <String, Object?>{'paragraph': id(1)}))['links']).single,

@@ -104,6 +104,7 @@ const Map<String, ({int grid, String body})> woIcons = <String, ({int grid, Stri
   'paragraph.decrease_indent': (grid: 16, body: r'''<path d="M1.5 1.5h13M7.5 5.5h7M7.5 9.5h7M1.5 13.5h13"/><path d="M4.5 5.5l-3 2 3 2" stroke="#3d7dca"/>'''),
   'paragraph.increase_indent': (grid: 16, body: r'''<path d="M1.5 1.5h13M7.5 5.5h7M7.5 9.5h7M1.5 13.5h13"/><path d="M1.5 5.5l3 2-3 2" stroke="#3d7dca"/>'''),
   'paragraph.line_spacing': (grid: 16, body: r'''<path d="M7.5 3.5h7M7.5 7.5h7M7.5 11.5h7"/><path d="M3.5 2v12M1.5 4l2-2 2 2M1.5 12l2 2 2-2" stroke="#3d7dca"/>'''),
+  'paragraph.flow': (grid: 16, body: r'''<path d="M4.5 1.5h7M4.5 4.5h7M4.5 11.5h7M4.5 14.5h7"/><path d="M1 8h2M5 8h2M9 8h2M13 8h2" stroke="#3d7dca"/>'''),
   'paragraph.align_left': (grid: 16, body: r'''<path d="M1.5 2.5h13M1.5 5.5h9M1.5 8.5h13M1.5 11.5h9M1.5 14.5h13"/>'''),
   'paragraph.align_center': (grid: 16, body: r'''<path d="M1.5 2.5h13M3.5 5.5h9M1.5 8.5h13M3.5 11.5h9M1.5 14.5h13"/>'''),
   'paragraph.align_right': (grid: 16, body: r'''<path d="M1.5 2.5h13M5.5 5.5h9M1.5 8.5h13M5.5 11.5h9M1.5 14.5h13"/>'''),

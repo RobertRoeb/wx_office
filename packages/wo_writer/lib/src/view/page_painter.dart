@@ -86,6 +86,10 @@ abstract class WxPagePainter {
   /// Called for the spaces between words; draws nothing.
   void drawSpace(WoLayoutBox box, double x, double baseline) {}
 
+  /// Called for every line after its text, on a page whose top left corner is
+  /// at [left], [top]: for the formatting marks of the view. Draws nothing.
+  void drawMarks(WoPlacedLine placed, double left, double top) {}
+
   /// Draws the content of [page] with its top left corner at [left], [top]:
   /// the header and the footer (see [paleHeaders]), then the body text
   /// and the notes (see [paleBody]);
@@ -166,6 +170,8 @@ abstract class WxPagePainter {
       }
       _drawLines(placed, left, top);
       _drawChanges(placed, page.cells, left, top);
+      final double lineTop = top + _pixels(placed.y);
+      if (!_isHidden(lineTop, lineTop + _pixels(placed.line.height))) drawMarks(placed, left, top);
     }
     for (final _ParagraphBox box in boxes) {
       if (box.borders != null) _drawParagraphBorders(box, left, top);

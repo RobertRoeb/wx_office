@@ -155,6 +155,10 @@ class _EditCommands extends _DocumentCommands {
               WoParamSpec('spaceAfter', WoParamType.number, required: false, minimum: 0, maximum: 1584),
               WoParamSpec('lineSpacing', WoParamType.number, required: false, minimum: 0.1, maximum: 100, description: 'In lines, e.g. 1.5'),
               WoParamSpec('shading', WoParamType.string, required: false, description: 'Background: #RRGGBB, or none'),
+              WoParamSpec('keepWithNext', WoParamType.boolean, required: false, description: 'On the page of the next paragraph'),
+              WoParamSpec('keepLines', WoParamType.boolean, required: false, description: 'All lines on one page'),
+              WoParamSpec('pageBreakBefore', WoParamType.boolean, required: false, description: 'Begins on a new page'),
+              WoParamSpec('widowControl', WoParamType.boolean, required: false, description: 'No single line alone on a page'),
             ],
             _formatParagraphs),
         _edit(
@@ -493,7 +497,11 @@ class _EditCommands extends _DocumentCommands {
         spaceAfter: length('spaceAfter'),
         lineSpacing: lines == null ? null : (lines * 240).round(),
         lineRule: lines == null ? null : 'auto',
-        shading: _colour(p, 'shading', 'none'));
+        shading: _colour(p, 'shading', 'none'),
+        keepWithNext: p.optionalBoolean('keepWithNext'),
+        keepLines: p.optionalBoolean('keepLines'),
+        pageBreakBefore: p.optionalBoolean('pageBreakBefore'),
+        widowControl: p.optionalBoolean('widowControl'));
     if (settings.isEmpty) throw const WoCommandException('doc.format_paragraphs: no formatting is given');
     return _changed(history.apply(WoFormatParagraphs(start, end, settings)));
   }

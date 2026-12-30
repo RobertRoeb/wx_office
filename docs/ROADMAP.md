@@ -3815,6 +3815,22 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
   name in the title, in both programs (`woShowDocumentTitle` of wo_shell); in
   wxDart Native on macOS the dot in the close button instead. On phones no title
   is shown, so there is no sign there yet.
+- Line and page breaks of paragraphs (2026-12-30, by the user): keep with next
+  paragraph, keep lines together, page break before and widow control are in a
+  menu of the group Paragraph (`para.flow`), which turns one of them on or off
+  for all paragraphs of the selection; programs set them with
+  `doc.format_paragraphs`. The layout knew them already.
+- Formatting marks (2026-12-30, by the user): the button ¶ and Ctrl+Shift+8 show
+  spaces, fixed spaces, tabs, line breaks, the ends of paragraphs and cells, and
+  page, column and section breaks, as Word does. Where they stand is computed in
+  wo_layout (`woFormattingMarks`), the view draws them; the layout stays the same
+  and the PDF is without them. Missing: hidden text (Word shows it with them),
+  the marks at the ends of table rows, optional hyphens, the anchors of floating
+  pictures and the squares beside paragraphs that are kept together. The setting
+  is not remembered, like the others of the tab View.
+  Ctrl+Shift+8 did nothing in wxDart Web and, where the system names the key by
+  what it types, in wxDart Flutter: both now give the digit as key code, as
+  wxWidgets does (for a wxDart PR, not committed by Claude).
 - Packaging (2026-12-23): scripts in `packaging/` (Inno Setup, pkgbuild,
   dpkg-deb, rpmbuild), all with wxDart Native. The macOS package was
   built for real, and the Windows installer built, installed, updated and

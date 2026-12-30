@@ -22,6 +22,7 @@ part of '../../wo_docx.dart';
 /// | [lineSpacing], [lineRule] | in 240ths of a line for `auto`, in twips for `exact` and `atLeast`; set together (the rule `auto` if not given) |
 /// | [shading] | the background as `RRGGBB`, `none` for none |
 /// | [borders] | which borders to set, see [WoParagraphEdges] |
+/// | [keepWithNext], [keepLines], [pageBreakBefore], [widowControl] | where a page may end |
 ///
 /// ```dart
 /// // centered, 6 pt after, one and a half lines
@@ -41,6 +42,10 @@ class WoParagraphSettings {
     this.lineRule,
     this.shading,
     this.borders,
+    this.keepWithNext,
+    this.keepLines,
+    this.pageBreakBefore,
+    this.widowControl,
   });
 
   /// `left`, `center`, `right`, `both` or `distribute`.
@@ -77,6 +82,19 @@ class WoParagraphSettings {
   /// [WoParagraphEdges.none]); borders at other edges stay.
   final WoParagraphEdges? borders;
 
+  /// Whether the paragraph is on the page on which the next one begins.
+  final bool? keepWithNext;
+
+  /// Whether all lines of the paragraph are on one page.
+  final bool? keepLines;
+
+  /// Whether the paragraph begins on a new page.
+  final bool? pageBreakBefore;
+
+  /// Whether a single line of the paragraph is never left alone at the end or
+  /// the start of a page.
+  final bool? widowControl;
+
   /// Whether no value is set.
   bool get isEmpty =>
       alignment == null &&
@@ -89,7 +107,11 @@ class WoParagraphSettings {
       lineSpacing == null &&
       lineRule == null &&
       shading == null &&
-      borders == null;
+      borders == null &&
+      keepWithNext == null &&
+      keepLines == null &&
+      pageBreakBefore == null &&
+      widowControl == null;
 
   @override
   bool operator ==(Object other) =>
@@ -104,11 +126,15 @@ class WoParagraphSettings {
       other.lineSpacing == lineSpacing &&
       other.lineRule == lineRule &&
       other.shading == shading &&
-      other.borders == borders;
+      other.borders == borders &&
+      other.keepWithNext == keepWithNext &&
+      other.keepLines == keepLines &&
+      other.pageBreakBefore == pageBreakBefore &&
+      other.widowControl == widowControl;
 
   @override
   int get hashCode => Object.hash(alignment, indentLeft, indentRight, indentFirstLine, indentSteps, spaceBefore,
-      spaceAfter, lineSpacing, lineRule, shading, borders);
+      spaceAfter, lineSpacing, lineRule, shading, borders, keepWithNext, keepLines, pageBreakBefore, widowControl);
 
   @override
   String toString() => 'WoParagraphSettings(${<String>[
@@ -123,6 +149,10 @@ class WoParagraphSettings {
         if (lineRule != null) 'lineRule: $lineRule',
         if (shading != null) 'shading: $shading',
         if (borders != null) 'borders: ${borders!.name}',
+        if (keepWithNext != null) 'keepWithNext: $keepWithNext',
+        if (keepLines != null) 'keepLines: $keepLines',
+        if (pageBreakBefore != null) 'pageBreakBefore: $pageBreakBefore',
+        if (widowControl != null) 'widowControl: $widowControl',
       ].join(', ')})';
 }
 
@@ -307,6 +337,16 @@ class _WoParagraphFormatter {
     property<int>(settings.spaceAfter, (WoParagraphFormat f) => f.spaceAfter,
         () => removeAttributes('spacing', <String>['after', 'afterLines', 'afterAutospacing']),
         (int value) => setAttribute('spacing', 'after', '$value'));
+    void toggle(String local, bool? wanted, bool Function(WoParagraphFormat) current) =>
+        property<bool>(wanted, current, () => _removeChildrenW(properties, local), (bool value) {
+          final XmlElement element = _ensureChildW(properties, local, _pPrOrder);
+          _setAttrW(element, 'val', value ? null : '0');
+        });
+    toggle('keepNext', settings.keepWithNext, (WoParagraphFormat f) => f.keepWithNext);
+    toggle('keepLines', settings.keepLines, (WoParagraphFormat f) => f.keepLines);
+    toggle('pageBreakBefore', settings.pageBreakBefore, (WoParagraphFormat f) => f.pageBreakBefore);
+    toggle('widowControl', settings.widowControl, (WoParagraphFormat f) => f.widowControl);
+
     final int? line = settings.lineSpacing;
     property<(int, String)>(line == null ? null : (line, settings.lineRule ?? 'auto'),
         (WoParagraphFormat f) => (f.lineSpacing, f.lineRule),

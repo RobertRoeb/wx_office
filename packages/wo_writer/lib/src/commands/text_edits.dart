@@ -572,6 +572,10 @@ WoTextSelection? woFormatParagraphs(WoHistory history, WoViewSelection selection
         has(settings.indentFirstLine, now.indentFirstLine) &&
         has(settings.spaceBefore, now.spaceBefore) &&
         has(settings.spaceAfter, now.spaceAfter) &&
+        has(settings.keepWithNext, now.keepWithNext) &&
+        has(settings.keepLines, now.keepLines) &&
+        has(settings.pageBreakBefore, now.pageBreakBefore) &&
+        has(settings.widowControl, now.widowControl) &&
         (line == null || (line == now.lineSpacing && (settings.lineRule ?? 'auto') == now.lineRule)) &&
         has(settings.shading?.toUpperCase(), now.shading?.toUpperCase())) {
       return null;
@@ -704,6 +708,10 @@ WoParagraphSettings woParagraphFormatOf(WoDocument document, WoViewSelection sel
         lineSpacing: f.lineSpacing,
         lineRule: f.lineRule,
         shading: f.shading ?? 'none',
+        keepWithNext: f.keepWithNext,
+        keepLines: f.keepLines,
+        pageBreakBefore: f.pageBreakBefore,
+        widowControl: f.widowControl,
       );
   if (start == end) return describe(formats.paragraphFormat(start));
   final WoCellRange? cells = woSelectedCells(document, selection);
@@ -729,6 +737,10 @@ WoParagraphSettings woParagraphFormatOf(WoDocument document, WoViewSelection sel
             lineSpacing: r.lineRule == f.lineRule ? same(r.lineSpacing, f.lineSpacing) : null,
             lineRule: same(r.lineRule, f.lineRule),
             shading: same(r.shading, f.shading),
+            keepWithNext: same(r.keepWithNext, f.keepWithNext),
+            keepLines: same(r.keepLines, f.keepLines),
+            pageBreakBefore: same(r.pageBreakBefore, f.pageBreakBefore),
+            widowControl: same(r.widowControl, f.widowControl),
           );
   }
   return result ?? describe(formats.paragraphFormat(start));

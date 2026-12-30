@@ -200,6 +200,10 @@ class _ReadCommands extends _DocumentCommands {
       'spaceAfter': _points(f.spaceAfter),
       if (f.lineRule == 'auto') 'lineSpacing': f.lineSpacing / 240 else 'lineHeight': _points(f.lineSpacing),
       'shading': ?f.shading,
+      'keepWithNext': f.keepWithNext,
+      'keepLines': f.keepLines,
+      'pageBreakBefore': f.pageBreakBefore,
+      'widowControl': f.widowControl,
       'text': pieces,
       'links': <Object?>[
         for (final WoLink link in document.linksOf(q))

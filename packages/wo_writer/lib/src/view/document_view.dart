@@ -13,6 +13,7 @@ import 'package:wx_dart/wx_dart.dart';
 import '../commands/editor_state.dart';
 import '../commands/text_edits.dart';
 import '../window/clipboard_data.dart';
+import 'formatting_marks.dart';
 import 'page_painter.dart';
 import 'pictures.dart';
 
@@ -2139,6 +2140,17 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   bool _marginMarks = true;
 
+  /// Shows or hides the formatting marks: signs for spaces, tabs, breaks and
+  /// the ends of paragraphs (hidden at first). Only on the screen, not in the
+  /// PDF; the layout stays the same.
+  void showFormattingMarks({required bool show}) {
+    if (show == _formattingMarks) return;
+    _formattingMarks = show;
+    refresh();
+  }
+
+  bool _formattingMarks = false;
+
   // Two thin grey lines at each corner of the text area, outside of it in
   // the margins, as in LibreOffice. Only on the screen, not in the PDF.
   void _drawMarginMarks(WxGraphicsContext gc, WoPage page, double left, double top) {
@@ -2700,4 +2712,16 @@ class _ScreenPainter extends WxPagePainter {
   @override
   void drawText(WoLayoutBox box, double x, double baseline) =>
       _view._drawBox(_dc, gc, box, x, baseline, textColour(box.format));
+
+  @override
+  void drawMarks(WoPlacedLine placed, double left, double top) {
+    final WoDocument? document = _view._document;
+    if (plain || !_view._formattingMarks || document == null) return;
+    woDrawFormattingMarks(this, document, placed, left, top,
+        (String text, double size, double x, double baseline, WxColour colour) {
+      final (WxFont font, double ascent) = _view._font(_dc, woFontMetrics('Arial')!, size, false, false);
+      gc.setFont(font, colour);
+      gc.drawText(text, x, baseline - ascent);
+    });
+  }
 }

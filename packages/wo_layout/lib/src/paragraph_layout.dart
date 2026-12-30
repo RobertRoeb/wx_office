@@ -555,23 +555,48 @@ void _showParagraphChanges(WoDocument document, WoParagraph paragraph, WoParagra
   if (mark.insertion == null && mark.deletion == null || layout.lines.isEmpty) return;
   final WoLayoutTrack track =
       (insertion: mark.insertion, deletion: mark.deletion, formatChanged: false, objects: const <WoObject>[]);
-  final WoRunFormat format = _trackedFormat(document, document.formats.paragraphMarkFormat(paragraph), track);
-  final WoFontMetrics metrics = woLayoutMetrics(format, 0xB6);
+  layout.lines.last
+    ..isChanged = true
+    .._trackedMark = _paragraphMark(document, paragraph, layout, '\u00B6', track);
+}
+
+/// The sign for the end of [paragraph], laid out as [layout], after the text of
+/// its last line and with the formatting of the paragraph mark. It is not one
+/// of the boxes of the line and may stand beyond the text area. [text] is ¶, or
+/// ¤ at the end of a table cell.
+WoLayoutBox woParagraphMark(WoDocument document, WoParagraph paragraph, WoParagraphLayout layout,
+        {String text = '\u00B6'}) =>
+    _paragraphMark(document, paragraph, layout, text, null);
+
+WoLayoutBox _paragraphMark(
+    WoDocument document, WoParagraph paragraph, WoParagraphLayout layout, String text, WoLayoutTrack? track) {
+  WoRunFormat format = document.formats.paragraphMarkFormat(paragraph);
+  if (track != null) format = _trackedFormat(document, format, track);
+  final WoFontMetrics metrics = woLayoutMetrics(format, text.codeUnitAt(0));
   final int size = _sizeOf(format);
-  final WoLayoutLine last = layout.lines.last..isChanged = true;
-  final WoParagraphFormat f = layout.format;
-  final WoLayoutBox? before = last.boxes.lastOrNull;
-  final int left = f.indentLeft + (layout.lines.length == 1 ? f.indentFirstLine : 0);
-  final int right = layout.width - f.indentRight;
-  last._trackedMark = WoLayoutBox._(
-    kind: WoBoxKind.text, text: '\u00B6', start: before == null ? 0 : before.start + before.length, length: 0,
-    format: format, metrics: metrics, fontSize: size,
-    x: before != null
-        ? before.x + before.width
-        : switch (f.alignment) { 'center' => (left + right) ~/ 2, 'right' || 'end' => right, _ => left },
-    width: _width('\u00B6', format, metrics, size), baselineShift: _shiftOf(format), track: track,
+  final WoLayoutBox? before = layout.lines.last.boxes.lastOrNull;
+  return WoLayoutBox._(
+    kind: WoBoxKind.text, text: text, start: before == null ? 0 : before.start + before.length, length: 0,
+    format: format, metrics: metrics, fontSize: size, x: woLineEnd(layout, layout.lines.last),
+    width: _width(text, format, metrics, size), baselineShift: _shiftOf(format), track: track,
   );
 }
+
+/// Where the content of [line] of [layout] ends, with the spaces after it: on
+/// an empty line where text would begin. In twips as [WoLayoutBox.x].
+int woLineEnd(WoParagraphLayout layout, WoLayoutLine line) {
+  final WoLayoutBox? last = line.boxes.lastOrNull;
+  if (last != null) return last.x + last.width;
+  final int? emptyX = line.emptyX;
+  if (emptyX != null) return emptyX;
+  final WoParagraphFormat f = layout.format;
+  final int left = f.indentLeft + (identical(line, layout.lines.first) ? f.indentFirstLine : 0);
+  final int right = layout.width - f.indentRight;
+  return switch (f.alignment) { 'center' => (left + right) ~/ 2, 'right' || 'end' => right, _ => left };
+}
+
+/// The width of [text] in twips, laid out as the text of [box].
+int woLayoutWidth(String text, WoLayoutBox box) => _width(text, box.format, box.metrics, box.fontSize);
 
 // Adds the space for borders to the first and the last line of [layout].
 void _makeSpace(WoParagraphLayout layout, int above, int below) {

@@ -94,6 +94,10 @@ class WoEditorState {
   /// Spacing after the paragraph in twips (likewise).
   int spaceAfter = 160;
 
+  /// The settings of [woParagraphFlows] that all paragraphs of the selection
+  /// have.
+  Set<String> paragraphFlow = const <String>{};
+
   /// Last colour chosen for paragraph shading.
   String shadingColour = '#d9d9d9';
 
@@ -209,6 +213,7 @@ class WoEditorState {
     indentRight = d.indentRight;
     spaceBefore = d.spaceBefore;
     spaceAfter = d.spaceAfter;
+    paragraphFlow = d.paragraphFlow;
     style = d.style;
     inLink = d.inLink;
     inTable = d.inTable;

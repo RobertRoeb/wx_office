@@ -1320,6 +1320,12 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     state.indentRight = paragraph.indentRight ?? first.indentRight;
     state.spaceBefore = paragraph.spaceBefore ?? first.spaceBefore;
     state.spaceAfter = paragraph.spaceAfter ?? first.spaceAfter;
+    state.paragraphFlow = <String>{
+      if (paragraph.keepWithNext ?? false) 'keep_with_next',
+      if (paragraph.keepLines ?? false) 'keep_lines',
+      if (paragraph.pageBreakBefore ?? false) 'page_break_before',
+      if (paragraph.widowControl ?? false) 'widow_control',
+    };
     final int? line = paragraph.lineSpacing;
     state.lineSpacing = line != null && paragraph.lineRule == 'auto' ? line / 240 : 0;
     final WoListKind? list = woListKindOfSelection(_session.document, selection);
@@ -1397,6 +1403,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
         state.indentRight,
         state.spaceBefore,
         state.spaceAfter,
+        state.paragraphFlow.join(' '),
         state.lineSpacing,
         state.inLink,
         state.inTable,
@@ -2333,6 +2340,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     _ribbon.bar.showPanels(state.alwaysShowToolbar);
     layout();
     _document.showMarginMarks(show: state.marginMarks);
+    _document.showFormattingMarks(show: state.formattingMarks);
     _document.showRevisions(show: state.trackedChanges);
     _document.setZoom(state.zoom);
   }

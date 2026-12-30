@@ -221,6 +221,13 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
                   for (final double lines in <double>[1.0, 1.15, 1.5, 2.0, 2.5, 3.0])
                     WoMenuEntry('para.line_spacing', label: _number(lines), params: <String, Object?>{'lines': lines}),
                 ]),
+                WoRibbonButton('para.flow', menu: <WoMenuEntry>[
+                  for (final (String setting, String label) in woParagraphFlows)
+                    WoMenuEntry('para.flow',
+                        label: label,
+                        params: <String, Object?>{'setting': setting},
+                        isChecked: () => state.paragraphFlow.contains(setting)),
+                ]),
               ],
               const <WoRibbonButton>[
                 WoRibbonButton('para.align_left'),

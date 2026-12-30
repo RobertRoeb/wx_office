@@ -29,6 +29,8 @@
 ///   that are moved or copied.
 /// - [woInsertTableOfContents], [woUpdateTablesOfContents]: tables of contents
 ///   with the page numbers of the laid out pages.
+/// - [woFormattingMarks]: where the signs for spaces, tabs, breaks and ends of
+///   paragraphs stand, if they are shown.
 /// - [woLayoutMetrics]: the font metrics a character is measured with,
 ///   with a free font of the same kind for fonts without metrics and
 ///   another bundled font for characters a font lacks
@@ -40,6 +42,7 @@ library;
 
 export 'src/caret.dart';
 export 'src/fonts.dart';
+export 'src/formatting_marks.dart';
 export 'src/page_layout.dart';
 export 'src/paragraph_frame.dart';
 export 'src/paragraph_layout.dart';
