@@ -1,4 +1,4 @@
-# wxoffice
+# WxOffice
 
 A .docx word processor written with wxDart. To build it, clone this
 repository and run (Flutter SDK needed):
@@ -17,6 +17,14 @@ Installers for Windows and macOS, .deb and .rpm: see [packaging/README.md](packa
 The hyphenation patterns in `apps/office/lib/assets/hyphen` are a copy of
 `packages/wo_hyphen/data`. When they change there, update the copy:
 `cp packages/wo_hyphen/data/* apps/office/lib/assets/hyphen/`.
+
+## Desktop versions
+
+WxOffice runs in the browser and as a program for Windows, macOS and Linux.
+Only the desktop versions let AI agents, such as Claude Code, work in your
+documents and images (Model Context Protocol, MCP); see File > AI agents there.
+There are no ready-made installers to download yet: build one with the scripts
+in [packaging/](packaging/README.md).
 
 # Project Specification: Collaborative WYSIWYG Office Suite in wxDart
 

@@ -44,7 +44,7 @@ Future<bool> woExportPdf(
   final Map<String, WxPDFTrueTypeFont> fonts = await _loadFonts(pages);
   final Map<String, WxPDFGraphicsBitmap> images = await _loadImages(pages);
   final WxPDFGraphicsContext pdf = WxPDFGraphicsContext(output,
-      title: title, author: author, creator: 'wxoffice', deflate: (List<int> data) => const ZLibEncoder().encode(data));
+      title: title, author: author, creator: 'WxOffice', deflate: (List<int> data) => const ZLibEncoder().encode(data));
   return pdf.generate(
     pageCount: pages.length,
     paperSizeForPage: (int i) => WxPDFPaperSize('', pages[i].width / 20, pages[i].height / 20),

@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "de.wxdart" "\0"
-            VALUE "FileDescription", "wxoffice" "\0"
+            VALUE "FileDescription", "WxOffice" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "wxoffice" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 de.wxdart. All rights reserved." "\0"
             VALUE "OriginalFilename", "wxoffice.exe" "\0"
-            VALUE "ProductName", "wxoffice" "\0"
+            VALUE "ProductName", "WxOffice" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

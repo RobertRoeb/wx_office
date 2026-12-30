@@ -23,7 +23,7 @@ abstract interface class WoAutomationHost {
 /// A host without a window: a document and its history.
 class WoHistoryHost implements WoAutomationHost {
   /// Creates the host for the document of [history].
-  WoHistoryHost(this.history, {this.author = (name: 'wxoffice', initials: 'wx')});
+  WoHistoryHost(this.history, {this.author = (name: 'WxOffice', initials: 'wx')});
 
   @override
   final WoHistory history;

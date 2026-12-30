@@ -44,7 +44,7 @@ class WxAgentsPage extends WxScrolledWindow {
       return;
     }
     _addText(woTr('AI agents'), size: 16);
-    _addText(woTr('An AI program that you use, such as Claude Code, can read and change documents in wxoffice. '
+    _addText(woTr('An AI program that you use, such as Claude Code, can read and change documents in WxOffice. '
         'You see every change and can undo it.'));
     _addText(woTr('1. Set up the agent, once'), size: 11);
     _sizer.addSizer((_rows = WxAgentRows(this, onLayout: _layoutTexts)).sizer,
@@ -63,7 +63,7 @@ class WxAgentsPage extends WxScrolledWindow {
     _create = WxCheckBox(this, _createId, woTr('Agents may create new documents and images'));
     _create.bindCheckboxEvent((_) => unawaited(_setCreate()), _createId);
     _sizer.add(_create, flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
-    _addText(woTr('While wxoffice is open an agent can then create a document or an image and work in it, without you '
+    _addText(woTr('While WxOffice is open an agent can then create a document or an image and work in it, without you '
         'opening one before. Your other documents stay closed to it unless you allow it there.'));
     _createMessage = _addText('');
     _createMessage.hide();

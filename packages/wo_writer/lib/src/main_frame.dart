@@ -220,7 +220,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     _askingToSave = true;
     final WxMessageDialog dialog = WxMessageDialog(
         this, woTr('Do you want to save the changes to {name}?', args: <String, String>{'name': session.name}),
-        caption: 'wxoffice', style: wxYES_NO | wxCANCEL | wxICON_WARNING);
+        caption: 'WxOffice', style: wxYES_NO | wxCANCEL | wxICON_WARNING);
     dialog.setExtendedMessage(woTr("Your changes will be lost if you don't save them."));
     dialog.setYesNoCancelLabels(woTr('Save'), woTr("Don't save"), woTr('Cancel'));
     dialog.showModal((int ret, Object? _) {
@@ -1505,7 +1505,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   static WxMainFrame createForAgent() {
     if (woWindowModel != WoWindowModel.windows && woHasDocumentWindows) {
       throw const WoCommandException(
-          'wxoffice shows one document at a time here, and one is open: ask the user to close it, or to let '
+          'WxOffice shows one document at a time here, and one is open: ask the user to close it, or to let '
           'agents work in it',
           WoCommandError.failed);
     }
@@ -1689,7 +1689,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     super.dispose();
   }
 
-  String _frameTitle() => woTr('{document} – wxoffice', args: <String, String>{'document': _session.name});
+  String _frameTitle() => woTr('{document} – WxOffice', args: <String, String>{'document': _session.name});
 
   // ---- Backstage (File tab) ----
 
@@ -2313,7 +2313,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
 
   void _showError(String message, Object error) {
     final WxMessageDialog dialog =
-        WxMessageDialog(this, message, caption: 'wxoffice', style: wxOK | wxICON_ERROR);
+        WxMessageDialog(this, message, caption: 'WxOffice', style: wxOK | wxICON_ERROR);
     dialog.setExtendedMessage('$error');
     dialog.showModal(null);
   }

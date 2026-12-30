@@ -3804,6 +3804,13 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
   is one is left to M11 (local fonts). Changed on 2026-12-24 by the user:
   the height of the lines (two numbers measured in PDFs of Word) is that of
   Aptos; the widths, and so the line breaks, stay those of the fallback.
+- Names (2026-12-30, by the user): the software is WxOffice, the project is
+  Dartagnan. Everything the user sees says WxOffice (titles, dialogs, properties
+  of the program); files, folders of settings, ids and the entry of the MCP
+  server in the settings of agents stay `wxoffice`, so that nothing is lost.
+  The welcome text says that agents work in the desktop versions; the web and
+  phone versions refer to these (section "Desktop versions" of README.md; to
+  become the page of the releases when there are installers to download).
 - Packaging (2026-12-23): scripts in `packaging/` (Inno Setup, pkgbuild,
   dpkg-deb, rpmbuild), all with wxDart Native. The macOS package was
   built for real, and the Windows installer built, installed, updated and

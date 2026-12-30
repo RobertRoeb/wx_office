@@ -25,8 +25,8 @@ Future<void> woNoticeBrowserStorage(WxWindow parent, WxFileStore store) async {
   final Completer<void> closed = Completer<void>();
   final WxMessageDialog dialog = WxMessageDialog(
       parent, woTr('This browser may delete files that are saved in it.'),
-      caption: 'wxoffice', style: wxOK | wxICON_INFORMATION);
-  dialog.setExtendedMessage(woTr('Safari does so when wxoffice has not been used for about a week. '
+      caption: 'WxOffice', style: wxOK | wxICON_INFORMATION);
+  dialog.setExtendedMessage(woTr('Safari does so when WxOffice has not been used for about a week. '
       'Keep a copy of important documents on this device: File, Save as, Browse.'));
   dialog.showModal((int ret, Object? _) => closed.complete());
   await closed.future;

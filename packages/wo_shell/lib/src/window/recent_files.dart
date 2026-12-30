@@ -166,7 +166,7 @@ Future<void> woOpenRecent(WxTopLevelWindow parent, String path, void Function(Wx
   }
   final WxMessageDialog question = WxMessageDialog(
       parent, woTr('{name} was not found.', args: <String, String>{'name': recent.name}),
-      caption: 'wxoffice', style: wxYES_NO | wxICON_WARNING);
+      caption: 'WxOffice', style: wxYES_NO | wxICON_WARNING);
   question.setExtendedMessage(
       woTr('It was in {folder}. Take it out of the list?', args: <String, String>{'folder': recent.folder}));
   question.setYesNoLabels(woTr('Take out'), woTr('Keep'));

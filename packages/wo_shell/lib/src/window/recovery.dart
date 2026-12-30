@@ -227,7 +227,7 @@ Future<void> woOfferRecovered(WxWindow parent, {Future<void> Function(WoRecovere
 void _showRecovered(WxWindow parent, List<WoRecovered> all, Future<void> Function(WoRecovered document) open) {
   final WxDialog dialog = WxDialog(parent, -1, woTr('Recover documents'));
   final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
-  sizer.add(WxStaticText(dialog, -1, woTr('wxoffice ended without saving these documents:')),
+  sizer.add(WxStaticText(dialog, -1, woTr('WxOffice ended without saving these documents:')),
       flag: wxLEFT | wxRIGHT | wxTOP, border: 16);
   String two(int n) => '$n'.padLeft(2, '0');
   final WxListBox list = WxListBox(dialog, -1, size: const WxSize(420, 140), choices: <String>[
@@ -281,7 +281,7 @@ Future<void> _open(WxWindow parent, WoRecovered document, Future<void> Function(
     _later = true;
     final WxMessageDialog error = WxMessageDialog(
         parent, woTr('{name} could not be opened.', args: <String, String>{'name': document.name}),
-        caption: 'wxoffice', style: wxOK | wxICON_ERROR);
+        caption: 'WxOffice', style: wxOK | wxICON_ERROR);
     error.setExtendedMessage('$e');
     error.showModal((int ret, Object? _) {});
   }
@@ -294,7 +294,7 @@ Future<void> _confirmDelete(
     WxWindow parent, List<WoRecovered> all, int index, Future<void> Function(WoRecovered document) open) async {
   final WxMessageDialog question = WxMessageDialog(
       parent, woTr('Delete the backup of {name}?', args: <String, String>{'name': all[index].name}),
-      caption: 'wxoffice', style: wxYES_NO | wxICON_WARNING);
+      caption: 'WxOffice', style: wxYES_NO | wxICON_WARNING);
   question.setExtendedMessage(woTr('The changes that were not saved will be lost.'));
   question.setYesNoLabels(woTr('Delete'), woTr('Cancel'));
   question.showModal((int ret, Object? _) {
@@ -311,7 +311,7 @@ void _confirmDeleteAll(
     WxWindow parent, List<WoRecovered> all, Future<void> Function(WoRecovered document) open) {
   final WxMessageDialog question = WxMessageDialog(
       parent, woTr('Delete the backups of all {count} documents?', args: <String, String>{'count': '${all.length}'}),
-      caption: 'wxoffice', style: wxYES_NO | wxICON_WARNING);
+      caption: 'WxOffice', style: wxYES_NO | wxICON_WARNING);
   question.setExtendedMessage(woTr('The changes that were not saved will be lost.'));
   question.setYesNoLabels(woTr('Delete all'), woTr('Cancel'));
   question.showModal((int ret, Object? _) {

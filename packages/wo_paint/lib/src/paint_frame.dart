@@ -232,7 +232,7 @@ class WxPaintFrame extends WxFrame
   // a dot shows changes that are not saved: on macOS in the close button
   void _showTitle() {
     final bool dot = _session.isModified && !(wxUsesNative() && wxIsMac());
-    setTitle('${dot ? '• ' : ''}${_session.name} – wxoffice');
+    setTitle('${dot ? '• ' : ''}${_session.name} – WxOffice');
     indicateModified(_session.isModified);
   }
 
@@ -318,7 +318,7 @@ class WxPaintFrame extends WxFrame
   static WxPaintFrame createForAgent(int width, int height) {
     if (woWindowModel != WoWindowModel.windows && woHasDocumentWindows) {
       throw const WoCommandException(
-          'wxoffice shows one document at a time here, and one is open: ask the user to close it', WoCommandError.failed);
+          'WxOffice shows one document at a time here, and one is open: ask the user to close it', WoCommandError.failed);
     }
     final WxPaintFrame frame = WxPaintFrame(width: width, height: height)..show();
     WxStartFrame.programShown();
@@ -837,7 +837,7 @@ class WxPaintFrame extends WxFrame
   }
 
   void _showError(String message, Object error) {
-    final WxMessageDialog dialog = WxMessageDialog(this, message, caption: 'wxoffice', style: wxOK | wxICON_ERROR);
+    final WxMessageDialog dialog = WxMessageDialog(this, message, caption: 'WxOffice', style: wxOK | wxICON_ERROR);
     dialog.setExtendedMessage('$error');
     dialog.showModal((int ret, Object? _) {});
   }
@@ -858,7 +858,7 @@ class WxPaintFrame extends WxFrame
     _askingToSave = true;
     final WxMessageDialog dialog = WxMessageDialog(
         this, woTr('Do you want to save the changes to {name}?', args: <String, String>{'name': session.name}),
-        caption: 'wxoffice', style: wxYES_NO | wxCANCEL | wxICON_WARNING);
+        caption: 'WxOffice', style: wxYES_NO | wxCANCEL | wxICON_WARNING);
     dialog.setExtendedMessage(woTr("Your changes will be lost if you don't save them."));
     dialog.setYesNoCancelLabels(woTr('Save'), woTr("Don't save"), woTr('Cancel'));
     dialog.showModal((int ret, Object? _) {

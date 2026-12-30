@@ -23,7 +23,7 @@ class WxOfficeApp extends WxApp {
   @override
   bool onInit() {
     setAppName('wxoffice');
-    setAppDisplayName('wxoffice');
+    setAppDisplayName('WxOffice');
     // Numbers in the user interface as on the system ("2,50" in German).
     // This is not the language of the user interface (translations) nor
     // the language of a document.

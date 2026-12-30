@@ -8,6 +8,8 @@ import '../art/welcome_picture.dart';
 import '../ribbon/main_ribbon.dart' show wxInterfaceFont;
 
 const String _wxOfficeUrl = 'https://github.com/RobertRoeb/wx_office';
+// How to get the desktop versions: a section of the README.
+const String _desktopUrl = '$_wxOfficeUrl#desktop-versions';
 const String _wxDartUrl = 'https://github.com/RobertRoeb/wx_dart';
 
 // The space around the content, and the border of a dialog on a phone.
@@ -17,6 +19,9 @@ const int _frame = 5;
 /// The welcome text of the start page: picture, what wxoffice is, links and
 /// the licence. It scrolls when it is higher than the room it has, and
 /// wraps its text to its width (at most [maxWidth]).
+///
+/// The text on AI agents depends on the port: they work only in the desktop
+/// versions, to which the web version and the ones for phones refer.
 ///
 /// ```dart
 /// backstage.addItem(id, 'Start', page: WxWelcomePanel(backstage));
@@ -33,20 +38,33 @@ class WxWelcomePanel extends WxScrolledWindow {
                   'The online and desktop versions are written from the same source code.'));
     if (wxIsWeb() && !wxTheApp.isTouch()) {
       _addText(woTr("All your data is kept in your browser - nothing gets sent to any server. "
-      "When you close a file without saving or discarding, a backup copy is kept in your browsers's "
+      "When you close a file without saving or discarding, a backup copy is kept in your browser's "
       "storage (until the browser deletes it) to prevent accidental data loss."
       ));
     }
     if (wxTheApp.isTouch()) {
-     _addText(woTr('Go to the hamburger menu in the top left corder to create or open a document.'));
+     _addText(woTr('Go to the hamburger menu in the top left corner to create or open a document.'));
+    }
+    final bool isDesktop = !wxIsWeb() && !wxTheApp.isTouch();
+    if (isDesktop) {
+      _addText(woTr('AI agents such as Claude Code can work in your documents and images (using Model Context '
+          'Protocol, MCP). You choose which ones they may read or change, see every change and can undo it. '
+          'Choose "AI agents" on the left to set them up.'));
+    } else {
+      _addText(woTr('AI agents such as Claude Code can work in your documents and images, too (using Model Context '
+          'Protocol, MCP), but only in the desktop versions of WxOffice for Windows, macOS and Linux.'));
     }
     _addText(woTr('Work in progress: keep a copy of your data. '
-        'Upcoming features are AI agent use (using Model Context Protocol, MCP), change tracking and peer-'
-        'to-peer collaboration (using Conflict-free Replicated Data Type, CRDT).' ));
+        'Upcoming features are change tracking and peer-to-peer collaboration (using Conflict-free '
+        'Replicated Data Type, CRDT).'));
     _addText(woTr('This is free software, feel free to contribute. Robert Roebling'));
     final WxBoxSizer links = WxBoxSizer(wxHORIZONTAL);
     links.add(WxHyperlinkCtrl(this, -1, woTr('WxOffice on GitHub'), _wxOfficeUrl), flag: wxRIGHT, border: 24);
     links.add(WxHyperlinkCtrl(this, -1, woTr('wxDart on GitHub'), _wxDartUrl));
+    if (!isDesktop) {
+      _sizer.add(WxHyperlinkCtrl(this, -1, woTr('Desktop versions'), _desktopUrl),
+          flag: wxLEFT | wxRIGHT | wxTOP, border: _border);
+    }
     _sizer.addSizer(links, flag: wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, border: _border);
     setSizer(_sizer);
   }

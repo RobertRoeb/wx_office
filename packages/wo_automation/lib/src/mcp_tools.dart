@@ -174,7 +174,7 @@ class WoMcpTools {
     }
     if (_mayCreate) own.remove(_createTool);
     return <Map<String, Object?>>[
-      _tool('list_windows', 'The windows of wxoffice that the user has allowed, with their documents and images', readOnly: true),
+      _tool('list_windows', 'The windows of WxOffice that the user has allowed, with their documents and images', readOnly: true),
       if (_mayCreate) _tool(_createTool, _createDescription),
       if (_mayCreateImages) _tool(_createImageTool, _createImageDescription, schema: _schemaOf(_createImageSpecs)),
       for (final MapEntry<String, (WoCommand<Object>, WoCommandRegistry)>(key: String name, value: (WoCommand<Object> command, WoCommandRegistry registry))
@@ -264,7 +264,7 @@ class WoMcpTools {
   Future<Map<String, Object?>> _call(String name, Map<String, Object?> arguments) async {
     final List<WoAgentWindow> windows = _windows();
     if (windows.isEmpty && !_mayCreate) {
-      return _failed('not_allowed', 'the user lets agents work in no window of wxoffice');
+      return _failed('not_allowed', 'the user lets agents work in no window of WxOffice');
     }
     if (_mayCreate && name == _createTool) return _created(() => _documents!.create());
     if (_mayCreateImages && name == _createImageTool) {

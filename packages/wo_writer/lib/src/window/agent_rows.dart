@@ -145,8 +145,8 @@ class WxAgentRows {
       _showMessage(
         woTr(
           install
-              ? '{name} knows wxoffice now. Quit it and start it again.'
-              : '{name} does not know wxoffice any more.',
+              ? '{name} knows WxOffice now. Quit it and start it again.'
+              : '{name} does not know WxOffice any more.',
           args: <String, String>{'name': program.name},
         ),
       );

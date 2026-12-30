@@ -6,11 +6,11 @@ import 'package:helper_mcp/src/connection.dart';
 import 'package:helper_mcp/src/setup.dart';
 
 const String _usage = '''
-wxoffice-mcp connects an AI agent with wxoffice. It is started by the agent
-as an MCP server (stdio), see File > AI agents in wxoffice.
+wxoffice-mcp connects an AI agent with WxOffice. It is started by the agent
+as an MCP server (stdio), see File > AI agents in WxOffice.
 
-  --status            shows which agents are here and know wxoffice
-  --install AGENT     lets AGENT know wxoffice: claude-desktop, claude-code,
+  --status            shows which agents are here and know WxOffice
+  --install AGENT     lets AGENT know WxOffice: claude-desktop, claude-code,
                       chatgpt, copilot, goose, jan
   --uninstall AGENT   takes that back''';
 

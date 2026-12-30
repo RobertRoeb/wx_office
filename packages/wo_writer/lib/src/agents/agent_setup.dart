@@ -67,8 +67,8 @@ class WoAgentSetupError implements Exception {
   /// For the user.
   @override
   String toString() => switch (code) {
-        'no_helper' => woTr('The program wxoffice-mcp is missing beside wxoffice.'),
-        'not_installed' => woTr('Install wxoffice first, e.g. in the folder Applications.'),
+        'no_helper' => woTr('The program wxoffice-mcp is missing beside WxOffice.'),
+        'not_installed' => woTr('Install WxOffice first, e.g. in the folder Applications.'),
         'not_understood' => woTr('The settings of the agent are not understood. They were not changed.'),
         'not_started' => woTr('Start the agent once first, then set it up here.'),
         'other_entry' => woTr('The agent has another server with the name wxoffice. It was not changed.'),
