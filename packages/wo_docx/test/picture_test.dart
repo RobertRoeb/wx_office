@@ -361,6 +361,55 @@ void _placeTests() {
     final WoChange c = to.apply(WoInsertFragment(note, 0, f));
     expect(to.objectAt(c.caret.paragraph, c.caret.paragraph.text.indexOf('a$woObjectCharacter') + 1)!.floating, isNull);
   });
+
+  test('another size', () {
+    final WoDocument d = withPicture(png(96, 48));
+    final WoHistory history = WoHistory(d);
+    final String before = xmlOf(d);
+    history.apply(WoResizePicture(d.paragraphs.first, 1, 700, 900));
+    expect((objectOf(d).width, objectOf(d).height), (700, 900));
+    history.apply(WoPlacePicture(d.paragraphs.first, 1, place));
+    history.apply(WoResizePicture(d.paragraphs.first, 1, 1440, 720));
+    final WoDocument read = WoDocument.read(d.save());
+    expect((objectOf(read).width, objectOf(read).height, floating(read)), (1440, 720, place));
+    expect(() => d.apply(WoResizePicture(d.paragraphs.first, 1, 0, 9)), throwsA(isA<WoDocxException>()));
+    expect(() => d.apply(WoResizePicture(d.paragraphs.first, 0, 9, 9)), throwsA(isA<WoDocxException>()));
+    while (history.canUndo) {
+      history.undo();
+    }
+    expect(xmlOf(d), before);
+  });
+
+  test('another place among the others', () {
+    final WoDocument d = withPicture(png(96, 48));
+    expect(() => d.apply(WoOrderObject(d.paragraphs.first, 1, 3)), throwsA(isA<WoDocxException>()));
+    d.apply(WoPlacePicture(d.paragraphs.first, 1, place));
+    d.apply(WoOrderObject(d.paragraphs.first, 1, 251658240));
+    expect(floating(WoDocument.read(d.save())), place.copyWith(zOrder: 251658240));
+  });
+
+  test('an old shape among the others', () {
+    for (final (String style, bool behind) in <(String, bool)>[(';z-index:7', false), ('', false), (';z-index:-9', true)]) {
+      final WoDocxPackage package = WoDocxPackage.read(withPicture(png(96, 48)).save());
+      package.setBytes('word/document.xml', utf8.encode(utf8.decode(package.bytesOf('word/document.xml')!).replaceFirst(
+          RegExp('<w:drawing>.*</w:drawing>'),
+          '<w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:rect style="position:absolute;width:20pt;height:20pt$style"/></w:pict>')));
+      final WoDocument e = WoDocument.read(package.save());
+      for (final int order in <int>[5, 12, 251659264]) {
+        e.apply(WoOrderObject(e.paragraphs.first, 1, order));
+        final WoFloating f = floating(WoDocument.read(e.save()))!;
+        expect((f.behindText, f.zOrder), (behind, order));
+        if (behind && order > 12) expect(xmlOf(e), contains('z-index:-251657216'));
+      }
+    }
+  });
+
+  test('aligned', () {
+    final WoFloating f = place.copyWith(horizontalFrom: 'margin', horizontalAlign: 'center');
+    expect((f.horizontalFrom, f.horizontalAlign, f.verticalAlign, f.y), ('margin', 'center', null, 300));
+    expect(f.copyWith(x: 5).horizontalAlign, isNull);
+    expect(f.copyWith(behindText: true).horizontalAlign, 'center');
+  });
 }
 
 void _replaceTests() {

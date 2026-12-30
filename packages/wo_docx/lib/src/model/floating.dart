@@ -97,8 +97,11 @@ final class WoFloating {
   final int zOrder;
 
   /// The same with other values. Another position or area ([horizontalFrom],
-  /// [x], [verticalFrom], [y]) replaces the alignment in that direction.
+  /// [x], [verticalFrom], [y]) replaces the alignment in that direction, if
+  /// there is no new one.
   WoFloating copyWith({
+    String? horizontalAlign,
+    String? verticalAlign,
     String? horizontalFrom,
     int? x,
     String? verticalFrom,
@@ -111,10 +114,10 @@ final class WoFloating {
   }) =>
       WoFloating(
         horizontalFrom: horizontalFrom ?? this.horizontalFrom,
-        horizontalAlign: horizontalFrom == null && x == null ? horizontalAlign : null,
+        horizontalAlign: horizontalAlign ?? (horizontalFrom == null && x == null ? this.horizontalAlign : null),
         x: x ?? this.x,
         verticalFrom: verticalFrom ?? this.verticalFrom,
-        verticalAlign: verticalFrom == null && y == null ? verticalAlign : null,
+        verticalAlign: verticalAlign ?? (verticalFrom == null && y == null ? this.verticalAlign : null),
         y: y ?? this.y,
         wrap: wrap ?? this.wrap,
         wrapSide: wrapSide ?? this.wrapSide,
@@ -203,6 +206,9 @@ final class WoFloating {
       zOrder: number(14),
     );
   }
+
+  // What `z-index` and `relativeHeight` of an object behind the text differ by.
+  static const int _vmlBehind = 2 * 251658240;
 
   static int _twips(String? emu) {
     final int? value = _int(emu?.trim());
@@ -316,7 +322,9 @@ final class WoFloating {
         right: WoRun._cssLength(style, 'mso-wrap-distance-right') ?? 180,
         bottom: length('mso-wrap-distance-bottom'),
       ),
-      zOrder: zIndex,
+      // Word counts from the same number in both forms, down from it behind
+      // the text: 251659264 in a `wp:anchor` is -251657216 here
+      zOrder: zIndex < 0 ? max(0, zIndex + _vmlBehind) : zIndex,
     );
   }
 }

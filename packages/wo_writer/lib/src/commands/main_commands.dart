@@ -202,6 +202,26 @@ abstract interface class WoMainCommandHost {
   /// from that of the page, on the page with the index [page] or its own.
   void movePicture(int x, int y, {int? page});
 
+  /// Aligns the selected picture, which floats, with the margins of the page:
+  /// `left`, `center`, `right`, `top`, `middle` or `bottom`.
+  void alignPicture(String to);
+
+  /// Puts the selected picture, which floats, in front of ([forward]) or behind
+  /// the next object that it overlaps, or with [all] all of them.
+  void orderPicture({required bool forward, required bool all});
+
+  /// Gives the selected picture another size, in twips; with [x] and [y]
+  /// (from the corner of its page) also another place, if it floats.
+  void resizePicture(int width, int height, {int? x, int? y});
+
+  /// Sets the space between the selected picture, which floats, and the text
+  /// around it (twips), and on which sides of it there is text; null for what
+  /// stays.
+  void setPictureDistance({int? left, int? top, int? right, int? bottom, WoWrapSide? side});
+
+  /// Asks for what [setPictureDistance] sets.
+  void showPictureDistance();
+
   /// Character formatting: gives the selected text [format]; with nothing
   /// selected, the text typed next.
   void formatCharacters(WoCharacterFormat format);
@@ -399,6 +419,17 @@ final List<(String, String)> woPictureWraps = <(String, String)>[
   ('front', woTrMark('In front of text')),
 ];
 
+/// Where a picture can be aligned, for `layout.align`: first the horizontal
+/// ones.
+final List<(String, String)> woPictureAligns = <(String, String)>[
+  ('left', woTrMark('Left')),
+  ('center', woTrMark('Center')),
+  ('right', woTrMark('Right')),
+  ('top', woTrMark('Top')),
+  ('middle', woTrMark('Middle')),
+  ('bottom', woTrMark('Bottom')),
+];
+
 /// The parameters of `picture.move`: a place in points from the corner of the
 /// page, and the number of the page, null for the same one.
 typedef WoPictureTarget = ({double x, double y, int? page});
@@ -422,6 +453,77 @@ class WoPictureTargetCodec extends WoParamCodec<WoPictureTarget> {
   @override
   Map<String, Object?> encode(WoPictureTarget params) =>
       <String, Object?>{'x': params.x, 'y': params.y, if (params.page != null) 'page': params.page};
+}
+
+/// The parameters of `picture.resize` in points: a size, and a place on the
+/// page or null.
+typedef WoPictureSize = ({double width, double height, double? x, double? y});
+
+/// JSON form of [WoPictureSize].
+class WoPictureSizeCodec extends WoParamCodec<WoPictureSize> {
+  /// Creates the codec.
+  const WoPictureSizeCodec();
+
+  @override
+  List<WoParamSpec> get specs => const <WoParamSpec>[
+        WoParamSpec('width', WoParamType.number, minimum: 1, maximum: 1584, description: 'Width in points'),
+        WoParamSpec('height', WoParamType.number, minimum: 1, maximum: 1584, description: 'Height in points'),
+        WoParamSpec('x', WoParamType.number, required: false, description: 'New left edge on the page, for a floating picture'),
+        WoParamSpec('y', WoParamType.number, required: false, description: 'New top edge on the page, for a floating picture'),
+      ];
+
+  @override
+  WoPictureSize decode(WoParamReader reader) => (
+        width: reader.number('width'),
+        height: reader.number('height'),
+        x: reader.optionalNumber('x'),
+        y: reader.optionalNumber('y'),
+      );
+
+  @override
+  Map<String, Object?> encode(WoPictureSize params) => <String, Object?>{
+        'width': params.width,
+        'height': params.height,
+        if (params.x != null) 'x': params.x,
+        if (params.y != null) 'y': params.y,
+      };
+}
+
+/// The parameters of `picture.distance`, null for what stays.
+typedef WoPictureDistance = ({double? left, double? top, double? right, double? bottom, WoWrapSide? side});
+
+/// JSON form of [WoPictureDistance].
+class WoPictureDistanceCodec extends WoParamCodec<WoPictureDistance> {
+  /// Creates the codec.
+  const WoPictureDistanceCodec();
+
+  @override
+  List<WoParamSpec> get specs => const <WoParamSpec>[
+        WoParamSpec('left', WoParamType.number, required: false, minimum: 0, maximum: 1584, description: 'In points'),
+        WoParamSpec('top', WoParamType.number, required: false, minimum: 0, maximum: 1584),
+        WoParamSpec('right', WoParamType.number, required: false, minimum: 0, maximum: 1584),
+        WoParamSpec('bottom', WoParamType.number, required: false, minimum: 0, maximum: 1584),
+        WoParamSpec('side', WoParamType.string,
+            required: false, values: <String>['both', 'left', 'right', 'largest'], description: 'Where there is text beside it'),
+      ];
+
+  @override
+  WoPictureDistance decode(WoParamReader reader) => (
+        left: reader.optionalNumber('left'),
+        top: reader.optionalNumber('top'),
+        right: reader.optionalNumber('right'),
+        bottom: reader.optionalNumber('bottom'),
+        side: WoWrapSide.values.asNameMap()[reader.optionalString('side')],
+      );
+
+  @override
+  Map<String, Object?> encode(WoPictureDistance params) => <String, Object?>{
+        if (params.left != null) 'left': params.left,
+        if (params.top != null) 'top': params.top,
+        if (params.right != null) 'right': params.right,
+        if (params.bottom != null) 'bottom': params.bottom,
+        if (params.side != null) 'side': params.side!.name,
+      };
 }
 
 /// The zoom steps of zoom in and zoom out, in percent.
@@ -1331,9 +1433,61 @@ class _MainCommandFactory {
             execute: (WoPictureTarget to) =>
                 host.movePicture((to.x * 20).round(), (to.y * 20).round(), page: to.page == null ? null : to.page! - 1),
             isEnabled: () => host.canPlacePicture && state.pictureAttached.isNotEmpty),
-        todo('layout.bring_forward', woTrMark('Bring forward'), icon: 'layout.bring_forward', enabled: false),
-        todo('layout.send_backward', woTrMark('Send backward'), icon: 'layout.send_backward', enabled: false),
-        todo('layout.align', woTrMark('Align'), icon: 'layout.align', enabled: false),
+        WoCommand<WoPictureSize>(
+            id: 'picture.resize',
+            label: woTrMark('Resize picture'),
+            icon: 'layout.wrap',
+            codec: const WoPictureSizeCodec(),
+            execute: (WoPictureSize to) {
+              int? twips(double? points) => points == null ? null : (points * 20).round();
+              host.resizePicture(twips(to.width)!, twips(to.height)!, x: twips(to.x), y: twips(to.y));
+            },
+            isEnabled: () => host.canPlacePicture),
+        WoCommand<WoPictureDistance>(
+            id: 'picture.distance',
+            label: woTrMark('Distance to text'),
+            icon: 'layout.wrap',
+            codec: const WoPictureDistanceCodec(),
+            execute: (WoPictureDistance to) {
+              int? twips(double? points) => points == null ? null : (points * 20).round();
+              host.setPictureDistance(
+                  left: twips(to.left), top: twips(to.top), right: twips(to.right), bottom: twips(to.bottom), side: to.side);
+            },
+            isEnabled: () => host.canPlacePicture && state.pictureAttached.isNotEmpty),
+        WoSimpleCommand(
+            id: 'layout.picture_distance',
+            use: WoCommandUse.user,
+            label: woTrMark('Distance to text …'),
+            icon: 'layout.wrap',
+            execute: host.showPictureDistance,
+            isEnabled: () => host.canPlacePicture && state.pictureAttached.isNotEmpty),
+        for (final (String id, String label, String all, bool forward) in <(String, String, String, bool)>[
+          ('layout.bring_forward', woTrMark('Bring forward'), 'front', true),
+          ('layout.send_backward', woTrMark('Send backward'), 'back', false),
+        ])
+          WoCommand<String>(
+              id: id,
+              label: label,
+              icon: id,
+              codec: WoStringParamCodec('to', description: 'step (past the next object that it overlaps) or $all (past all)'),
+              execute: (String to) {
+                if (to != 'step' && to != all) throw WoCommandException('$id: "to" is step or $all');
+                host.orderPicture(forward: forward, all: to == all);
+              },
+              isEnabled: () => host.canPlacePicture && state.pictureAttached.isNotEmpty),
+        WoCommand<String>(
+            id: 'layout.align',
+            label: woTrMark('Align'),
+            icon: 'layout.align',
+            codec: const WoStringParamCodec('to',
+                description: 'left, center, right, top, middle or bottom: the selected picture between the margins of the page'),
+            execute: (String to) {
+              if (!woPictureAligns.any(((String, String) a) => a.$1 == to)) {
+                throw WoCommandException('layout.align: there is no "$to"');
+              }
+              host.alignPicture(to);
+            },
+            isEnabled: () => host.canPlacePicture && state.pictureAttached.isNotEmpty),
         todo('layout.group', woTrMark('Group'), icon: 'layout.group', enabled: false),
         todoString('layout.watermark', woTrMark('Watermark'), 'kind', icon: 'layout.watermark'),
         colour('layout.page_color', woTrMark('Page colour'), 'layout.page_color', (String c) => state.pageColour = c),

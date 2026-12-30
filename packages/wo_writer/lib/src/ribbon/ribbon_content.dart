@@ -122,6 +122,8 @@ List<WoMenuEntry> woPictureMenu(WoEditorState state) => <WoMenuEntry>[
       ])
         WoMenuEntry('layout.attach_picture',
             label: label, params: <String, Object?>{'to': to}, isChecked: () => state.pictureAttached == to),
+      const WoMenuEntry.separator(),
+      WoMenuEntry('layout.picture_distance', label: woTrMark('Distance to text …')),
     ];
 
 List<WoMenuEntry> _stringMenu(String command, String param, List<(String, String)> entries) => <WoMenuEntry>[
@@ -426,9 +428,27 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
             woTrMark('Arrange'),
             WoRibbonButtons(<WoRibbonButton>[
               WoRibbonButton('layout.wrap_text', menu: woPictureMenu(state)),
-              const WoRibbonButton('layout.bring_forward'),
-              const WoRibbonButton('layout.send_backward'),
-              const WoRibbonButton('layout.align'),
+              WoRibbonButton('layout.bring_forward',
+                  mainParams: () => const <String, Object?>{'to': 'step'},
+                  menu: _stringMenu('layout.bring_forward', 'to', <(String, String)>[
+                    ('step', woTrMark('Bring forward')),
+                    ('front', woTrMark('Bring to front')),
+                  ])),
+              WoRibbonButton('layout.send_backward',
+                  mainParams: () => const <String, Object?>{'to': 'step'},
+                  menu: _stringMenu('layout.send_backward', 'to', <(String, String)>[
+                    ('step', woTrMark('Send backward')),
+                    ('back', woTrMark('Send to back')),
+                  ])),
+              WoRibbonButton('layout.align', menu: <WoMenuEntry>[
+                for (final (int i, (String to, String label)) in woPictureAligns.indexed) ...<WoMenuEntry>[
+                  if (i == 3) const WoMenuEntry.separator(),
+                  WoMenuEntry('layout.align',
+                      label: label,
+                      params: <String, Object?>{'to': to},
+                      isChecked: () => state.pictureAlign.$1 == to || state.pictureAlign.$2 == to),
+                ],
+              ]),
               const WoRibbonButton('layout.group'),
             ])),
         WoRibbonGroup(

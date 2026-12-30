@@ -34,6 +34,8 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoSetLink] | makes text a link, changes or removes one |
 /// | [WoReplacePicture] | gives a picture another image |
 /// | [WoPlacePicture] | makes a picture float, moves it, or puts it into the line |
+/// | [WoResizePicture] | gives a picture another size |
+/// | [WoOrderObject] | puts a floating object in front of or behind others |
 /// | [WoInsertTable] | inserts a table |
 /// | [WoEditTable] | inserts and deletes rows and columns, merges cells, … ([WoTableAction]) |
 /// | [WoSplitCell] | splits a table cell |
@@ -272,6 +274,8 @@ extension on WoDocument {
         WoSetLink() => _setLink(edit),
         WoReplacePicture() => _replacePicture(edit),
         WoPlacePicture() => _placePicture(edit),
+        WoResizePicture() => _resizePicture(edit),
+        WoOrderObject() => _orderObject(edit),
         WoInsertNote() => _insertNote(edit),
         WoAddComment() => _addComment(edit),
         WoReplyToComment() => _replyToComment(edit),

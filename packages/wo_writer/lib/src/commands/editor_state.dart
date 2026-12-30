@@ -107,6 +107,10 @@ class WoEditorState {
   /// or `page`; else empty.
   String pictureAttached = '';
 
+  /// How that picture is aligned with the margins: `left`, `center` or `right`
+  /// and `top`, `middle` or `bottom`; empty where it is not.
+  (String, String) pictureAlign = ('', '');
+
   // ---- Links ----
 
   /// The caret is in a link, or the selection begins in one.

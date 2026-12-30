@@ -7,7 +7,7 @@ import 'dart:typed_data';
 import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
-import 'package:wo_layout/wo_layout.dart' show WoPage, WoTextPosition;
+import 'package:wo_layout/wo_layout.dart' show WoPage, WoPlacedFloat, WoTextPosition;
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
@@ -34,6 +34,7 @@ import 'window/find_panel.dart';
 import 'window/link_dialog.dart';
 import 'window/margins_dialog.dart';
 import 'window/page_dialog.dart';
+import 'window/picture_distance_dialog.dart';
 import 'window/picture_editing.dart';
 import 'window/progress_panel.dart';
 import 'window/status_bar.dart';
@@ -295,9 +296,12 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
           continue;
         }
         final int item = id++;
-        wrap.appendCheckItem(item, woTr(entry.label!))
-          ..check(entry.isChecked!())
-          ..enable(commands.find(entry.command)!.isEnabled);
+        final String label = woTr(entry.label!);
+        final bool Function()? isChecked = entry.isChecked;
+        final WxMenuItem shown = isChecked == null
+            ? wrap.appendItem(item, label)
+            : (wrap.appendCheckItem(item, label)..check(isChecked()));
+        shown.enable(commands.find(entry.command)!.isEnabled);
         // (events of a submenu go to the menu that is shown)
         menu.bindMenuEvent((_) => commands.executeById(entry.command, entry.params), item);
       }
@@ -593,24 +597,134 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     ));
   }
 
+  @override
+  void alignPicture(String to) {
+    final WoFloating? now = _pictureFloating;
+    if (!canPlacePicture || now == null) return;
+    // (aligned from top to bottom it does not move with the text any more)
+    _placePicture(switch (to) {
+      'left' || 'center' || 'right' => now.copyWith(horizontalFrom: 'margin', horizontalAlign: to),
+      _ => now.copyWith(verticalFrom: 'margin', verticalAlign: to == 'middle' ? 'center' : to),
+    });
+  }
+
+  @override
+  void setPictureDistance({int? left, int? top, int? right, int? bottom, WoWrapSide? side}) {
+    final WoFloating? now = _pictureFloating;
+    if (!canPlacePicture || now == null) return;
+    final WoFloating changed = now.copyWith(wrapSide: side, distances: (
+      left: left ?? now.distances.left,
+      top: top ?? now.distances.top,
+      right: right ?? now.distances.right,
+      bottom: bottom ?? now.distances.bottom,
+    ));
+    if (changed != now) _placePicture(changed);
+  }
+
+  @override
+  void showPictureDistance() {
+    _refuseDialog();
+    final WoFloating? now = _pictureFloating;
+    if (!canPlacePicture || now == null) return;
+    woShowPictureDistanceDialog(this, now, (({int left, int top, int right, int bottom}) d, WoWrapSide side) {
+      setPictureDistance(left: d.left, top: d.top, right: d.right, bottom: d.bottom, side: side);
+      _document.setFocus();
+    });
+  }
+
+  @override
+  void resizePicture(int width, int height, {int? x, int? y}) {
+    final ({int page, int x, int y, int width, int height})? shown = _document.shownPicture;
+    if (!canPlacePicture || shown == null) return;
+    final WoFloating? now = _pictureFloating;
+    if (width == shown.width && height == shown.height && x == null && y == null) return;
+    final bool moves = now != null && (x != null || y != null);
+    _placePicture(now,
+        size: (width: width, height: height),
+        at: moves ? (page: shown.page, x: x ?? shown.x, y: y ?? shown.y, width: width, height: height) : null);
+  }
+
+  @override
+  void orderPicture({required bool forward, required bool all}) {
+    final WoTextSelection? selection = _document.place;
+    final WoTextPosition? selected = _document.selectedPicture;
+    final ({int page, int x, int y, int width, int height})? shown = _document.shownPicture;
+    if (!canPlacePicture || selection == null || selected == null || shown == null) return;
+    // the objects of the page in the order in which they are drawn
+    final List<WoPlacedFloat> order = _document.floatsBeside(selected, shown.page);
+    bool isSelected(WoPlacedFloat f) => f.paragraph == selected.paragraph && f.box.start == selected.offset;
+    final int from = order.indexWhere(isSelected);
+    if (from < 0) return;
+    final WoPlacedFloat picture = order[from];
+    bool overlaps(WoPlacedFloat f) =>
+        !identical(f, picture) &&
+        f.x < picture.x + picture.width && picture.x < f.x + f.width && //
+        f.y < picture.y + picture.height && picture.y < f.y + f.height;
+    final int to = all
+        ? (forward ? order.length - 1 : 0)
+        : (forward ? order.indexWhere(overlaps, from + 1) : from == 0 ? -1 : order.lastIndexWhere(overlaps, from - 1));
+    if (to < 0 || to == from) {
+      _refuse(forward ? woTr('There is nothing in front of the picture.') : woTr('There is nothing behind the picture.'));
+      return;
+    }
+    // the same numbers in the new order, each larger than the one before
+    final List<int> numbers = <int>[for (final WoPlacedFloat f in order) max(0, f.floating.zOrder)];
+    for (int i = 1; i < numbers.length; i++) {
+      if (numbers[i] <= numbers[i - 1]) numbers[i] = numbers[i - 1] + 1;
+    }
+    order
+      ..removeAt(from)
+      ..insert(to, picture);
+    final List<WoTextPoint> places = <WoTextPoint>[
+      for (final WoPlacedFloat f in order) (paragraph: f.paragraph, offset: f.box.start),
+    ];
+    _session.history.transact(forward ? woTrMark('Bring forward') : woTrMark('Send backward'), () {
+      // the selected one last: after Redo the caret is there
+      for (final int i in <int>[for (int i = 0; i < order.length; i++) if (i != to) i, to]) {
+        if (order[i].floating.zOrder == numbers[i]) continue;
+        final WoParagraph before = places[i].paragraph;
+        final WoParagraph after =
+            _session.history.apply(WoOrderObject(before, places[i].offset, numbers[i])).caret.paragraph;
+        for (int k = 0; k < places.length; k++) {
+          if (places[k].paragraph == before) places[k] = (paragraph: after, offset: places[k].offset);
+        }
+      }
+    }, selection: selection);
+    final WoTextPoint at = places[to];
+    _showChange((anchor: at, caret: (paragraph: at.paragraph, offset: at.offset + 1)), scroll: false);
+  }
+
   int _picturePlacings = 0;
 
   // Gives the selected picture the place [floating], as one step of the
   // history. With [at] it goes there: what the lengths of [floating] count
   // from is where the layout says, so the difference is taken from the
-  // picture as it is then shown.
-  void _placePicture(WoFloating? floating, {({int page, int x, int y, int width, int height})? at}) {
+  // picture as it is then shown. With [size] it gets that size first.
+  void _placePicture(WoFloating? floating,
+      {({int page, int x, int y, int width, int height})? at, ({int width, int height})? size}) {
     final WoTextSelection? selection = _document.place;
     final WoTextPosition? selected = _document.selectedPicture;
     if (selection == null || selected == null) return;
     WoTextPoint picture = (paragraph: selected.paragraph, offset: selected.offset);
     final String key = 'picture.place ${_picturePlacings++}';
-    final String label = floating == null || _pictureFloating == null ? woTrMark('Wrap text') : woTrMark('Move picture');
+    final String label = size != null
+        ? woTrMark('Resize picture')
+        : floating == null || _pictureFloating == null || at == null
+            ? woTrMark('Wrap text')
+            : woTrMark('Move picture');
     bool place(WoFloating? floating, {WoTextPoint? to, WoTextSelection? before}) {
       try {
-        final WoTextPoint after = _session.history.transact(
-            label, () => _session.history.apply(WoPlacePicture(picture.paragraph, picture.offset, floating, to: to)).caret,
-            selection: before, mergeKey: key);
+        final WoTextPoint after = _session.history.transact(label, () {
+          if (size != null && before != null) {
+            final WoTextPoint resized = _session.history
+                .apply(WoResizePicture(picture.paragraph, picture.offset, size.width, size.height))
+                .caret;
+            if (at == null) return resized;
+            if (to?.paragraph == picture.paragraph) to = (paragraph: resized.paragraph, offset: to!.offset);
+            picture = (paragraph: resized.paragraph, offset: resized.offset - 1);
+          }
+          return _session.history.apply(WoPlacePicture(picture.paragraph, picture.offset, floating, to: to)).caret;
+        }, selection: before, mergeKey: key);
         picture = (paragraph: after.paragraph, offset: after.offset - 1);
         _showChange((anchor: picture, caret: after), scroll: false);
         return true;
@@ -1222,6 +1336,13 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
             _ => 'square',
           };
     state.pictureAttached = floating == null || !canPlacePicture ? '' : (floating.movesWithText ? 'text' : 'page');
+    state.pictureAlign = (
+      floating?.horizontalFrom == 'margin' ? floating?.horizontalAlign ?? '' : '',
+      switch (floating?.verticalFrom == 'margin' ? floating?.verticalAlign : null) {
+        'center' => 'middle',
+        final String? align => align ?? '',
+      },
+    );
     state.inTable = cell != null && _session.document.cellOf(selection.anchor.paragraph) != null;
     state.severalCells = state.inTable && woSelectedCells(_session.document, selection) != null;
     state.cellAlignment = cell == null ? 'top' : _session.document.formats.cellFormat(cell).verticalAlignment;
@@ -1250,7 +1371,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   Object _formatShown() => (
         hasSelection, // Cut and Copy
         isPictureSelected,
-        (state.pictureWrap, state.pictureAttached),
+        (state.pictureWrap, state.pictureAttached, state.pictureAlign),
         state.bullets,
         state.numbering,
         state.style,

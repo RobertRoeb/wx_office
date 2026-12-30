@@ -33,6 +33,43 @@ final class WoPlacePicture extends WoEdit {
   final WoTextPoint? to;
 }
 
+/// Gives the picture at [offset] of [paragraph] the size [width] x [height] in
+/// twips, as it is shown (of a picture turned on its side, that of its box).
+/// Refused ([WoDocxException]) where [WoPlacePicture] is.
+final class WoResizePicture extends WoEdit {
+  /// Creates the edit.
+  const WoResizePicture(this.paragraph, this.offset, this.width, this.height);
+
+  /// The paragraph.
+  final WoParagraph paragraph;
+
+  /// The place of the picture in the text (its [woObjectCharacter]).
+  final int offset;
+
+  /// The new width.
+  final int width;
+
+  /// The new height.
+  final int height;
+}
+
+/// Gives the floating object at [offset] of [paragraph], also a shape, its
+/// place [zOrder] among the others ([WoFloating.zOrder]). Refused
+/// ([WoDocxException]) if there is none.
+final class WoOrderObject extends WoEdit {
+  /// Creates the edit.
+  const WoOrderObject(this.paragraph, this.offset, this.zOrder);
+
+  /// The paragraph.
+  final WoParagraph paragraph;
+
+  /// The place of the object in the text (its [woObjectCharacter]).
+  final int offset;
+
+  /// The new place; not negative.
+  final int zOrder;
+}
+
 /// Whether pictures can be given another place.
 extension WoPicturePlaces on WoDocument {
   /// Whether [WoPlacePicture] can be used for the object at [offset] of
@@ -101,6 +138,54 @@ extension WoPicturePlaces on WoDocument {
       e.name.local == 'AlternateContent' &&
           e.descendantElements.any((XmlElement p) => p.name.local == 'positionH' || p.name.local == 'positionV') ||
       inline && (e.name.local == 'sizeRelH' || e.name.local == 'sizeRelV');
+
+  WoChange _resizePicture(WoResizePicture edit) {
+    final XmlElement p = edit.paragraph._element;
+    final WoObject? o = objectAt(edit.paragraph, edit.offset);
+    final int? width = o?.width;
+    final int? height = o?.height;
+    if (!canPlacePicture(edit.paragraph, edit.offset) || width == null || height == null || width < 1 || height < 1) {
+      throw const WoDocxException('there is no picture whose size can be changed');
+    }
+    if (edit.width < 1 || edit.height < 1) throw const WoDocxException('a picture needs a size');
+    double wider = edit.width / width;
+    double higher = edit.height / height;
+    // (the file has the size of the picture before it is turned)
+    if (o!.picture!.isSideways) (wider, higher) = (higher, wider);
+    return _record(edit, p, p, (List<XmlElement> working) {
+      _scale(_objectAt(working.first, edit.offset)!, wider, higher);
+      return (working, (0, edit.offset), (0, edit.offset + 1));
+    });
+  }
+
+  WoChange _orderObject(WoOrderObject edit) {
+    final XmlElement p = edit.paragraph._element;
+    if (objectAt(edit.paragraph, edit.offset)?.floating == null || edit.zOrder < 0) {
+      throw const WoDocxException('there is no floating object');
+    }
+    return _record(edit, p, p, (List<XmlElement> working) {
+      final XmlElement object = _objectAt(working.first, edit.offset)!;
+      final XmlElement? box = _boxOf(object);
+      if (box != null) {
+        box.setAttribute('relativeHeight', '${edit.zOrder}');
+      } else {
+        // VML: the first shape with a place
+        final RegExp zIndex = RegExp(r'(^|;)\s*z-index\s*:\s*(-?)[^;]*');
+        for (final XmlElement e in object.descendantElements) {
+          final XmlAttribute? style = e.getAttributeNode('style');
+          if (style == null || !style.value.contains('position:absolute')) continue;
+          // (a negative one is behind the text)
+          final bool behind = zIndex.firstMatch(style.value)?.group(2) == '-';
+          final String order = 'z-index:${behind ? min(-1, edit.zOrder - WoFloating._vmlBehind) : edit.zOrder}';
+          style.value = zIndex.hasMatch(style.value)
+              ? style.value.replaceFirstMapped(zIndex, (Match m) => '${m[1]}$order')
+              : '${style.value};$order';
+          break;
+        }
+      }
+      return (working, (0, edit.offset), (0, edit.offset + 1));
+    });
+  }
 
   WoChange _placePicture(WoPlacePicture edit) {
     final XmlElement p = edit.paragraph._element;

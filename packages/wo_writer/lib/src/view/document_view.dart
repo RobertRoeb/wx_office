@@ -1252,6 +1252,14 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       final WoTextPosition? at = _positionAt(point);
       if (at != null && _document?.linkAt((paragraph: at.paragraph, offset: at.offset)) != null) cursor = wxCURSOR_HAND;
     }
+    final (int across, int down)? handle = cursor == wxCURSOR_IBEAM ? _handleAt(point) : null;
+    if (handle != null) {
+      cursor = switch (handle) {
+        (0, _) => wxCURSOR_SIZENS,
+        (_, 0) => wxCURSOR_SIZEWE,
+        (final int across, final int down) => across == down ? wxCURSOR_SIZENWSE : wxCURSOR_SIZENESW,
+      };
+    }
     if (cursor == wxCURSOR_IBEAM) {
       // over a picture that a drag moves
       final WoTextPosition? at = _pictureAt(point);
@@ -1284,6 +1292,13 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     if (!event.shiftDown()) _enterAt(event.getPosition());
     final WoTextPosition? hit = _positionAt(event.getPosition());
     if (hit != null && event.cmdDown() && !event.shiftDown() && _openLink(hit)) {
+      event.skip();
+      return;
+    }
+    // a handle of the selected picture
+    final (int across, int down)? handle = event.shiftDown() ? null : _handleAt(event.getPosition());
+    if (handle != null && _beginPictureDrag(event.getPosition(), handle.$1, handle.$2)) {
+      _capture();
       event.skip();
       return;
     }
@@ -1361,40 +1376,129 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     if (hasCapture()) releaseMouse();
   }
 
-  // ---- moving floating pictures with the mouse
+  // ---- moving floating pictures and resizing pictures with the mouse
 
-  // The picture that is dragged: its size, and where the button went down in
-  // it (twips); and where the mouse is.
-  ({int width, int height, int x, int y})? _pictureDrag;
+  // The picture that is dragged: its box when the drag began, and where the
+  // button went down on the page (twips); the edges that are dragged: -1 for
+  // the left or upper one, 1 for the right or lower one, both 0 if the
+  // picture is moved.
+  ({int page, int left, int top, int width, int height, int x, int y, int across, int down})? _pictureDrag;
   WxPoint _pictureDragPoint = WxPoint(0, 0);
+
+  // Half the size of the handles of a picture in pixels, and how near a click
+  // must be; the smallest size of a picture (twips).
+  static const int _handle = 4;
+  static const int _handleReach = 6;
+  static const int _smallPicture = 120;
 
   // Begins moving the picture at [point], if it is the one that is selected
   // and floats.
   bool _startPictureDrag(WxPoint point) {
     final WoTextPosition? selected = selectedPicture;
-    final (int index, int x, int y)? at = _pagePoint(point);
-    if (selected == null || at == null || _pictureAt(point) != selected) return false;
-    if (!(_document!.objectAt(selected.paragraph, selected.offset)?.isFloating ?? false) ||
-        !_document!.canPlacePicture(selected.paragraph, selected.offset)) {
-      return false;
-    }
+    if (selected == null || _pictureAt(point) != selected) return false;
+    if (!(_document!.objectAt(selected.paragraph, selected.offset)?.isFloating ?? false)) return false;
+    return _beginPictureDrag(point, 0, 0);
+  }
+
+  bool _beginPictureDrag(WxPoint point, int across, int down) {
+    final WoTextPosition? selected = selectedPicture;
     final ({int page, int x, int y, int width, int height})? shown = shownPicture;
-    if (shown == null || shown.page != at.$1) return false;
-    _pictureDrag = (width: shown.width, height: shown.height, x: at.$2 - shown.x, y: at.$3 - shown.y);
+    if (selected == null || shown == null || !_document!.canPlacePicture(selected.paragraph, selected.offset)) return false;
+    final (int x, int y) at = _pointOnPage(point, shown.page);
+    _pictureDrag = (
+      page: shown.page, left: shown.x, top: shown.y, width: shown.width, height: shown.height, //
+      x: at.$1, y: at.$2, across: across, down: down,
+    );
     _pictureDragPoint = point;
     return true;
   }
 
-  // Where the picture would go: on the page under the mouse, as a whole.
-  ({int page, int x, int y})? get _pictureDragPlace {
-    final ({int width, int height, int x, int y})? drag = _pictureDrag;
-    final (int index, int x, int y)? at = drag == null ? null : _pagePoint(_pictureDragPoint);
-    if (at == null) return null;
-    final WoPage page = pages[at.$1];
+  // [point] in twips from the corner of page [index], also outside of it.
+  (int, int) _pointOnPage(WxPoint point, int index) {
+    final WxPoint start = getViewStartPixels();
     return (
-      page: at.$1,
-      x: max(0, min(at.$2 - drag!.x, page.width - drag.width)),
-      y: max(0, min(at.$3 - drag.y, page.height - drag.height)),
+      ((point.x + start.x - _pageLeft(pages[index])) * _twipsPerPixel / _zoom).round(),
+      ((point.y + start.y - _pageTops[index]) * _twipsPerPixel / _zoom).round(),
+    );
+  }
+
+  // The handle of the selected picture at [point]: the edges it drags.
+  (int across, int down)? _handleAt(WxPoint point) {
+    final ({int page, int x, int y, int width, int height})? shown = shownPicture;
+    final WoTextPosition? selected = selectedPicture;
+    if (shown == null || selected == null) return null;
+    final WxPoint start = getViewStartPixels();
+    final double x = point.x + start.x - _pageLeft(pages[shown.page]) - _pixels(shown.x);
+    final double y = point.y + start.y - _pageTops[shown.page] - _pixels(shown.y);
+    for (final (int across, int down, double hx, double hy) in _handles(_pixels(shown.width), _pixels(shown.height))) {
+      if ((x - hx).abs() <= _handleReach && (y - hy).abs() <= _handleReach) {
+        return _document!.canPlacePicture(selected.paragraph, selected.offset) ? (across, down) : null;
+      }
+    }
+    return null;
+  }
+
+  // The handles of a picture of [width] x [height] pixels, from its corner; of
+  // a small one only the lower right corner, so that it can still be moved.
+  static List<(int, int, double, double)> _handles(double width, double height) {
+    const int room = 5 * _handleReach;
+    return <(int, int, double, double)>[
+      (1, 1, width, height),
+      if (width >= room && height >= room) ...<(int, int, double, double)>[
+        (-1, -1, 0, 0),
+        (1, -1, width, 0),
+        (-1, 1, 0, height),
+      ],
+      if (width >= 2 * room) ...<(int, int, double, double)>[(0, -1, width / 2, 0), (0, 1, width / 2, height)],
+      if (height >= 2 * room) ...<(int, int, double, double)>[(-1, 0, 0, height / 2), (1, 0, width, height / 2)],
+    ];
+  }
+
+  // Where the picture would be: moved to the page under the mouse, as a whole,
+  // or with its new size.
+  ({int page, int x, int y, int width, int height})? get _pictureDragPlace {
+    final ({int page, int left, int top, int width, int height, int x, int y, int across, int down})? drag = _pictureDrag;
+    if (drag == null || drag.page >= pages.length) return null;
+    if (drag.across == 0 && drag.down == 0) {
+      final (int index, int x, int y)? at = _pagePoint(_pictureDragPoint);
+      if (at == null) return null;
+      final WoPage page = pages[at.$1];
+      return (
+        page: at.$1,
+        x: max(0, min(at.$2 - drag.x + drag.left, page.width - drag.width)),
+        y: max(0, min(at.$3 - drag.y + drag.top, page.height - drag.height)),
+        width: drag.width,
+        height: drag.height,
+      );
+    }
+    final WoPage page = pages[drag.page];
+    final (int x, int y) at = _pointOnPage(_pictureDragPoint, drag.page);
+    // not beyond the edges of the page (a picture that is there already may
+    // get smaller)
+    final int mostWidth = drag.across < 0 ? drag.left + drag.width : max(drag.width, page.width - drag.left);
+    final int mostHeight = drag.down < 0 ? drag.top + drag.height : max(drag.height, page.height - drag.top);
+    int width = drag.width;
+    int height = drag.height;
+    if (drag.across != 0 && drag.down != 0) {
+      // a corner: the picture keeps its proportions
+      final double wider = (drag.width + drag.across * (at.$1 - drag.x)) / drag.width;
+      final double higher = (drag.height + drag.down * (at.$2 - drag.y)) / drag.height;
+      final double least = _smallPicture / min(drag.width, drag.height);
+      final double scale =
+          max(min(1.0, least), min(max(wider, higher), min(mostWidth / drag.width, mostHeight / drag.height)));
+      width = (drag.width * scale).round();
+      height = (drag.height * scale).round();
+    } else if (drag.across != 0) {
+      width = max(min(drag.width, _smallPicture), min(mostWidth, drag.width + drag.across * (at.$1 - drag.x)));
+    } else {
+      height = max(min(drag.height, _smallPicture), min(mostHeight, drag.height + drag.down * (at.$2 - drag.y)));
+    }
+    return (
+      page: drag.page,
+      x: drag.across < 0 ? drag.left + drag.width - width : drag.left,
+      y: drag.down < 0 ? drag.top + drag.height - height : drag.top,
+      width: width,
+      height: height,
     );
   }
 
@@ -1412,10 +1516,25 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   void _onPictureDragUp(WxPoint point) {
     _pictureDragPoint = point;
-    final ({int page, int x, int y})? to = _pictureDragPlace;
+    final ({int page, int x, int y, int width, int height})? to = _pictureDragPlace;
+    final ({int page, int left, int top, int width, int height, int x, int y, int across, int down})? drag = _pictureDrag;
     _endPictureDrag();
-    if (to == null) return;
-    onCommand?.call('picture.move', <String, Object?>{'x': to.x / 20, 'y': to.y / 20, 'page': to.page + 1});
+    if (to == null || drag == null) return;
+    if (to == (page: drag.page, x: drag.left, y: drag.top, width: drag.width, height: drag.height)) return;
+    if (drag.across == 0 && drag.down == 0) {
+      onCommand?.call('picture.move', <String, Object?>{'x': to.x / 20, 'y': to.y / 20, 'page': to.page + 1});
+      return;
+    }
+    final WoTextPosition? selected = selectedPicture;
+    final bool floats =
+        selected != null && (_document?.objectAt(selected.paragraph, selected.offset)?.isFloating ?? false);
+    onCommand?.call('picture.resize', <String, Object?>{
+      'width': to.width / 20,
+      'height': to.height / 20,
+      // the edges that were not dragged stay where they are
+      if (floats && to.x != drag.left) 'x': to.x / 20,
+      if (floats && to.y != drag.top) 'y': to.y / 20,
+    });
   }
 
   void _endPictureDrag() {
@@ -1426,13 +1545,23 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   }
 
   void _drawPictureDrag(WxGraphicsContext gc, int index, double left, double top) {
-    final ({int page, int x, int y})? to = _pictureDragPlace;
+    final ({int page, int x, int y, int width, int height})? to = _pictureDragPlace;
     if (to == null || to.page != index) return;
     gc.setPen(WxPen(WxColour(0x2b, 0x7c, 0xd3), width: 1));
     gc.setBrush(WxBrush(WxColour(0x5b, 0xa7, 0xf5, alpha: 0x40)));
     gc.drawRectangle((left + _pixels(to.x)).roundToDouble(), (top + _pixels(to.y)).roundToDouble(),
-        _pixels(_pictureDrag!.width), _pixels(_pictureDrag!.height));
+        _pixels(to.width), _pixels(to.height));
     gc.setPen(wxTRANSPARENT_PEN);
+  }
+
+  /// The floating objects on the page with the index [page] that are, as the
+  /// one at [picture], behind or in front of the text, in the order in which
+  /// they are drawn.
+  List<WoPlacedFloat> floatsBeside(WoTextPosition picture, int page) {
+    final WoPlacedContent? content = page < pages.length ? _editedOn(page) : null;
+    final WoFloating? floating = _document?.objectAt(picture.paragraph, picture.offset)?.floating;
+    if (content == null || floating == null) return <WoPlacedFloat>[];
+    return woFloatsInOrder(content, behindText: floating.behindText);
   }
 
   /// Where the picture that is selected alone is shown: the index of the page
@@ -2162,6 +2291,13 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       gc.setPen(WxPen(_focused ? WxColour(0x2b, 0x7c, 0xd3) : WxColour(0x90, 0x90, 0x90), width: 2));
       gc.setBrush(WxBrush(_focused ? WxColour(0x5b, 0xa7, 0xf5, alpha: 0x50) : WxColour(0xa0, 0xa0, 0xa0, alpha: 0x50)));
       gc.drawRectangle(x, y, width, height);
+      if (selectedPicture == start && (_document?.canPlacePicture(p.paragraph, p.box.start) ?? false)) {
+        gc.setBrush(wxWHITE_BRUSH);
+        gc.setPen(WxPen(_focused ? WxColour(0x2b, 0x7c, 0xd3) : WxColour(0x90, 0x90, 0x90), width: 1));
+        for (final (int _, int _, double hx, double hy) in _handles(width, height)) {
+          gc.drawRectangle((x + hx).roundToDouble() - _handle, (y + hy).roundToDouble() - _handle, 2.0 * _handle, 2.0 * _handle);
+        }
+      }
       gc.setPen(wxTRANSPARENT_PEN);
     }
   }

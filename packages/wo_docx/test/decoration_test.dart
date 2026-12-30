@@ -143,7 +143,7 @@ void main() {
     WoFloating shape(String style, [String content = '']) =>
         place('<w:pict><v:shape style="position:absolute;width:72pt;height:36pt;$style">$content</v:shape></w:pict>')!;
     final WoFloating vml = shape('margin-left:-10pt;margin-top:20pt;z-index:-5;mso-position-vertical-relative:page');
-    expect((vml.x, vml.y, vml.verticalFrom, vml.wrap, vml.behindText, vml.zOrder), (-200, 400, 'page', WoWrap.none, true, -5));
+    expect((vml.x, vml.y, vml.verticalFrom, vml.wrap, vml.behindText, vml.zOrder), (-200, 400, 'page', WoWrap.none, true, 503316475));
     final WoFloating wrapped = shape('mso-position-horizontal:center;mso-wrap-distance-left:5pt',
         '<w10:wrap xmlns:w10="urn:schemas-microsoft-com:office:word" type="square" side="left"/>');
     expect((wrapped.horizontalAlign, wrapped.wrap, wrapped.wrapSide, wrapped.behindText),

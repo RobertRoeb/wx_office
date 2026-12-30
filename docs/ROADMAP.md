@@ -3178,7 +3178,7 @@ Split into steps on 2026-12-23; the order may change.
       program still has only lines and rectangles, and no zoom.
 - ☐ Later the same for inserted drawings (vector graphics).
 
-## M9b — Floating pictures ☐
+## M9b — Floating pictures ☑
 Goal: "Evaluate free floating images, how to attach image to either page or
 text."
 
@@ -3244,8 +3244,28 @@ or character (it moves with the text). So "attached to the page" is
     - Limits: pictures only, not shapes, nor pictures in the old VML format; a
       picture cannot be dragged out of a table cell, header or note; not with a
       finger; no snapping to margins.
-- ☐ M9b.3 The rest of Arrange: bring forward and send backward, align; size of
-  a picture with the mouse; the distance to the text and on which side it is.
+- ☑ M9b.3 The rest of Arrange (2026-12-30)
+    - Bring forward and send backward (`layout.bring_forward`,
+      `layout.send_backward`; `to`: `step`, past the next object that overlaps,
+      or `front` / `back`), also past shapes, among the objects of the page
+      that are, as the picture, in front of or behind the text. The objects
+      share the numbers they have (`WoOrderObject`). A `z-index` behind the text
+      counts as in Word: -251657216 is `relativeHeight` 251659264.
+    - Align (`layout.align`): left, center, right, top, middle or bottom,
+      between the margins of the page.
+    - The selected picture, also one in the line, has handles: a corner keeps
+      the proportions, an edge does not; for programs `picture.resize`
+      (`WoResizePicture`). An aligned picture stays aligned.
+    - Wrap text > Distance to text: the space on the four sides and on which side
+      there is text (`layout.picture_distance`, for programs
+      `picture.distance`).
+    - Tests: `picture_test.dart` of wo_docx, `floating_picture_test.dart` of
+      the app. Checked in Web (Chromium): handles, menus, the dialog. Not tested:
+      Native, macOS, Linux.
+    - Limits: to be compared with Word: which objects a step passes, where the
+      text beside a picture with a distance breaks. The order cannot be changed
+      across pages; group needs several selected objects and stays disabled;
+      pictures cannot be cropped or turned here.
 
 ## M10 — Collaboration ☐
 - Comments from different contributors - how are they identified in MSO 365?

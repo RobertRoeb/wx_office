@@ -113,7 +113,8 @@ void main() {
             })
         .renderObject! as RenderBox;
     final Offset corner = box.localToGlobal(Offset.zero);
-    final double left = ((box.size.width - 816) / 2).floorToDouble();
+    final double left =
+        ((box.size.width - woLayoutDocument(_document()).pages.first.width / 15) / 2).floorToDouble();
     Future<int?> clicked(int i) async {
       await tester.tapAt(corner + Offset(left + _places[i].$1 / 15 + 50, 20 + _places[i].$2 / 15 + 30),
           kind: ui.PointerDeviceKind.mouse);
@@ -226,6 +227,117 @@ void main() {
       steps.undo();
     }
     expect((steps.canUndo, shown(), woLayoutDocument(read).pages.length), (false, null, lines));
+
+    // two pictures that overlap and one beside them, all in front of the text
+    final WoDocument three = _document();
+    for (final (int i, (int x, int y)) in <(int, int)>[(3000, 1800), (3600, 2100), (8000, 9000)].indexed) {
+      three.apply(WoPlacePicture(three.paragraphs.first, i,
+          WoFloating(horizontalFrom: 'page', verticalFrom: 'page', x: x, y: y, wrap: WoWrap.none, zOrder: i + 1)));
+    }
+    _frame.setDocument(WoDocumentSession.recovered(three, 'floating'));
+    _frame.commands.executeById('view.zoom_100');
+    await settle();
+    final WoHistory changes = _frame.document.history;
+    WoPlacedFloat at(int i) =>
+        woLayoutDocument(three).pages.first.floats.firstWhere((WoPlacedFloat f) => f.box.start == i);
+    String order() =>
+        (<int>[0, 1, 2]..sort((int a, int b) => at(a).floating.zOrder.compareTo(at(b).floating.zOrder))).join(' ');
+    Future<void> select(int i) async {
+      final WoParagraph p = three.paragraphs.first;
+      _frame.select((anchor: (paragraph: p, offset: i), caret: (paragraph: p, offset: i + 1)));
+      await settle();
+    }
+
+    Future<void> does(String id, Map<String, Object?> params) async {
+      run(id, params);
+      await settle();
+    }
+
+    Future<void> undo() async {
+      run('edit.undo', const <String, Object?>{});
+      await settle();
+      expect(changes.canUndo, isFalse, reason: 'one step');
+    }
+
+    await select(0);
+    await does('layout.bring_forward', <String, Object?>{'to': 'step'});
+    expect((order(), _frame.isPictureSelected), ('1 0 2', true));
+    await undo();
+    expect(order(), '0 1 2');
+    await does('layout.bring_forward', <String, Object?>{'to': 'front'});
+    expect(order(), '1 2 0');
+    await undo();
+    await select(2);
+    await does('layout.send_backward', <String, Object?>{'to': 'step'}); // nothing below it
+    expect(changes.canUndo, isFalse);
+    await does('layout.send_backward', <String, Object?>{'to': 'back'});
+    expect(order(), '2 0 1');
+    await undo();
+
+    // aligned
+    final WoPage sheet = woLayoutDocument(three).pages.first;
+    await select(0);
+    await does('layout.align', <String, Object?>{'to': 'center'});
+    expect((at(0).x + at(0).width / 2 - sheet.width / 2).abs(), lessThan(2));
+    expect((at(0).y, _frame.state.pictureAlign), (1800, ('center', '')));
+    await undo();
+    await does('layout.align', <String, Object?>{'to': 'bottom'});
+    expect((at(0).x, _frame.state.pictureAlign), (3000, ('', 'bottom')));
+    expect(at(0).y, greaterThan(sheet.height ~/ 2));
+    await undo();
+
+    // the distance to the text
+    await does('picture.distance', <String, Object?>{'left': 20});
+    expect(at(0).floating.distances.left, 400);
+    await undo();
+    await does('layout.wrap_text', <String, Object?>{'mode': 'square'});
+    await does('picture.distance', <String, Object?>{'left': 20, 'side': 'left'});
+    expect((at(0).floating.distances.left, at(0).floating.distances.right, at(0).floating.wrapSide), (400, 0, WoWrapSide.left));
+    changes.undo();
+    await undo();
+
+    // another size with the handles: a corner keeps the proportions (1500 x 900)
+    // (the view has moved to the picture at the bottom of the page)
+    final WxDocumentView view = (find
+            .byType(CustomPaint)
+            .evaluate()
+            .map((Element e) => (e.widget as CustomPaint).painter)
+            .whereType<WxCustomPainter>()
+            .firstWhere((WxCustomPainter p) => p.window is WxDocumentView))
+        .window as WxDocumentView;
+    Offset seen(int x, int y) => on(x, y) - Offset(0, view.getViewStartPixels().y.toDouble());
+    await select(0);
+    await drag(seen(4500, 2700), seen(6000, 2700));
+    expect((at(0).x, at(0).y, at(0).width, at(0).height), (3000, 1800, 3000, 1800));
+    expect(changes.undoLabel, 'Resize picture');
+    await undo();
+    await select(0);
+    await drag(seen(3000, 1800), seen(1500, 1800));
+    expect((at(0).x, at(0).y, at(0).width, at(0).height), (1500, 900, 3000, 1800));
+    expect(_frame.isPictureSelected, isTrue);
+    await undo();
+    await select(0);
+    await drag(seen(4500, 2250), seen(5100, 2600)); // the right edge
+    expect((at(0).x, at(0).y, at(0).width, at(0).height), (3000, 1800, 2100, 900));
+    await undo();
+    await select(0);
+    await drag(seen(4500, 2250), seen(300, 2250)); // not smaller than small
+    expect((at(0).x, at(0).width), (3000, 120));
+    await undo();
+
+    // moved with the text while it is resized at the left and the top
+    await select(0);
+    await does('layout.attach_picture', <String, Object?>{'to': 'text'});
+    await does('picture.resize', <String, Object?>{'width': 50, 'height': 70, 'x': 160, 'y': 100});
+    expect((at(0).x, at(0).y, at(0).width, at(0).height), (3200, 2000, 1000, 1400));
+
+    // a picture in the line
+    await does('layout.wrap_text', <String, Object?>{'mode': 'inline'});
+    await does('picture.resize', <String, Object?>{'width': 60, 'height': 30});
+    final WoObject inLine = three.objectAt(three.paragraphs.first, _frame.selection!.anchor.offset)!;
+    expect((inLine.isFloating, inLine.width, inLine.height), (false, 1200, 600));
+    expect(_frame.commands.find('layout.align')!.isEnabled, isFalse);
+
     // (its timers end with it)
     _frame.close(true);
   });
