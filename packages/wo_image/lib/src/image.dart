@@ -164,6 +164,14 @@ final class WoImage {
     return WoColour(pixels[i], pixels[i + 1], pixels[i + 2], alpha: pixels[i + 3]);
   }
 
+  void _setPixel(int x, int y, WoColour colour) {
+    final int i = (y * width + x) * 4;
+    pixels[i] = colour.red;
+    pixels[i + 1] = colour.green;
+    pixels[i + 2] = colour.blue;
+    pixels[i + 3] = colour.alpha;
+  }
+
   /// Sets the pixels of [rect] that are in the image to [colour] (no
   /// blending: the alpha of [colour] is copied).
   void fill(WoImageRect rect, WoColour colour) {

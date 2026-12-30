@@ -59,30 +59,9 @@ final class WoDrawLine extends WoImageEdit {
 
   @override
   void _apply(WoImage image) {
-    // Bresenham
-    final int dx = (x1 - x0).abs();
-    final int dy = -(y1 - y0).abs();
-    final int sx = x0 < x1 ? 1 : -1;
-    final int sy = y0 < y1 ? 1 : -1;
-    int error = dx + dy;
-    int x = x0;
-    int y = y0;
     final int size = width < 1 ? 1 : width;
-    while (true) {
-      image.fill(WoImageRect(x - _before, y - _before, size, size), colour);
-      if (x == x1 && y == y1) {
-        break;
-      }
-      final int twice = 2 * error;
-      if (twice >= dy) {
-        error += dy;
-        x += sx;
-      }
-      if (twice <= dx) {
-        error += dx;
-        y += sy;
-      }
-    }
+    _eachPixelOfLine(
+        x0, y0, x1, y1, (int x, int y) => image.fill(WoImageRect(x - _before, y - _before, size, size), colour));
   }
 }
 
@@ -404,10 +383,11 @@ final class WoFloodFill extends WoImageEdit {
 /// right and at the bottom, in [background].
 ///
 /// Moving a part of the image: [clear] is where it was, filled with
-/// [background] before.
+/// [background] before; with [clearMask], whose rectangle is [clear], only the
+/// pixels in it.
 final class WoPlaceImage extends WoImageEdit {
   /// Creates the edit.
-  const WoPlaceImage(this.part, this.x, this.y, {this.clear, this.size, this.background = WoColour.white});
+  const WoPlaceImage(this.part, this.x, this.y, {this.clear, this.clearMask, this.size, this.background = WoColour.white});
 
   /// What is placed.
   final WoImage part;
@@ -415,12 +395,13 @@ final class WoPlaceImage extends WoImageEdit {
   final int x;
   final int y;
   final WoImageRect? clear;
+  final WoImageMask? clearMask;
   final ({int width, int height})? size;
   final WoColour background;
 
   /// The same at another place.
   WoPlaceImage movedTo(int x, int y) =>
-      WoPlaceImage(part, x, y, clear: clear, size: size, background: background);
+      WoPlaceImage(part, x, y, clear: clear, clearMask: clearMask, size: size, background: background);
 
   /// Where it is.
   WoImageRect get rect => WoImageRect(x, y, part.width, part.height);
@@ -442,24 +423,29 @@ final class WoPlaceImage extends WoImageEdit {
   @override
   void _apply(WoImage image) {
     final WoImageRect? cleared = clear;
-    if (cleared != null) image.fill(cleared, background);
+    if (cleared != null) WoClearRect(cleared, background, mask: clearMask)._apply(image);
     image.blend(part, x, y);
   }
 }
 
-/// Fills [rect] with [colour], without blending: deleting a selected part.
+/// Fills [rect] with [colour], without blending: deleting a selected part. With
+/// [mask], whose rectangle is [rect], only the pixels in it.
 final class WoClearRect extends WoImageEdit {
   /// Creates the edit.
-  const WoClearRect(this.rect, this.colour);
+  const WoClearRect(this.rect, this.colour, {this.mask});
 
   final WoImageRect rect;
   final WoColour colour;
+  final WoImageMask? mask;
 
   @override
   WoImageRect bounds(WoImage image) => rect.intersect(image.bounds);
 
   @override
-  void _apply(WoImage image) => image.fill(rect, colour);
+  void _apply(WoImage image) {
+    final WoImageMask? shape = mask;
+    shape == null ? image.fill(rect, colour) : shape._fill(image, colour);
+  }
 }
 
 /// Leaves only [rect] of the image, which gets that size.

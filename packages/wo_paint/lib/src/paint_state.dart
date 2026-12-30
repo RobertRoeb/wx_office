@@ -7,6 +7,9 @@ enum WoPaintTool {
   /// Nothing: selects a part of the image, or moves the selected one.
   select,
 
+  /// The same with a shape drawn by hand.
+  lasso,
+
   /// A line along the way of the mouse.
   pencil,
 
@@ -45,6 +48,9 @@ class WoPaintState {
   /// The width of lines and outlines in pixels, and that of the eraser.
   int lineWidth = 2;
   int eraserWidth = 16;
+
+  /// Whether the tool selects, and moves what is selected.
+  bool get isSelecting => tool == WoPaintTool.select || tool == WoPaintTool.lasso;
 
   /// The width for the current tool.
   int get width => tool == WoPaintTool.eraser ? eraserWidth : lineWidth;

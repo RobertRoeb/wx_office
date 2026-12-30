@@ -42,13 +42,25 @@ sealed class WoImageFilter {
   void _run(WoImage image);
 }
 
-/// Applies [filter] to [area] of the image.
+/// Applies [filter] to [area] of the image, with [mask] only to its pixels.
 final class WoFilterImage extends WoImageEdit {
   /// Creates the edit; what of [area] lies outside the image is left out.
-  const WoFilterImage(this.filter, this.area);
+  const WoFilterImage(this.filter, this.area, {this.mask});
 
   final WoImageFilter filter;
   final WoImageRect area;
+  final WoImageMask? mask;
+
+  /// The pixels of [part] after this edit; [image] does not change. [part] is
+  /// inside [area] and the image, and not empty.
+  WoImage filtered(WoImage image, WoImageRect part) {
+    final WoImage all = filter.filtered(image, part, bounds(image));
+    final WoImageMask? shape = mask;
+    if (shape == null) return all;
+    final WoImage result = image.copyRect(part);
+    shape._copy(all, result, part);
+    return result;
+  }
 
   @override
   WoImageRect bounds(WoImage image) => area.intersect(image.bounds);
@@ -56,7 +68,7 @@ final class WoFilterImage extends WoImageEdit {
   @override
   void _apply(WoImage image) {
     final WoImageRect rect = bounds(image);
-    if (!rect.isEmpty) image.paste(filter.filtered(image, rect, rect), rect.left, rect.top);
+    if (!rect.isEmpty) image.paste(filtered(image, rect), rect.left, rect.top);
   }
 }
 

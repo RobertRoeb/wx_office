@@ -22,7 +22,7 @@ wxDart itself, in all three ports.
 - `packages/wo_fonts/` — shared font metrics and the tool that extracts them
 - `packages/wo_hyphen/` — hyphenation (Liang) and the pattern files of hyph-utf8 in `data/` (pure Dart)
 - `packages/wo_layout/` — deterministic layout engine in twips (pure Dart, no UI)
-- `packages/wo_image/` — model of the paint program: `WoImage` (RGBA pixels, PNG via package:image), edits (`WoDrawLine`, `WoDrawPolygon`, `WoEditGroup`, …), filters (`WoImageFilter`) and `WoImageHistory` (undo, modified) (pure Dart, no UI)
+- `packages/wo_image/` — model of the paint program: `WoImage` (RGBA pixels, PNG via package:image), edits (`WoDrawLine`, `WoDrawPolygon`, `WoEditGroup`, …), filters (`WoImageFilter`), selections of any shape (`WoImageMask`) and `WoImageHistory` (undo, modified) (pure Dart, no UI)
 - `packages/wo_shell/` — the user interface shared by the apps (wxDart): ribbon as data
   (`ribbon_spec.dart`) built by `WxMainRibbon`, icon access (`art/art.dart`; `icons.g.dart`
   is generated from `art/` by `dart run tool/gen_icons.dart` in this package),

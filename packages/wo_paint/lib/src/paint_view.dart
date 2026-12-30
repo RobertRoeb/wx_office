@@ -16,7 +16,8 @@ import 'paint_state.dart';
 /// image is transparent, a chequered ground is seen.
 ///
 /// With [WoPaintTool.select] a drag selects a part of the image
-/// ([selection]). A drag that begins in the selection moves that part, with
+/// ([selection]), with [WoPaintTool.lasso] what the way of the mouse encloses
+/// ([selectionMask]). A drag that begins in the selection moves that part, with
 /// Ctrl (Command on macOS) a copy of it. What was moved or pasted ([place])
 /// stays a piece of its own until something else is done: moving it on shows
 /// again what was below, and all of it is one step for undo.
@@ -78,6 +79,9 @@ class WxPaintView extends WxScrolledWindow {
 
   // the way of the pencil or the eraser while the button is down
   List<({int x, int y})>? _stroke;
+
+  // the way of the lasso while the button is down
+  List<({int x, int y})>? _lasso;
 
   /// Shows the image of [history] and draws on it.
   void setHistory(WoImageHistory history) {
@@ -161,9 +165,16 @@ class WxPaintView extends WxScrolledWindow {
   void applyFilter(WoImageFilter filter) {
     _finishDrag();
     final WoImageRect area = filterArea;
+    final WoImageMask? mask = _mask;
     final WoImageRect? part = _selection;
-    _setSelection(part == null ? null : _clipped(part));
-    if (!area.isEmpty) _history!.apply(WoFilterImage(filter, area));
+    if (mask != null) {
+      selectMask(mask);
+    } else {
+      _setSelection(part == null ? null : _clipped(part));
+    }
+    // (nothing of the selected part is in the image)
+    if (part != null && _selection == null) return;
+    _history!.apply(WoFilterImage(filter, area, mask: mask));
   }
 
   void _forgetFilter() {
@@ -190,7 +201,8 @@ class WxPaintView extends WxScrolledWindow {
       _filtered = null;
       _nextFiltered = null;
     } else {
-      final _FilterPart next = _FilterPart(area, part, _bitmapOf(filter.filtered(_history!.image, part, area)));
+      final WoImage result = filter.filtered(_history!.image, part, area);
+      final _FilterPart next = _FilterPart(area, _mask, part, _bitmapOf(_mask?.cutOut(result, part) ?? result));
       if (next.bitmap.isOk()) {
         _filtered = next;
         _nextFiltered = null;
@@ -216,7 +228,11 @@ class WxPaintView extends WxScrolledWindow {
     final WoImageRect area = filterArea;
     final WoImageRect visible = _visible.intersect(area);
     final _FilterPart? newest = _nextFiltered ?? _filtered;
-    if (!visible.isEmpty && (newest == null || newest.area != area || newest.part.union(visible) != newest.part)) {
+    if (!visible.isEmpty &&
+        (newest == null ||
+            newest.area != area ||
+            !_isSameMask(newest.mask, _mask) ||
+            newest.part.union(visible) != newest.part)) {
       _computeFilterSoon();
     }
     final _FilterPart? next = _nextFiltered;
@@ -226,8 +242,8 @@ class WxPaintView extends WxScrolledWindow {
     }
     final _FilterPart? shown = _filtered;
     if (shown != null) {
-      _clip(dc, shown.part);
-      _fillGround(dc, shown.part, const WoColour(0, 0, 0, alpha: 0));
+      // (with a mask the ground is in the bitmap)
+      if (shown.mask == null) _fillGround(dc, shown.part, const WoColour(0, 0, 0, alpha: 0));
       _clip(dc, shown.part);
       dc.drawBitmap(shown.bitmap, shown.part.left + _margin, shown.part.top + _margin);
       dc.destroyClippingRegion();
@@ -258,6 +274,9 @@ class WxPaintView extends WxScrolledWindow {
 
   WoImageRect? _selection;
 
+  // its shape if it is no rectangle: then [_selection] is the one around it
+  WoImageMask? _mask;
+
   // what was pasted or moved last, while it can be moved on: the last step of
   // the history
   WoPlaceImage? _piece;
@@ -266,9 +285,13 @@ class WxPaintView extends WxScrolledWindow {
   // what is dragged, where it is now: not in the image yet
   WoPlaceImage? _dragged;
 
-  /// The selected part of the image, null if there is none. A piece that was
+  /// The selected part of the image, null if there is none; the rectangle
+  /// around it if it has another shape ([selectionMask]). A piece that was
   /// moved may reach beyond the image.
   WoImageRect? get selection => _selection;
+
+  /// The shape of the selected part, null if it is a rectangle.
+  WoImageMask? get selectionMask => _mask;
 
   /// Selects [rect], as far as it is in the image; null selects nothing.
   void select(WoImageRect? rect) {
@@ -276,25 +299,39 @@ class WxPaintView extends WxScrolledWindow {
     _setSelection(rect == null ? null : _clipped(rect));
   }
 
+  /// Selects the pixels of [mask] that are in the image.
+  void selectMask(WoImageMask mask) {
+    _finishDrag();
+    final WoImage? image = _history?.image;
+    final WoImageMask? part = image == null ? null : mask.clippedTo(image.bounds);
+    _setSelection(part?.rect, mask: part);
+  }
+
+  static bool _isSameMask(WoImageMask? a, WoImageMask? b) =>
+      a == null || b == null ? a == b : a.rect == b.rect && a.hasShapeOf(b);
+
   WoImageRect? _clipped(WoImageRect rect) {
     final WoImage? image = _history?.image;
     final WoImageRect? part = image == null ? null : rect.intersect(image.bounds);
     return part == null || part.isEmpty ? null : part;
   }
 
-  void _setSelection(WoImageRect? rect, {WoPlaceImage? piece}) {
+  void _setSelection(WoImageRect? rect, {WoImageMask? mask, WoPlaceImage? piece}) {
     _piece = piece;
-    if (rect == _selection) return;
+    if (rect == _selection && _isSameMask(mask, _mask)) return;
     _selection = rect;
+    _mask = mask;
     refresh();
     onSelection();
   }
 
-  /// The pixels of the selected part, null if nothing is selected.
+  /// The pixels of the selected part, null if nothing is selected. Around a
+  /// part of another shape than a rectangle they are transparent.
   WoImage? get selectedImage {
     final WoImageRect? part = _selection;
     if (part == null) return null;
-    return (_dragged ?? _piece)?.part ?? _history!.image.copyRect(part);
+    final WoImage image = _history!.image;
+    return (_dragged ?? _piece)?.part ?? _mask?.copyFrom(image) ?? image.copyRect(part);
   }
 
   /// The colour of a place from which something was taken.
@@ -306,6 +343,7 @@ class WxPaintView extends WxScrolledWindow {
     _finishDrag();
     // (a new piece, whatever was moved before)
     _piece = null;
+    _mask = null;
     final WoImage target = _history!.image;
     final WxPoint start = getViewStartPixels();
     int at(int visible, int size, int room) => (visible - _margin).clamp(0, room > size ? room - size : 0);
@@ -329,7 +367,9 @@ class WxPaintView extends WxScrolledWindow {
     _show(piece);
     // a copy outside the image is no step
     final bool isPlaced = identical(history.lastEdit, piece);
-    _setSelection(isPlaced ? piece.rect : null, piece: isPlaced ? piece : null);
+    isPlaced
+        ? _setSelection(piece.rect, mask: _mask?.movedTo(piece.x, piece.y), piece: piece)
+        : _setSelection(null);
   }
 
   // Before a new piece: the bitmap has to show the image as it is now, with
@@ -345,6 +385,7 @@ class WxPaintView extends WxScrolledWindow {
     final WoPlaceImage? before = picture.piece;
     if (picture.pieceBitmap == null || !identical(before?.part, piece.part)) {
       picture.pieceBitmap = _bitmapOf(piece.part);
+      picture.clearedBitmap = _clearedBitmapOf(piece);
     }
     picture.piece = piece;
     if (before == null || _pending != null) {
@@ -352,6 +393,12 @@ class WxPaintView extends WxScrolledWindow {
     } else {
       _refreshPixels(before.rect.union(piece.rect));
     }
+  }
+
+  // What is left where [piece] was, if that is no rectangle.
+  static WxBitmap? _clearedBitmapOf(WoPlaceImage piece) {
+    final WoImageMask? mask = piece.clearMask;
+    return mask == null ? null : _bitmapOf(mask.filled(piece.background));
   }
 
   // Repaints [rect] and the frame of the selection around it.
@@ -363,7 +410,8 @@ class WxPaintView extends WxScrolledWindow {
 
   // The selected part, or with [copy] a copy of it, as a new piece where it is.
   WoPlaceImage _pickUp(WoImageRect part, {required bool copy}) =>
-      WoPlaceImage(selectedImage!, part.left, part.top, clear: copy ? null : part, background: background);
+      WoPlaceImage(selectedImage!, part.left, part.top,
+          clear: copy ? null : part, clearMask: copy ? null : _mask, background: background);
 
   /// Moves the selected part, or with [copy] a copy of it, so that its top
   /// left corner is at ([x], [y]).
@@ -387,20 +435,22 @@ class WxPaintView extends WxScrolledWindow {
     _finishDrag();
     final WoImageHistory history = _history!;
     final WoImageRect? part = _selection;
+    final WoImageMask? mask = _mask;
     final WoPlaceImage? piece = _piece;
     if (part == null) return;
     _setSelection(null);
     final WoImageRect? from = piece?.clear;
     if (piece == null) {
-      history.apply(WoClearRect(part, background));
+      history.apply(WoClearRect(part, background, mask: mask));
     } else if (from == null) {
       history.undo();
     } else {
-      history.replaceLast(WoClearRect(from, piece.background));
+      history.replaceLast(WoClearRect(from, piece.background, mask: piece.clearMask));
     }
   }
 
-  /// Leaves only the selected part of the image.
+  /// Leaves only the selected part of the image; of a part of another shape
+  /// the rectangle around it, with all its pixels.
   void crop() {
     _finishDrag();
     final WoImageRect? part = _selection;
@@ -433,6 +483,44 @@ class WxPaintView extends WxScrolledWindow {
     }
   }
 
+  // the line around [_mask], made for the shape of [_outlined]
+  WxBitmap? _outline;
+  WoImageMask? _outlined;
+
+  // The frame of the selection, or the line around its shape.
+  void _drawSelection(WxDC dc) {
+    final WoImageRect? frame = _selecting ?? _selection;
+    if (frame == null) return;
+    final WoImageMask? mask = _mask;
+    if (mask == null) {
+      _outline = null;
+      _outlined = null;
+      _drawFrame(dc, frame);
+      return;
+    }
+    final WoImageMask? last = _outlined;
+    if (last == null || !last.hasShapeOf(mask)) {
+      _outlined = mask;
+      _outline = _bitmapOf(mask.outline());
+    }
+    dc.drawBitmap(_outline!, frame.left + _margin - 1, frame.top + _margin - 1);
+  }
+
+  // The way of the lasso, closed as it would be now: black in white, seen on
+  // every colour.
+  void _drawLasso(WxDC dc) {
+    final List<({int x, int y})>? lasso = _lasso;
+    if (lasso == null || lasso.length < 2) return;
+    final List<WxPoint> points = <WxPoint>[
+      for (final ({int x, int y}) p in lasso) WxPoint(p.x + _margin, p.y + _margin),
+      WxPoint(lasso.first.x + _margin, lasso.first.y + _margin),
+    ];
+    dc.setPen(WxPen(wxWHITE, width: 3));
+    dc.drawLines(points);
+    dc.setPen(wxBLACK_PEN);
+    dc.drawLines(points);
+  }
+
   static WxBitmap _bitmapOf(WoImage image) => WxBitmap.fromRGBA(image.width, image.height, image.pixels);
 
   // Writes [changed] of the image into its bitmap, and the places of the piece
@@ -454,6 +542,7 @@ class WxPaintView extends WxScrolledWindow {
     }
     picture.piece = null;
     picture.pieceBitmap = null;
+    picture.clearedBitmap = null;
     if (rect.isEmpty) return;
     picture.bitmap
         .updateRGBA(WxRect(rect.left, rect.top, rect.width, rect.height), image.copyRect(rect).pixels);
@@ -493,8 +582,8 @@ class WxPaintView extends WxScrolledWindow {
     }
     _drawFilter(dc);
     _drawPreview(dc);
-    final WoImageRect? frame = _selecting ?? _selection;
-    if (frame != null) _drawFrame(dc, frame);
+    _drawSelection(dc);
+    _drawLasso(dc);
     final WxPoint? eraser = _eraserAt;
     if (eraser != null && state.tool == WoPaintTool.eraser) _drawFrame(dc, _brushAt(eraser));
   }
@@ -533,7 +622,12 @@ class WxPaintView extends WxScrolledWindow {
     if (piece != null && bitmap != null) {
       // (until its bitmap is ready the piece is seen where it was)
       final WoImageRect? clear = piece.clear;
-      if (clear != null && bitmap.isOk()) _fillGround(dc, clear, piece.background);
+      final WxBitmap? cleared = picture.clearedBitmap;
+      if (clear != null && cleared != null) {
+        if (bitmap.isOk() || !cleared.isOk()) dc.drawBitmap(cleared, clear.left + _margin, clear.top + _margin);
+      } else if (clear != null && bitmap.isOk()) {
+        _fillGround(dc, clear, piece.background);
+      }
       dc.drawBitmap(bitmap, piece.x + _margin, piece.y + _margin);
     }
     dc.destroyClippingRegion();
@@ -600,6 +694,7 @@ class WxPaintView extends WxScrolledWindow {
     final WxColour wxColour = WxColour(colour.red, colour.green, colour.blue);
     switch (state.tool) {
       case WoPaintTool.select:
+      case WoPaintTool.lasso:
       case WoPaintTool.pencil:
       case WoPaintTool.eraser:
         break;
@@ -641,13 +736,13 @@ class WxPaintView extends WxScrolledWindow {
     // (a drag whose end was not seen)
     _finishDrag();
     final WxPoint pixel = _pixelAt(event);
-    if (state.tool == WoPaintTool.select) {
-      final WoImageRect? part = _selection;
-      if (part != null && _isIn(part, pixel)) {
-        _movedFrom = part;
+    if (state.isSelecting) {
+      if (_isSelected(pixel)) {
+        _movedFrom = _selection;
         _copies = event.cmdDown();
       } else {
         _setSelection(null);
+        if (state.tool == WoPaintTool.lasso) _lasso = <({int x, int y})>[(x: pixel.x, y: pixel.y)];
       }
     }
     _from = pixel;
@@ -686,8 +781,13 @@ class WxPaintView extends WxScrolledWindow {
   WoImageRect? _movedFrom;
   bool _copies = false;
 
-  static bool _isIn(WoImageRect rect, WxPoint p) =>
-      p.x >= rect.left && p.y >= rect.top && p.x < rect.right && p.y < rect.bottom;
+  // Whether the pixel [p] is in the selected part.
+  bool _isSelected(WxPoint p) {
+    final WoImageRect? rect = _selection;
+    if (rect == null) return false;
+    return _mask?.contains(p.x, p.y) ??
+        (p.x >= rect.left && p.y >= rect.top && p.x < rect.right && p.y < rect.bottom);
+  }
 
   // the part that the drag selects
   WoImageRect? get _selecting {
@@ -715,6 +815,7 @@ class WxPaintView extends WxScrolledWindow {
     final WoPlaceImage moved = piece.movedTo(x, y);
     _dragged = moved;
     _selection = moved.rect;
+    _mask = _mask?.movedTo(x, y);
     _show(moved);
   }
 
@@ -731,6 +832,7 @@ class WxPaintView extends WxScrolledWindow {
     _dragged = null;
     _movedFrom = null;
     _copies = false;
+    _lasso = null;
     _from = null;
     _to = null;
   }
@@ -741,9 +843,7 @@ class WxPaintView extends WxScrolledWindow {
 
   // over the selection the cursor shows that it can be moved
   void _updateCursor(WxPoint pixel) {
-    final WoImageRect? part = _selection;
-    final bool over = _movedFrom != null ||
-        _from == null && state.tool == WoPaintTool.select && part != null && _isIn(part, pixel);
+    final bool over = _movedFrom != null || _from == null && state.isSelecting && _isSelected(pixel);
     if (over == _overSelection) return;
     _overSelection = over;
     setCursor(over ? _sizing : _cross);
@@ -762,9 +862,24 @@ class WxPaintView extends WxScrolledWindow {
       } else if (_movedFrom != null) {
         _moveTo(pixel);
       } else {
+        _extendLasso(pixel);
         refresh();
       }
     }
+  }
+
+  void _extendLasso(WxPoint pixel) {
+    final ({int x, int y}) point = (x: pixel.x, y: pixel.y);
+    final List<({int x, int y})>? lasso = _lasso;
+    if (lasso != null && lasso.last != point) lasso.add(point);
+  }
+
+  // Selects what the lasso encloses; a click selects nothing.
+  void _finishLasso() {
+    final List<({int x, int y})> lasso = _lasso!;
+    _lasso = null;
+    final WoImageMask? mask = lasso.length < 2 ? null : WoImageMask.enclosedBy(lasso, _history!.image.bounds);
+    _setSelection(mask?.rect, mask: mask);
   }
 
   void _onLeftUp(WxMouseEvent event) {
@@ -777,11 +892,15 @@ class WxPaintView extends WxScrolledWindow {
       _finishStroke();
       return;
     }
-    if (from != null && state.tool == WoPaintTool.select) {
+    // (the tool may have been changed with a key meanwhile)
+    if (from != null && (state.isSelecting || _lasso != null || _movedFrom != null)) {
       _to = to;
       if (_movedFrom != null) {
         _moveTo(to);
         _finishDrag();
+      } else if (_lasso != null) {
+        _extendLasso(to);
+        _finishLasso();
       } else {
         _setSelection(_selecting);
       }
@@ -798,7 +917,10 @@ class WxPaintView extends WxScrolledWindow {
     }
     final WoColour colour = state.woColour;
     final WoImageEdit edit = switch (state.tool) {
-      WoPaintTool.select || WoPaintTool.pencil || WoPaintTool.eraser => throw StateError('draws no shape'),
+      WoPaintTool.select ||
+      WoPaintTool.lasso ||
+      WoPaintTool.pencil ||
+      WoPaintTool.eraser => throw StateError('draws no shape'),
       WoPaintTool.line => WoDrawLine(from.x, from.y, to.x, to.y, colour: colour, width: state.width),
       WoPaintTool.rectangle => WoDrawRectangle(from.x, from.y, to.x, to.y, colour: colour, width: state.width),
       WoPaintTool.filledRectangle => WoDrawRectangle(from.x, from.y, to.x, to.y, fill: colour),
@@ -811,9 +933,10 @@ class WxPaintView extends WxScrolledWindow {
 
 // What a filter makes of [part] of the image if it is applied to [area].
 class _FilterPart {
-  _FilterPart(this.area, this.part, this.bitmap);
+  _FilterPart(this.area, this.mask, this.part, this.bitmap);
 
   final WoImageRect area;
+  final WoImageMask? mask;
   final WoImageRect part;
   final WxBitmap bitmap;
 }
@@ -826,4 +949,6 @@ class _Picture {
   final WxBitmap bitmap;
   WoPlaceImage? piece;
   WxBitmap? pieceBitmap;
+  // where the piece was, if that is no rectangle: drawn below it
+  WxBitmap? clearedBitmap;
 }

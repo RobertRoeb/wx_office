@@ -2461,7 +2461,7 @@ Proposed 2026-12-20 (may change as the work shows):
       and turned. Not tried: with a real finger, macOS, Linux; the pages of the
       dialog, which came last, not in Native.
 - ◐ M6.4 WoPaint: selections of any shape and filters (proposal of the user,
-  2026-12-28); the filters are done (2026-12-29), the selections are open
+  2026-12-28); the filters (2026-12-29) and the lasso (2026-12-30) are done
     - ☑ Filters, tab "Filters": brightness, contrast and saturation, greyscale,
       invert, blur, pixelate, for the selected part or else the whole image, one
       undo step each. Commands `filter.*` with numbers, also for agents, and
@@ -2501,12 +2501,22 @@ Proposed 2026-12-20 (may change as the work shows):
       (Windows). Not tried: with a real finger, macOS, Linux. Sideways on a
       phone the three sliders and the ribbon leave little of the image.
     - ☐ Later: sharpen, sepia, edges, vignette, noise and more.
-    - ☐ More and more tools to select: lasso, magic wand (the search of
-      `WoFloodFill`), adding and taking away. The selection then is a mask with
-      its rectangle. It is used in few places: the frame, `selectedImage`,
-      Delete (`WoClearRect`), `clear` of `WoPlaceImage`, and `WoFilterImage`,
-      which then puts back only the pixels in the mask. Pieces may already have
-      transparent pixels.
+    - ☑ Lasso (`paint.lasso`, key L; 2026-12-30): a drag selects what the way of
+      the mouse encloses, closed from its end to its beginning; the pixels of the
+      line belong to it, and where it crosses itself all that it goes around. A
+      press inside the shape moves it, beside it (also in the rectangle around
+      it) selects anew. Copy, move, Delete and the filters with their preview
+      take only the shape; Crop leaves the rectangle around it, with all pixels.
+    - The selection has a mask, `WoImageMask` in wo_image (`mask.dart`), if it is
+      no rectangle: `selectionMask` of `WxPaintView`, `mask` of `WoClearRect` and
+      `WoFilterImage`, `clearMask` of `WoPlaceImage`. A pixel is in it or not: the
+      edges are not smooth. The dashed line around it is a bitmap. For a lasso
+      around nearly all of 3000 × 2000 pixels each step takes at most 0.3 s in
+      JavaScript, and none of them is repeated while the part is dragged.
+    - Tests: `mask_test.dart` (wo_image), `paint_lasso_test.dart` (app). Tried by
+      hand in Web. Not tried: Native, macOS, Linux, a finger.
+    - ☐ More tools to select: magic wand (the search of `WoFloodFill`, which
+      gives a `WoImageMask`), adding and taking away.
 
 ## M7 — PDF export ☑
 - European scripts first

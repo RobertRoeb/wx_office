@@ -87,7 +87,7 @@ abstract interface class WoPaintCommandHost {
 /// | `edit.paste` | the picture on the clipboard, as a piece that can be moved |
 /// | `edit.select_all`, `edit.deselect` | the selection |
 /// | `paint.crop` | leaves only the selected part |
-/// | `paint.select` | choose the tool that selects and moves |
+/// | `paint.select`, `paint.lasso` | choose the tool that selects and moves: a rectangle, or a shape drawn by hand |
 /// | `paint.pencil`, `paint.eraser` | draw by hand; the eraser in the background colour |
 /// | `paint.line`, `paint.rectangle`, `paint.filled_rectangle` | choose the tool |
 /// | `paint.colour` | the colour (`colour`: `#rrggbb`) |
@@ -260,6 +260,7 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
           isChecked: () => host.agentAccess == access,
           isEnabled: () => woAgentGate != null),
     tool('paint.select', woTrMark('Select'), WoPaintTool.select),
+    tool('paint.lasso', woTrMark('Lasso'), WoPaintTool.lasso, shortcut: const WoShortcut('L')),
     tool('paint.pencil', woTrMark('Pencil'), WoPaintTool.pencil, shortcut: const WoShortcut('P')),
     tool('paint.eraser', woTrMark('Eraser'), WoPaintTool.eraser, shortcut: const WoShortcut('E')),
     tool('paint.line', woTrMark('Line'), WoPaintTool.line),
@@ -365,6 +366,7 @@ List<WoRibbonTab> woPaintRibbonTabs(WoPaintState state, {bool isEmbedded = false
             woTrMark('Selection'),
             const WoRibbonButtons(<WoRibbonButton>[
               WoRibbonButton('paint.select'),
+              WoRibbonButton('paint.lasso'),
               WoRibbonButton('edit.select_all'),
               WoRibbonButton('paint.crop'),
             ]),

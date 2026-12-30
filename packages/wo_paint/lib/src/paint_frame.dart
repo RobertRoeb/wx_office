@@ -980,7 +980,7 @@ class WxPaintFrame extends WxFrame
   // The arrow keys move the selected part by one pixel, with Shift by ten.
   bool _nudge(WxKeyEvent event) {
     final WoImageRect? part = _view.selection;
-    if (part == null || state.tool != WoPaintTool.select || event.cmdDown() || event.altDown()) return false;
+    if (part == null || !state.isSelecting || event.cmdDown() || event.altDown()) return false;
     final int step = event.shiftDown() ? 10 : 1;
     final (int, int)? by = switch (event.getKeyCode()) {
       WXK_LEFT => (-step, 0),

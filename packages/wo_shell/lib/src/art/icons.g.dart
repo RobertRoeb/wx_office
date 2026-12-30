@@ -85,6 +85,7 @@ const Map<String, ({int grid, String body})> woIcons = <String, ({int grid, Stri
   'layout.space_after': (grid: 16, body: r'''<path d="M1.5 2.5h13M1.5 5.5h13"/><path d="M8 15V9M6 11l2-2 2 2" stroke="#3d7dca"/>'''),
   'paint.image': (grid: 32, body: r'''<path d="M3.5 5.5h25v21h-25z"/><path d="M4 26l8-10 6 7 4-4 6 7z" fill="#3d7dca" stroke="none"/><path d="M24.5 11a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/>'''),
   'paint.select': (grid: 32, body: r'''<path d="M4.5 6.5h23v19h-23z" stroke="#3d7dca" stroke-dasharray="3 2"/>'''),
+  'paint.lasso': (grid: 32, body: r'''<path d="M9.5 19.5C1 15 4 5.5 16 5.5S31 15 22.5 18.5C19 20 14 20.5 9.5 19.5z" stroke="#3d7dca" stroke-dasharray="3 2"/><path d="M11.5 20.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M8.5 23c0 3 2 4.5 5.5 4.5"/>'''),
   'paint.select_all': (grid: 32, body: r'''<path d="M7 9h18v14H7z" fill="#3d7dca" fill-opacity="0.35" stroke="none"/><path d="M4.5 6.5h23v19h-23z" stroke="#3d7dca" stroke-dasharray="3 2"/>'''),
   'paint.crop': (grid: 32, body: r'''<path d="M9 9h14v14H9z" fill="#3d7dca" fill-opacity="0.35" stroke="none"/><path d="M8.5 3v20.5h20.5 M3 8.5h20.5v20.5" stroke-width="2"/>'''),
   'paint.pencil': (grid: 32, body: r'''<path d="M9 19L22.5 5.5l4 4L13 23z" fill="#3d7dca" stroke="none"/><path d="M5 27l3-9L22.5 3.5l6 6L14 24z M8 18l6 6 M19.5 6.5l6 6"/>'''),
