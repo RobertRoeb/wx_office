@@ -3917,7 +3917,9 @@ as it opens Paint for a picture (M9.7).
     `edit_drawing_test.dart` of the app. Checked in Native on Windows (by a program) and in Web
     (Chromium, with the mouse).
   - Limits: a turned or mirrored drawing is edited as it was drawn; a cropped one is shown
-    whole. Not tried: the document in Word, macOS, Linux, Safari, a phone.
+    whole. Not tried: macOS, Linux, Safari, a phone.
+  - Word 16 (Windows, by a program) opens a new and a changed drawing without complaint, in the
+    right size, and shows the SVG, not the PNG; what it saves still has the same SVG.
 
 What Draw writes is what LunaSVG (wxDart Native), flutter_svg and the browsers
 have in common. Looked up on 2026-12-31 in the sources of LunaSVG 3.5.0 and
