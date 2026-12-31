@@ -24,10 +24,14 @@ import 'draw_state.dart';
 /// ```
 class WxDrawingPainter {
   /// Creates the painter for [window]. [onLoaded] is called when a font or a picture has arrived:
-  /// measures are different then.
-  WxDrawingPainter(this.window, {required this.onLoaded});
+  /// measures are different then. [isExact] is for a context that takes coordinates as they are, like
+  /// that of a PDF.
+  WxDrawingPainter(this.window, {required this.onLoaded, bool isExact = false})
+      : _isExact = isExact,
+        _half = isExact || wxUsesNative() ? 0 : 0.5;
 
   final WxWindow window;
+  final bool _isExact;
   final void Function() onLoaded;
 
   bool _isGone = false;
@@ -37,13 +41,15 @@ class WxDrawingPainter {
 
   // Web and Flutter move all coordinates but those of bitmaps by half a pixel, which
   // the scale of the drawing would enlarge.
-  static final double _half = wxUsesNative() ? 0 : 0.5;
+  final double _half;
 
   /// Draws [items]; [view] goes from the coordinates of the drawing to those of [gc]. Nothing
   /// is drawn that is outside of [visible] (in those of [gc]). [moved] gives a transformation of
-  /// an item in the coordinates of the drawing, while it is dragged.
+  /// an item in the coordinates of the drawing, while it is dragged. [isBitmap]: [gc] draws into a
+  /// bitmap, not into the window.
   void paint(WxGraphicsContext gc, List<WoDrawingItem> items, WoDrawingMatrix view,
-      {WoDrawingRect? visible, WoDrawingMatrix? Function(WoDrawingItem item)? moved}) {
+      {WoDrawingRect? visible, WoDrawingMatrix? Function(WoDrawingItem item)? moved, bool isBitmap = false}) {
+    _isBitmap = isBitmap;
     for (final WoDrawingItem item in items) {
       if (!item.style.isVisible || item.opacity <= 0) continue;
       final WoDrawingMatrix? by = moved?.call(item);
@@ -94,7 +100,7 @@ class WxDrawingPainter {
     if (parts.turnBefore != 0) gc.rotate(parts.turnBefore);
   }
 
-  static WxGraphicsPath _pathOf(WxGraphicsContext gc, WoDrawingPath path) {
+  WxGraphicsPath _pathOf(WxGraphicsContext gc, WoDrawingPath path) {
     final WxGraphicsPath result = gc.createPath();
     for (final WoDrawingSegment s in path.segments) {
       final double x = s.to.x - _half, y = s.to.y - _half;
@@ -130,7 +136,10 @@ class WxDrawingPainter {
     final WoDrawingPaint fill = style.fill;
     final double opacity = item.opacity * style.fillOpacity;
     gc.setPen(wxTRANSPARENT_PEN);
-    if (fill is WoGradientPaint) {
+    final WoDrawingRect? area = path.bounds;
+    if (area == null || area.width <= 0 || area.height <= 0) {
+      // a straight line has nothing to fill (a PDF viewer would show a hairline)
+    } else if (fill is WoGradientPaint) {
       _fillGradient(gc, path, fill, matrix, opacity, rule);
     } else if (fill is WoColourPaint) {
       gc.pushState();
@@ -176,10 +185,12 @@ class WxDrawingPainter {
     final WoDrawingMatrix? back = inner.inverse;
     if (back == null) return;
     // (a gradient from 0 to 1 is drawn a thousand times as large: some
-    // graphics libraries round)
-    const double large = 1000;
-    final WoDrawingMatrix enlarged = const WoDrawingMatrix.scaling(large, large).times(back);
-    inner = inner.times(const WoDrawingMatrix.scaling(1 / large, 1 / large));
+    // graphics libraries round; in a PDF, where the numbers of a transformation have
+    // four decimals, so that its scale is about 1)
+    final double large = _isExact ? matrix.times(inner).scale : 1000;
+    if (large <= 0) return;
+    final WoDrawingMatrix enlarged = WoDrawingMatrix.scaling(large, large).times(back);
+    inner = inner.times(WoDrawingMatrix.scaling(1 / large, 1 / large));
     final WoDrawingPath shape = path.transformed(enlarged);
     WoDrawingPoint start = WoDrawingPoint(gradient.start.x * large, gradient.start.y * large);
     WoDrawingPoint end = WoDrawingPoint(gradient.end.x * large, gradient.end.y * large);
@@ -248,6 +259,22 @@ class WxDrawingPainter {
     'sans-serif': 'Arial', 'serif': 'Times New Roman', 'monospace': 'Courier New', 'system-ui': 'Arial', //
   };
 
+  /// The bundled font file (see [WxBundledResources]) for texts of [style]; null if another font is
+  /// taken.
+  static String? fontFileOf(WoDrawingStyle style) => WxBundledResources.fontFile(_familyOf(style),
+      bold: style.isBold, italic: style.isItalic);
+
+  // The fonts that come with the program where there is one for it: they look the same everywhere.
+  static String _familyOf(WoDrawingStyle style) {
+    final String wanted = _nameOf(style);
+    return woFontMetrics(wanted)?.family ?? wanted;
+  }
+
+  static String _nameOf(WoDrawingStyle style) {
+    final String named = woFontFamilies(style.fontFamily).firstOrNull ?? 'serif';
+    return _generic[named.toLowerCase()] ?? named;
+  }
+
   // The font of [style] and its ascent, for [_fontPixels].
   (WxFont, double) _fontOf(WoDrawingStyle style) {
     // Native on Linux and Windows: points are not pixels, see WxDocumentView
@@ -260,17 +287,14 @@ class WxDrawingPainter {
       _fonts.clear();
       _fontScale = scale;
     }
-    final String named = woFontFamilies(style.fontFamily).firstOrNull ?? 'serif';
-    final String wanted = _generic[named.toLowerCase()] ?? named;
+    final String wanted = _nameOf(style);
     final (String, bool, bool) key = (wanted, style.isBold, style.isItalic);
     final (WxFont, double)? known = _fonts[key];
     if (known != null) return known;
-    // the fonts that come with the program where there is one for it: they look
-    // the same everywhere
-    final String family = woFontMetrics(wanted)?.family ?? wanted;
-    final String? file = WxBundledResources.fontFile(family, bold: style.isBold, italic: style.isItalic);
+    final String family = _familyOf(style);
+    final String? file = fontFileOf(style);
     if (file != null && !WxBundledResources.isFontLoaded(file)) {
-      unawaited(WxBundledResources.loadFont(file).then((bool ok) {
+      _load(WxBundledResources.loadFont(file).then((bool ok) {
         if (!ok || _isGone) return;
         _fonts.clear();
         onLoaded();
@@ -314,14 +338,46 @@ class WxDrawingPainter {
     final WoDrawingStyle style = run.style;
     final WoColour? colour = _singleColour(style.fill) ?? _singleColour(style.stroke);
     if (colour == null || !style.isVisible || style.fontSize <= 0) return;
-    final (WxFont font, double ascent) = _fontOf(style);
-    final double scale = style.fontSize / _fontPixels;
     gc.pushState();
-    _transform(
-        gc, matrix.times(WoDrawingMatrix.translation(run.x, run.y)).times(WoDrawingMatrix.scaling(scale, scale)));
-    gc.setFont(font, _colour(colour, opacity * style.fillOpacity));
-    gc.drawText(run.text, -_half, -ascent - _half);
+    _transform(gc, matrix.times(WoDrawingMatrix.translation(run.x, run.y)));
+    drawTextRun(gc, run, _colour(colour, opacity * style.fillOpacity));
     gc.popState();
+  }
+
+  /// Draws [run] in [colour]; its baseline begins at the origin of [gc], whose unit is that of the
+  /// drawing.
+  void drawTextRun(WxGraphicsContext gc, WoDrawingTextRun run, WxColour colour) {
+    final (WxFont font, double ascent) = _fontOf(run.style);
+    // (a bitmap has 96 dpi in wxDart Native: its fonts are smaller than those of the window)
+    final double dpi = _isBitmap && wxUsesNative() ? _fontScale : 1;
+    final double scale = run.style.fontSize / _fontPixels * dpi;
+    gc.scale(scale, scale);
+    gc.setFont(font, colour);
+    gc.drawText(run.text, -_half, -ascent / dpi - _half);
+  }
+
+  bool _isBitmap = false;
+
+  // what is on its way
+  final Set<Future<void>> _loading = <Future<void>>{};
+
+  void _load(Future<void> what) {
+    _loading.add(what);
+    unawaited(what.whenComplete(() => _loading.remove(what)));
+  }
+
+  /// Completes when the fonts and pictures of [items] have arrived, or cannot be had.
+  Future<void> load(List<WoDrawingItem> items) async {
+    for (final WoDrawingItem item in items) {
+      if (item.image != null) _pictureOf(item.source);
+      for (final WoDrawingTextRun run in item.runs) {
+        _fontOf(run.style);
+      }
+    }
+    // (whole again: what has arrived while it was waited for)
+    while (_loading.isNotEmpty) {
+      await Future.wait(_loading.toList());
+    }
   }
 
   // ---- Pictures ----
@@ -340,7 +396,7 @@ class WxDrawingPainter {
     } on FormatException {
       return null;
     }
-    unawaited(wxLoadBitmapFromData(bytes).then((WxBitmap? bitmap) async {
+    _load(wxLoadBitmapFromData(bytes).then((WxBitmap? bitmap) async {
       if (bitmap == null || !await bitmap.waitUntilOk() || _isGone) return;
       _pictures[href] = bitmap;
       onLoaded();

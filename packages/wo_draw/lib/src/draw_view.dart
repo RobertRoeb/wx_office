@@ -353,6 +353,25 @@ class WxDrawView extends WxScrolledWindow {
     gc.flush();
   }
 
+  /// The drawing as a bitmap, with [zoom] pixels for each of its units, on white; without the
+  /// selection. Waits for fonts and pictures.
+  Future<WxBitmap> picture(double zoom) async {
+    final WoDrawing drawing = _drawing;
+    await _painter.load(drawing.items);
+    final WoDrawingRect box = drawing.viewBox;
+    final WxMemoryDC dc =
+        WxMemoryDC(math.max(1, (drawing.width * zoom).round()), math.max(1, (drawing.height * zoom).round()));
+    final WxGraphicsContext gc = WxGraphicsContext.fromMemoryDC(dc);
+    gc.setPen(wxTRANSPARENT_PEN);
+    gc.setBrush(wxWHITE_BRUSH);
+    gc.drawRectangle(0, 0, drawing.width * zoom + 1, drawing.height * zoom + 1);
+    final WoDrawingMatrix view = WoDrawingMatrix.scaling(drawing.width / box.width * zoom, drawing.height / box.height * zoom)
+        .times(WoDrawingMatrix.translation(-box.left, -box.top));
+    _painter.paint(gc, drawing.items, view, isBitmap: true);
+    gc.flush();
+    return dc.getBitmap();
+  }
+
   bool _isSelected(WoDrawingElement element) {
     for (WoDrawingElement? e = element; e != null; e = e.parent) {
       if (_selection.any((WoDrawingElement s) => identical(s, e))) return true;

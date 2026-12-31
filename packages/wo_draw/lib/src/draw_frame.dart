@@ -1,9 +1,13 @@
 // The main window of the drawing program: one drawing at a time.
 
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:wo_automation/drawing.dart';
+import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_drawing/wo_drawing.dart';
+import 'package:wo_image/wo_image.dart';
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
@@ -11,6 +15,9 @@ import 'draw_commands.dart';
 import 'draw_dialogs.dart';
 import 'draw_state.dart';
 import 'draw_view.dart';
+import 'gradient_dialog.dart';
+import 'pdf_export.dart';
+import 'program_commands.dart';
 
 /// One open drawing: its history (with the drawing) and the file it was read
 /// from or last saved to.
@@ -73,7 +80,9 @@ class WoDrawingSession {
 /// (the query `app=draw` makes the app start with a drawing), in place of
 /// the drawing in wxDart Flutter. When the last document window is closed, the start
 /// page comes back.
-class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost {
+class WxDrawFrame extends WxFrame
+    with WoWindowGone
+    implements WoDrawCommandHost, WoDrawingHost, WoDrawingFileHost, WoAgentDrawingWindow {
   /// Creates a window with a new drawing of [width] × [height] units, which are pixels at 100 %.
   WxDrawFrame({int width = defaultWidth, int height = defaultHeight})
       : this.withSession(WoDrawingSession.blank(width.toDouble(), height.toDouble()));
@@ -83,18 +92,27 @@ class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost
       : _session = session,
         super(null, -1, '', size: const WxSize(1200, 800)) {
     woSetAppIcon(this);
-    commands.addAll(woCreateDrawCommands(this));
+    commands
+      ..addAll(woCreateDrawCommands(this))
+      ..addAll(woDrawingCommands(this))
+      ..addAll(woDrawingFileCommands(this));
     _view = WxDrawView(this, state, onPosition: _showPosition, onSelection: _onSelection, onText: _askForText);
     // the ribbon after the view, so that the backstage is above it
     _ribbon = WxMainRibbon(this, commands, woDrawRibbonTabs(state),
         onError: showMessage, onClicked: (String command) => _view.setFocus());
     _buildBackstage();
     final WxPanel status = WxPanel(this, -1);
+    // where agents are possible: what they may do, a click changes it
+    _agents = WxButton(status, _agentsId, '', style: wxBORDER_NONE | wxBU_EXACTFIT);
+    _agents.setToolTip(woTr('AI agents'));
+    _agents.bindButtonEvent((_) => _showAgentMenu(status), _agentsId);
+    _agents.show(show: woAgentGate != null);
     _message = WxStaticText(status, -1, '');
     _position = WxStaticText(status, -1, '');
     _size = WxStaticText(status, -1, '');
     _zoom = WxStaticText(status, -1, '');
     final WxBoxSizer row = WxBoxSizer(wxHORIZONTAL);
+    row.add(_agents, flag: wxALIGN_CENTER_VERTICAL | wxLEFT, border: 8);
     row.add(_message, proportion: 1, flag: wxALIGN_CENTER_VERTICAL | wxLEFT, border: 8);
     row.add(_position, flag: wxALIGN_CENTER_VERTICAL | wxLEFT, border: 16);
     row.add(_size, flag: wxALIGN_CENTER_VERTICAL | wxLEFT, border: 16);
@@ -117,6 +135,8 @@ class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost
     _openFrames.add(this);
     woDocumentWindowOpened(this);
     bindCloseWindowEvent(_onClose);
+    woAgentGate?.addListener(_showAgentState);
+    _showAgentState();
     layout();
     _view.setFocus();
   }
@@ -125,7 +145,8 @@ class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost
   static const int defaultWidth = 800;
   static const int defaultHeight = 600;
 
-  /// The commands of this window.
+  /// The commands of this window, also for agents.
+  @override
   final WoCommandRegistry commands = WoCommandRegistry();
 
   @override
@@ -134,6 +155,7 @@ class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost
   WoDrawingSession _session;
   late final WxMainRibbon _ribbon;
   late final WxDrawView _view;
+  late final WxButton _agents;
   late final WxStaticText _message;
   late final WxStaticText _position;
   late final WxStaticText _size;
@@ -290,6 +312,61 @@ class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost
   }
 
   @override
+  void setGradient(WoDrawingGradient gradient) => _change(WoSetGradient(selection, gradient));
+
+  @override
+  void chooseGradient() {
+    _view.finish();
+    WoGradientPaint? present;
+    WoColour? filled;
+    for (final WoDrawingElement e in selection) {
+      for (final WoDrawingItem item in history.drawing.itemsOf(e)) {
+        if (item.runs.isNotEmpty) continue;
+        if (item.style.fill case final WoGradientPaint paint when paint.stops.length > 1) present ??= paint;
+        if (item.style.fill case final WoColourPaint paint) filled ??= paint.colour;
+      }
+    }
+    final WoColour colour = filled ?? const WoColour(0x9d, 0xc3, 0xe6);
+    final WxGradientDialog dialog = WxGradientDialog(
+        this,
+        present == null
+            ? WoDrawingGradient(<(WoColour, double)>[
+                // (from white to white nothing would be seen)
+                (colour == WoColour.white ? const WoColour(0x9d, 0xc3, 0xe6) : WoColour.white, 0),
+                (colour, 1),
+              ], angle: 90)
+            : WoDrawingGradient.of(present));
+    dialog.showModal((int ret, Object? _) {
+      if (ret != wxID_OK || isBeingDeleted()) return;
+      commands.executeById('draw.gradient', const WoGradientParamCodec().encode(dialog.gradient));
+      _view.setFocus();
+    });
+  }
+
+  @override
+  void groupSelection() {
+    final WoGroupElements edit = WoGroupElements(selection);
+    history.apply(edit);
+    _view.select(<WoDrawingElement>[edit.group]);
+  }
+
+  @override
+  bool get canUngroup => selection.any(history.drawing.canUngroup);
+
+  @override
+  void ungroupSelection() {
+    final List<WoDrawingElement> after = <WoDrawingElement>[
+      for (final WoDrawingElement e in selection)
+        if (history.drawing.canUngroup(e)) ...e.elements else e,
+    ];
+    history.apply(WoUngroupElements(selection));
+    _view.select(<WoDrawingElement>[
+      for (final WoDrawingElement e in after)
+        if (e.kind != WoDrawingKind.definition) e,
+    ]);
+  }
+
+  @override
   void turn(double degrees) {
     final WoDrawingPoint? c = _view.middle;
     if (c == null) return;
@@ -442,6 +519,100 @@ class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost
     _view.insert(elements, moved: WoDrawingMatrix.translation(by, by));
   }
 
+  // ---- Agents ----
+
+  static const int _agentsId = 5890;
+  static const int _agentMenuId = 5891;
+
+  @override
+  final int agentNumber = woNextAgentNumber();
+
+  @override
+  String get agentTitle => _session.name;
+
+  @override
+  Uint8List get agentDrawing => history.drawing.writeBytes();
+
+  @override
+  Map<String, Object?> get drawingInfo => <String, Object?>{
+        'name': _session.name,
+        if (_session.file case final WxFileStoreFile file) 'location': '${file.store.getName()}${file.path}',
+      };
+
+  @override
+  Future<Uint8List> renderDrawing(double zoom) async {
+    final WxImage? image = await (await _view.picture(zoom)).convertToImage();
+    if (image == null) throw const WoCommandException('the drawing cannot be shown', WoCommandError.failed);
+    // (what is drawn on white is opaque, but wxDart Native leaves the alpha of the bitmap at 0)
+    final Uint8List rgba = Uint8List.fromList(image.getRGBA());
+    for (int i = 3; i < rgba.length; i += 4) {
+      rgba[i] = 255;
+    }
+    return WoImage.fromRgba(image.getWidth(), image.getHeight(), rgba).writePng();
+  }
+
+  @override
+  WxFileStoreFile? get currentFile => _session.file;
+
+  @override
+  Future<void> saveForProgram(WxFileStoreFile file) async {
+    await _writeFile(_session, file, newFile: true);
+    if (!isBeingDeleted()) showMessage(woTr('Saved {name}', args: <String, String>{'name': file.name}));
+  }
+
+  @override
+  Future<void> exportForProgram(WxFileStoreFile file) => _writePdf(file);
+
+  /// Shows a new drawing in a window for an agent. Throws a
+  /// [WoCommandException] where only one document can be shown and there is one.
+  static WxDrawFrame createForAgent(int width, int height) {
+    if (woWindowModel != WoWindowModel.windows && woHasDocumentWindows) {
+      throw const WoCommandException(
+          'WxOffice shows one document at a time here, and one is open: ask the user to close it', WoCommandError.failed);
+    }
+    final WxDrawFrame frame = WxDrawFrame(width: width, height: height)..show();
+    WxStartFrame.programShown();
+    return frame;
+  }
+
+  @override
+  WoAccess? get agentAccess => woAgentGate?.accessOf(this);
+
+  @override
+  void setAgentAccess(WoAccess? access) => unawaited(_setAgentAccess(access));
+
+  Future<void> _setAgentAccess(WoAccess? access) async {
+    try {
+      await woAgentGate?.setAccessOf(this, access);
+    } on Object catch (e) {
+      if (!isBeingDeleted()) showMessage(woTr('AI agents cannot connect: {error}', args: <String, String>{'error': '$e'}));
+    }
+  }
+
+  void _showAgentState() {
+    _agents.setLabel(switch (agentAccess) {
+      null => woTr('AI agents: off'),
+      WoAccess.read => woTr('AI agents: read'),
+      WoAccess.edit => woTr('AI agents: read and change'),
+      WoAccess.files => woTr('AI agents: documents and files'),
+    });
+    _agents.invalidateBestSize();
+    _agents.getParent()?.layout();
+  }
+
+  void _showAgentMenu(WxWindow status) {
+    final WxMenu menu = WxMenu();
+    int id = _agentMenuId;
+    for (final String name in <String>['file.agents_off', 'file.agents_read', 'file.agents_edit']) {
+      final WoCommand<Object> command = commands.find(name)!;
+      final int item = id++;
+      menu.appendCheckItem(item, woTr(command.label)).check(command.isChecked);
+      menu.bindMenuEvent((_) => commands.executeById(name), item);
+    }
+    final WxPoint place = _agents.getPosition();
+    status.popupMenu(menu, pos: WxPoint(place.x, place.y + _agents.getSize().y));
+  }
+
   // ---- Backstage (File tab) ----
 
   static const List<(int, int)> _sizes = <(int, int)>[(800, 600), (1920, 1080), (794, 1123), (1123, 794), (512, 512)];
@@ -561,6 +732,7 @@ class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost
     'file.open_recent',
     'file.save',
     'file.save_as',
+    'file.export_pdf',
     'file.close',
   ];
 
@@ -679,19 +851,58 @@ class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost
     if (known != null) {
       return _write(session, known);
     }
+    final WxFileStoreFile? file =
+        await _chooseFile(woTr('Save drawing'), name: session.fileName, wildcard: _wildcard, extension: '.svg');
+    return file != null && await _write(session, file, newFile: true);
+  }
+
+  // The file to be written, with [extension]; null if the user chooses none.
+  Future<WxFileStoreFile?> _chooseFile(String title,
+      {required String name, required String wildcard, required String extension}) async {
     final Completer<WxFileStoreFile?> chosen = Completer<WxFileStoreFile?>();
-    final WxFileDialog dialog = WxFileDialog(this, woTr('Save drawing'),
-        defaultFile: session.fileName, defaultWildCard: _wildcard, style: wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    final WxFileDialog dialog = WxFileDialog(this, title,
+        defaultFile: name, defaultWildCard: wildcard, style: wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
     dialog.showModal((int ret, Object? _) {
       chosen.complete(ret == wxID_OK ? dialog.getStoreFile() : null);
     });
     final WxFileStoreFile? file = await chosen.future;
-    if (file == null) {
-      return false;
+    return file == null || file.name.toLowerCase().endsWith(extension)
+        ? file
+        : WxFileStoreFile(file.store, '${file.path}$extension');
+  }
+
+  // ---- PDF ----
+
+  @override
+  void exportPdf() => unawaited(_exportPdf());
+
+  String get _title => _session.fileName.replaceFirst(RegExp(r'\.svg$', caseSensitive: false), '');
+
+  Future<void> _exportPdf() async {
+    _view.finish();
+    final WoDrawingSession session = _session;
+    final WxFileStoreFile? file = await _chooseFile(woTr('Export as PDF'),
+        name: '$_title.pdf', wildcard: 'PDF (*.pdf)|*.pdf', extension: '.pdf');
+    // (the file dialog may have outlived the window or the drawing)
+    if (file == null || isBeingDeleted() || !identical(session, _session)) return;
+    showMessage(woTr('Exporting {name} ...', args: <String, String>{'name': file.name}));
+    try {
+      await _writePdf(file);
+    } on Object catch (e) {
+      if (isBeingDeleted()) return;
+      showMessage('');
+      _showError(woTr('{name} could not be exported.', args: <String, String>{'name': file.name}), e);
+      return;
     }
-    final WxFileStoreFile named =
-        file.name.toLowerCase().endsWith('.svg') ? file : WxFileStoreFile(file.store, '${file.path}.svg');
-    return _write(session, named, newFile: true);
+    if (isBeingDeleted()) return;
+    showMessage(woTr('Exported {name}', args: <String, String>{'name': file.name}));
+    await woNoticeBrowserStorage(this, file.store);
+  }
+
+  Future<void> _writePdf(WxFileStoreFile file) async {
+    final WxPDFUint8ListOutput output = WxPDFUint8ListOutput();
+    await woExportDrawingPdf(this, history.drawing, output, title: _title);
+    await file.write(await output.result);
   }
 
   Future<bool> _write(WoDrawingSession session, WxFileStoreFile file, {bool newFile = false}) async {
@@ -806,6 +1017,8 @@ class WxDrawFrame extends WxFrame with WoWindowGone implements WoDrawCommandHost
     _session.history.removeListener(_onDrawingChanged);
     _openFrames.remove(this);
     woRecentFiles.removeListener(_showRecent);
+    woAgentGate?.disallow(this);
+    woAgentGate?.removeListener(_showAgentState);
     woDocumentWindowClosed(this);
     destroy();
   }

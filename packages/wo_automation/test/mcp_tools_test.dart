@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wo_automation/drawing.dart';
 import 'package:wo_automation/image.dart';
 import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_drawing/wo_drawing.dart';
 import 'package:wo_image/wo_image.dart';
 
 typedef Json = Map<String, Object?>;
@@ -75,6 +77,39 @@ class _ImageWindow implements WoAgentImageWindow, WoImageHost {
   final WoCommandRegistry commands = WoCommandRegistry();
 }
 
+class _DrawingWindow implements WoAgentDrawingWindow, WoDrawingHost {
+  _DrawingWindow(this.agentNumber, int width, int height)
+      : history = WoDrawingHistory(WoDrawing(width.toDouble(), height.toDouble())) {
+    commands
+      ..addAll(woDrawingCommands(this))
+      ..add(WoSimpleCommand(id: 'draw.line', label: 'Line', execute: () {}));
+  }
+
+  @override
+  final WoDrawingHistory history;
+
+  @override
+  final int agentNumber;
+
+  @override
+  String get agentTitle => 'Drawing $agentNumber';
+
+  @override
+  Uint8List get agentDrawing => history.drawing.writeBytes();
+
+  @override
+  Map<String, Object?> get drawingInfo => <String, Object?>{'name': agentTitle};
+
+  @override
+  List<WoDrawingElement> get selection => const <WoDrawingElement>[];
+
+  @override
+  Future<Uint8List> renderDrawing(double zoom) async => WoImage(1, 1).writePng();
+
+  @override
+  final WoCommandRegistry commands = WoCommandRegistry();
+}
+
 class _Documents implements WoAgentDocuments {
   _Documents(this.windows);
 
@@ -82,6 +117,15 @@ class _Documents implements WoAgentDocuments {
 
   @override
   WoCommandRegistry? imageCommands;
+
+  @override
+  WoCommandRegistry? drawingCommands;
+
+  @override
+  Future<WoAgentWindow> createDrawing(int width, int height) async {
+    windows.add(_DrawingWindow(windows.length + 5, width, height));
+    return windows.last;
+  }
 
   @override
   Future<WoAgentWindow> createImage(int width, int height) async {
@@ -263,6 +307,28 @@ void main() {
     expect(error(await call('image_create', <String, Object?>{'window': 5})), 'unknown_command');
     grant = const WoGrant(WoAccess.files);
     expect(names(), contains('image_create'));
+  });
+
+  test('drawings beside them', () async {
+    final List<WoAgentWindow> all = <WoAgentWindow>[];
+    tools = WoMcpTools(
+        windows: () => all,
+        grant: () => grant,
+        documents: _Documents(all)
+          ..mayCreate = true
+          ..drawingCommands = _DrawingWindow(0, 1, 1).commands);
+    final List<String> before = names();
+    expect(before, containsAll(<String>['drawing_create', 'drawing_read', 'drawing_insert', 'drawing_arrange']));
+    expect(before, isNot(contains('image_create')));
+    expect(jsonEncode(tools.tools), isNot(matches(RegExp(r'\b(doc|image|drawing)\.[a-z]'))));
+    expect(data(await call('drawing_create')), <String, Object?>{'window': 5, 'drawing': 'Drawing 5'});
+    expect(names().toSet(), before.toSet());
+    data(await call('drawing_insert', <String, Object?>{'svg': '<rect width="5" height="5"/>'}));
+    expect((all.single as _DrawingWindow).history.drawing.width, 800);
+    expect(content(await call('drawing_picture')).first['type'], 'image');
+    final Json wrong = await call('doc_info');
+    expect(content(wrong).single['text'], contains('shows a drawing'));
+    expect(error(await call('drawing_create', <String, Object?>{'width': 0})), 'invalid_parameters');
   });
 
   test('with several windows one must be named', () async {

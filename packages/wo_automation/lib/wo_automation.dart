@@ -25,7 +25,8 @@
 /// Every edit is one step for Undo, or changes nothing if it fails.
 ///
 /// The commands of the paint program are in a library of their own,
-/// `package:wo_automation/image.dart`, so that wxDart Web loads them with it.
+/// `package:wo_automation/image.dart`, those of the drawing program in
+/// `package:wo_automation/drawing.dart`, so that wxDart Web loads them with it.
 library;
 
 import 'dart:convert';

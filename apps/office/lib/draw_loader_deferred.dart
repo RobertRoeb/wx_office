@@ -1,5 +1,7 @@
 // The drawing program as a deferred library (wxDart Web).
 
+import 'package:wo_automation/wo_automation.dart';
+import 'package:wo_core/wo_core.dart';
 import 'package:wo_draw/wo_draw.dart' deferred as draw;
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
@@ -32,6 +34,12 @@ Future<void> woOpenDrawFile(WxFileStoreFile file) => draw.WxDrawFrame.openFile(f
 
 /// See `WxDrawFrame.openRecovered`; the drawing program must have been loaded.
 Future<void> woOpenRecoveredDraw(WoRecovered document) => draw.WxDrawFrame.openRecovered(document);
+
+/// See `WxDrawFrame.createForAgent` (never called: no agents in a browser).
+WoAgentWindow woNewDrawForAgent(int width, int height) => draw.WxDrawFrame.createForAgent(width, height);
+
+/// See `woDrawProgramCommands` of wo_draw (never called: no agents in a browser).
+List<WoCommand<Object>> woDrawCommandsForAgents() => draw.woDrawProgramCommands();
 
 /// See `WxDrawFrame.onQueryEndSession`.
 void woDrawQueryEndSession(WxCloseEvent event) => draw.WxDrawFrame.onQueryEndSession(event);

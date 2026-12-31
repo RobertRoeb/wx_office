@@ -201,7 +201,7 @@ class _EditCommands extends _DocumentCommands {
             description: 'Inserts a picture (PNG, JPEG, GIF, BMP${_pictures == null ? '' : ', SVG'}) into the text, or with "after" in a new paragraph of '
                 'its own. ${_pictures == null ? 'The picture is given as "data"' : 'Give one of "svg", "imageWindow", "path" '
                     'and "data"; best for diagrams, charts, icons and logos is "svg", which stays sharp at any size, and '
-                    '"imageWindow" for an image made with the image_ tools'}. Without width and '
+                    '"imageWindow" for what was made with the image_ or drawing_ tools'}. Without width and '
                 'height it has its natural size; it never gets wider than the text. Returns its place and size',
             specs: <WoParamSpec>[
               const WoParamSpec('paragraph', WoParamType.string, required: false, description: 'Id of the paragraph it is inserted into; give this or "after"'),
@@ -211,7 +211,7 @@ class _EditCommands extends _DocumentCommands {
                 WoParamSpec('svg', WoParamType.string, required: false, description: 'The text of an SVG drawing, with a viewBox. Everybody sees it alike with paths, '
                     'basic shapes, groups, use, transformations, gradients, clipPath, opacity and dashes. With text, filters, masks, '
                     'patterns or markers it is shown as an image made of it: better draw arrow heads as paths and put text into the document'),
-                WoParamSpec('imageWindow', WoParamType.integer, required: false, description: 'Number of a window with an image (list_windows): the image as it is now'),
+                WoParamSpec('imageWindow', WoParamType.integer, required: false, description: 'Number of a window with an image or a drawing (list_windows), as it is now'),
                 WoParamSpec('path', WoParamType.string, required: false, description: 'Absolute path of an image file, in a folder that the user allows'),
                 WoParamSpec('place', WoParamType.string, required: false, description: 'Where the path is, as with file.open_path; this computer if left out'),
               ],

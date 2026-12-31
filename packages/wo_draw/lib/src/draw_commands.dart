@@ -1,5 +1,7 @@
 // The commands and the ribbon of a drawing window.
 
+import 'package:wo_automation/drawing.dart';
+import 'package:wo_automation/wo_automation.dart';
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_drawing/wo_drawing.dart';
 import 'package:wo_shell/wo_shell.dart';
@@ -66,6 +68,23 @@ abstract interface class WoDrawCommandHost {
   bool get hasText;
   void editText();
 
+  /// Fills the selected shapes with [gradient], and lets the user choose one in a dialog.
+  void setGradient(WoDrawingGradient gradient);
+  void chooseGradient();
+
+  /// Puts the selected elements into a group, or takes the selected groups apart if they
+  /// [canUngroup].
+  void groupSelection();
+  void ungroupSelection();
+  bool get canUngroup;
+
+  /// Lets the user choose a file and writes the drawing into it as PDF.
+  void exportPdf();
+
+  /// What AI agents may do in this window, null for nothing.
+  WoAccess? get agentAccess;
+  void setAgentAccess(WoAccess? access);
+
   /// Turns the selection clockwise around its middle.
   void turn(double degrees);
 
@@ -82,6 +101,8 @@ abstract interface class WoDrawCommandHost {
 /// | --- | --- |
 /// | `file.new`, `file.open`, `file.save`, `file.save_as`, `file.close` | the file (SVG) |
 /// | `file.open_in_tab`, `file.open_recent` | open a drawing in a new browser tab, or one of the last |
+/// | `file.export_pdf` | writes the drawing as PDF |
+/// | `file.agents_off`, `file.agents_read`, `file.agents_edit` | what AI agents may do in this window |
 /// | `edit.undo`, `edit.redo` | the history of the drawing |
 /// | `edit.cut`, `edit.copy`, `edit.paste`, `edit.delete` | the selected elements; on the clipboard they are the text of an SVG file |
 /// | `edit.duplicate` | a copy beside the selected elements |
@@ -89,11 +110,16 @@ abstract interface class WoDrawCommandHost {
 /// | `draw.select`, `draw.line`, `draw.rectangle`, `draw.ellipse`, `draw.path`, `draw.pencil`, `draw.text` | choose the tool |
 /// | `draw.fill`, `draw.stroke` | the colour of the inside and of the line (`colour`: `#rrggbb` or `none`) |
 /// | `draw.choose_fill`, `draw.choose_stroke` | the same in a dialog |
+/// | `draw.gradient`, `draw.choose_gradient` | fills the selected shapes with a gradient (`kind`, `angle`, `stops`), and the same in a dialog |
 /// | `draw.width` | the width of lines (`units` of the drawing) |
 /// | `draw.dashes` | `kind`: a key of [woDrawDashes] |
 /// | `draw.opacity` | the opacity of the selected elements (`percent`) |
 /// | `draw.font`, `draw.font_size`, `draw.bold`, `draw.italic` | the font of texts |
 /// | `draw.edit_text` | changes the selected text |
+/// | `draw.front`, `draw.forward`, `draw.backward`, `draw.back` | the order of the selected elements |
+/// | `draw.group`, `draw.ungroup` | groups |
+/// | `draw.align_left`, `…_centre`, `…_right`, `…_top`, `…_middle`, `…_bottom` | lines the selected elements up; a single one with the drawing |
+/// | `draw.distribute_across`, `draw.distribute_down` | equal gaps between three elements or more |
 /// | `draw.turn_left`, `draw.turn_right` | turn the selected elements by 90 degrees |
 /// | `draw.resize`, `draw.size` | the size of the drawing (`width`, `height`), and the same in a dialog |
 /// | `view.zoom`, `view.zoom_in`, `view.zoom_out`, `view.zoom_100`, `view.fit_page` | the zoom (`percent`) |
@@ -137,6 +163,31 @@ List<WoCommand<Object>> woCreateDrawCommands(WoDrawCommandHost host) {
             host.setStyle(<String, String?>{property: colour, '$property-opacity': null});
           });
 
+  WoSimpleCommand order(String id, String label, WoDrawingOrder order) => WoSimpleCommand(
+      id: id,
+      label: label,
+      icon: id,
+      execute: () => host.history.apply(WoOrderElements(host.selection, order)),
+      isEnabled: isSelected);
+
+  WoSimpleCommand align(String id, String label, WoDrawingAlignment alignment) => WoSimpleCommand(
+      id: id,
+      label: label,
+      icon: id,
+      execute: () => host.history.apply(WoAlignElements(host.selection, alignment,
+          within: host.selection.length == 1 ? host.history.drawing.viewBox : null)),
+      isEnabled: isSelected);
+
+  WoSimpleCommand distribute(String id, String label, {required bool vertical}) => WoSimpleCommand(
+      id: id,
+      label: label,
+      icon: id,
+      execute: () => host.history.apply(WoDistributeElements(host.selection, vertical: vertical)),
+      isEnabled: () => host.selection.length > 2);
+
+  bool hasShape() => host.selection
+      .any((WoDrawingElement e) => e.kind == WoDrawingKind.shape || e.kind == WoDrawingKind.group);
+
   int zoomStep({required bool larger}) => larger
       ? woDrawZoomSteps.firstWhere((int z) => z > state.zoom, orElse: () => woDrawZoomSteps.last)
       : woDrawZoomSteps.lastWhere((int z) => z < state.zoom, orElse: () => woDrawZoomSteps.first);
@@ -155,6 +206,20 @@ List<WoCommand<Object>> woCreateDrawCommands(WoDrawCommandHost host) {
     user('file.save', woTrMark('Save'), host.saveDrawing, shortcut: const WoShortcut('S', primary: true)),
     user('file.save_as', woTrMark('Save as'), host.saveDrawingAs,
         shortcut: const WoShortcut('S', primary: true, shift: true)),
+    user('file.export_pdf', woTrMark('Export as PDF'), host.exportPdf, icon: 'file.export'),
+    // (for the user alone: an agent must not give itself more rights)
+    for (final (String id, String label, WoAccess? access) in <(String, String, WoAccess?)>[
+      ('file.agents_off', woTrMark('No AI agents in this window'), null),
+      ('file.agents_read', woTrMark('Let AI agents look at this drawing'), WoAccess.read),
+      ('file.agents_edit', woTrMark('Let AI agents look at this drawing and change it'), WoAccess.edit),
+    ])
+      WoSimpleCommand(
+          id: id,
+          use: WoCommandUse.user,
+          label: label,
+          execute: () => host.setAgentAccess(access),
+          isChecked: () => host.agentAccess == access,
+          isEnabled: () => woAgentGate != null),
     user('file.close', woTrMark('Close'), host.closeDrawing, shortcut: const WoShortcut('W', primary: true)),
     WoSimpleCommand(
         id: 'edit.undo',
@@ -212,6 +277,15 @@ List<WoCommand<Object>> woCreateDrawCommands(WoDrawCommandHost host) {
     colour('draw.stroke', woTrMark('Line colour'), (String c) => state.stroke = c, 'stroke'),
     user('draw.choose_fill', woTrMark('Fill'), () => host.chooseColour(line: false), icon: 'draw.fill'),
     user('draw.choose_stroke', woTrMark('Line colour'), () => host.chooseColour(line: true), icon: 'draw.stroke'),
+    WoCommand<WoDrawingGradient>(
+        id: 'draw.gradient',
+        label: woTrMark('Gradient'),
+        icon: 'draw.gradient',
+        codec: const WoGradientParamCodec(),
+        execute: host.setGradient,
+        isEnabled: hasShape),
+    user('draw.choose_gradient', woTrMark('Gradient ...'), host.chooseGradient,
+        icon: 'draw.gradient', isEnabled: hasShape),
     WoCommand<double>(
         id: 'draw.width',
         label: woTrMark('Line width'),
@@ -280,6 +354,32 @@ List<WoCommand<Object>> woCreateDrawCommands(WoDrawCommandHost host) {
         },
         isChecked: () => state.italic),
     user('draw.edit_text', woTrMark('Edit text'), host.editText, isEnabled: () => host.hasText),
+    order('draw.front', woTrMark('To the front'), WoDrawingOrder.front),
+    order('draw.forward', woTrMark('Forward'), WoDrawingOrder.forward),
+    order('draw.backward', woTrMark('Backward'), WoDrawingOrder.backward),
+    order('draw.back', woTrMark('To the back'), WoDrawingOrder.back),
+    WoSimpleCommand(
+        id: 'draw.group',
+        label: woTrMark('Group'),
+        icon: 'draw.group',
+        shortcut: const WoShortcut('G', primary: true),
+        execute: host.groupSelection,
+        isEnabled: () => host.selection.length > 1),
+    WoSimpleCommand(
+        id: 'draw.ungroup',
+        label: woTrMark('Ungroup'),
+        icon: 'draw.ungroup',
+        shortcut: const WoShortcut('G', primary: true, shift: true),
+        execute: host.ungroupSelection,
+        isEnabled: () => host.canUngroup),
+    align('draw.align_left', woTrMark('Align left'), WoDrawingAlignment.left),
+    align('draw.align_centre', woTrMark('Centre'), WoDrawingAlignment.centre),
+    align('draw.align_right', woTrMark('Align right'), WoDrawingAlignment.right),
+    align('draw.align_top', woTrMark('Align at the top'), WoDrawingAlignment.top),
+    align('draw.align_middle', woTrMark('Align in the middle'), WoDrawingAlignment.middle),
+    align('draw.align_bottom', woTrMark('Align at the bottom'), WoDrawingAlignment.bottom),
+    distribute('draw.distribute_across', woTrMark('Equal gaps from left to right'), vertical: false),
+    distribute('draw.distribute_down', woTrMark('Equal gaps from top to bottom'), vertical: true),
     WoSimpleCommand(
         id: 'draw.turn_left',
         label: woTrMark('Turn left'),
@@ -388,6 +488,7 @@ List<WoRibbonTab> woDrawRibbonTabs(WoDrawState state) {
           WoMenuEntry('draw.$name', label: label, params: <String, Object?>{'colour': colour}, colour: colour),
         const WoMenuEntry.separator(),
         WoMenuEntry('draw.choose_$name', label: woTrMark('More colours ...')),
+        if (name == 'fill') const WoMenuEntry('draw.choose_gradient'),
       ],
       mainParams: () => const <String, Object?>{},
       colour: value);
@@ -478,6 +579,34 @@ List<WoRibbonTab> woDrawRibbonTabs(WoDrawState state) {
             WoRibbonButton('edit.duplicate'),
           ]),
           icon: 'paint.select_all'),
+      WoRibbonGroup(
+          woTrMark('Order'),
+          const WoRibbonTools(<List<WoRibbonButton>>[
+            <WoRibbonButton>[WoRibbonButton('draw.front'), WoRibbonButton('draw.forward')],
+            <WoRibbonButton>[WoRibbonButton('draw.back'), WoRibbonButton('draw.backward')],
+          ]),
+          icon: 'draw.front'),
+      WoRibbonGroup(
+          woTrMark('Group'),
+          const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('draw.group'), WoRibbonButton('draw.ungroup')]),
+          icon: 'draw.group'),
+      WoRibbonGroup(
+          woTrMark('Align'),
+          const WoRibbonTools(<List<WoRibbonButton>>[
+            <WoRibbonButton>[
+              WoRibbonButton('draw.align_left'),
+              WoRibbonButton('draw.align_centre'),
+              WoRibbonButton('draw.align_right'),
+              WoRibbonButton('draw.distribute_across'),
+            ],
+            <WoRibbonButton>[
+              WoRibbonButton('draw.align_top'),
+              WoRibbonButton('draw.align_middle'),
+              WoRibbonButton('draw.align_bottom'),
+              WoRibbonButton('draw.distribute_down'),
+            ],
+          ]),
+          icon: 'draw.align_left'),
       WoRibbonGroup(
           woTrMark('Turn'),
           const WoRibbonButtons(<WoRibbonButton>[

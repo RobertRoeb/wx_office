@@ -68,6 +68,14 @@ final class WoGradientPaint extends WoDrawingPaint {
   /// How it goes on beyond the end: `pad`, `reflect` or `repeat`.
   final String spread;
 
+  /// The direction of a linear gradient in whole degrees from 0 to 359, clockwise: 0 is from left to
+  /// right. Null for a radial one.
+  double? get angle {
+    if (isRadial) return null;
+    final WoDrawingPoint from = matrix.apply(start.x, start.y), to = matrix.apply(end.x, end.y);
+    return (math.atan2(to.y - from.y, to.x - from.x) * 180 / math.pi).roundToDouble() % 360;
+  }
+
   /// The colours, with their opacity, and their positions from 0 to 1 in ascending order.
   final List<(WoColour, double)> stops;
 }

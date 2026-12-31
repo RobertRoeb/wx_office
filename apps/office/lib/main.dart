@@ -67,7 +67,9 @@ class WxOfficeApp extends WxApp {
       woAgentLink
         ..createDocument = WxMainFrame.createForAgent
         ..createImage = woNewPaintForAgent
-        ..imageCommands = woPaintCommandsForAgents;
+        ..imageCommands = woPaintCommandsForAgents
+        ..createDrawing = woNewDrawForAgent
+        ..drawingCommands = woDrawCommandsForAgents;
       unawaited(woAgentLink.load());
       woStartPages.add(WoStartPage(
           title: woTrMark('AI agents'),

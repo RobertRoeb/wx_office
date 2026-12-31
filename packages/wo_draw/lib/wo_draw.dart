@@ -11,6 +11,9 @@
 /// | [WxDrawFrame] | the window: ribbon, backstage (New, Open, Save, Close), view, status line |
 /// | [WxDrawView] | shows the drawing and changes it with the mouse: select, move, resize, turn, draw |
 /// | [WxDrawingPainter] | draws a `WoDrawing` with a graphics context of wxDart |
+/// | [woExportDrawingPdf] | writes a `WoDrawing` as PDF |
+/// | [WxGradientDialog] | lets the user choose a gradient |
+/// | [woDrawingFileCommands] | the commands on files for programs |
 /// | [woCreateDrawCommands] | the commands of the window (`file.*`, `edit.*`, `draw.*`, `view.*`) |
 /// | [WoDrawState] | the current tool, colours, line and font |
 library;
@@ -21,3 +24,6 @@ export 'src/draw_frame.dart';
 export 'src/draw_state.dart';
 export 'src/draw_view.dart';
 export 'src/drawing_painter.dart';
+export 'src/gradient_dialog.dart';
+export 'src/pdf_export.dart';
+export 'src/program_commands.dart';

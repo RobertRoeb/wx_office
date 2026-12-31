@@ -9,6 +9,10 @@ part of '../wo_drawing.dart';
 /// | [WoTransformElements] | moves, resizes, turns |
 /// | [WoSetStyle] | fill, stroke and other properties |
 /// | [WoSetAttributes] | attributes: the points of a path, the size of a rectangle |
+/// | [WoSetGradient] | fills with a gradient |
+/// | [WoOrderElements] | to the front, to the back |
+/// | [WoGroupElements], [WoUngroupElements] | groups |
+/// | [WoAlignElements], [WoDistributeElements] | line up, equal gaps |
 /// | [WoSetText] | the content of a text |
 /// | [WoResizeDrawing] | the size of the drawing |
 /// | [WoDrawingEditGroup] | several edits as one step |
@@ -319,6 +323,7 @@ final class WoSetStyle extends WoDrawingEdit {
     for (final WoDrawingElement e in elements) {
       if (change.drawing.contains(e)) properties.forEach((String name, String? value) => _set(change, e, name, value));
     }
+    if (properties.containsKey('fill')) WoSetGradient._removeUnused(change);
   }
 
   static void _set(_Change change, WoDrawingElement e, String name, String? value) {

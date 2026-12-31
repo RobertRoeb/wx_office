@@ -15,7 +15,7 @@ wxDart itself, in all three ports.
 
 - `analysis_options.yaml` — shared by all packages and the app (strict-casts, strict-inference, strict-raw-types)
 - `packages/wo_core/` — command layer (`WoCommand`, `WoCommandRegistry`, `WoShortcut`) and `woTr()` (pure Dart, no UI)
-- `packages/wo_automation/` — the commands for programs (MCP server, scripts): read and change a document by paragraph ids and offsets, `woDocumentCommands`; `WoAgent`, `WoAgentChat` and the stand-in `WoDemoAgent` of the chat (`WoAgentSession`, `WxAgentPanel` and on phones `WxAgentFrame` of `wo_writer`) (pure Dart, no UI). `lib/image.dart`: the same for images (`image.…`). The commands on files are in `wo_writer` (`commands/program_commands.dart`) and `wo_paint` (`program_commands.dart`), what they share in `wo_shell` (`window/program_files.dart`)
+- `packages/wo_automation/` — the commands for programs (MCP server, scripts): read and change a document by paragraph ids and offsets, `woDocumentCommands`; `WoAgent`, `WoAgentChat` and the stand-in `WoDemoAgent` of the chat (`WoAgentSession`, `WxAgentPanel` and on phones `WxAgentFrame` of `wo_writer`) (pure Dart, no UI). `lib/image.dart`, `lib/drawing.dart`: the same for images (`image.…`) and drawings (`drawing.…`). The commands on files are in `wo_writer` (`commands/program_commands.dart`) and `wo_paint`, `wo_draw` (`program_commands.dart`), what they share in `wo_shell` (`window/program_files.dart`)
 - `helper_mcp/` — `wxoffice-mcp` (pure Dart), which AI agents start as their MCP server; it connects to the `WoAgentLink` of `wo_writer` (`agents/`), whose tools are `WoMcpTools` of `wo_automation`. Build and test: `helper_mcp/README.md`
 - `helper/` — the same program in C++ with wxWidgets, not used any more; it stays until the Dart one has run on Windows and Linux. The tests in it (`test_helper.py`, `test_setup.py`) and the description of the behaviour (`README.md`) are those of the Dart program
 - `packages/wo_docx/` — document model, DOCX reading/writing (pure Dart, no UI)
@@ -23,7 +23,7 @@ wxDart itself, in all three ports.
 - `packages/wo_hyphen/` — hyphenation (Liang) and the pattern files of hyph-utf8 in `data/` (pure Dart)
 - `packages/wo_layout/` — deterministic layout engine in twips (pure Dart, no UI)
 - `packages/wo_image/` — model of the paint program: `WoImage` (RGBA pixels, PNG via package:image), edits (`WoDrawLine`, `WoDrawPolygon`, `WoEditGroup`, …), filters (`WoImageFilter`), selections of any shape (`WoImageMask`) and `WoImageHistory` (undo, modified) (pure Dart, no UI)
-- `packages/wo_drawing/` — model of the drawing program: `WoDrawing` (the tree of an SVG file; unknown elements are kept), what is painted (`WoDrawingItem`), hit testing, edits (`WoTransformElements`, `WoSetStyle`, …) and `WoDrawingHistory` (undo, preview, modified) (pure Dart, no UI)
+- `packages/wo_drawing/` — model of the drawing program: `WoDrawing` (the tree of an SVG file; unknown elements are kept), what is painted (`WoDrawingItem`), hit testing, edits (`WoTransformElements`, `WoSetStyle`, `WoGroupElements`, `WoSetGradient`, …) and `WoDrawingHistory` (undo, preview, modified) (pure Dart, no UI)
 - `packages/wo_shell/` — the user interface shared by the apps (wxDart): ribbon as data
   (`ribbon_spec.dart`) built by `WxMainRibbon`, icon access (`art/art.dart`; `icons.g.dart`
   is generated from `art/` by `dart run tool/gen_icons.dart` in this package),
@@ -39,7 +39,7 @@ wxDart itself, in all three ports.
   offers the other programs, except in the single-window model)
 - `packages/wo_draw/` — the drawing program (wxDart): `WxDrawFrame` (window, backstage, files,
   `WoDrawingSession`), `WxDrawView` (selects, moves, resizes, turns and draws with the mouse), `WxDrawingPainter`
-  (draws the items of a `WoDrawing`, measures its texts), commands and ribbon (`draw_commands.dart`), `WoDrawState`
+  (draws the items of a `WoDrawing`, measures its texts), `WxGradientDialog`, `woExportDrawingPdf` (`pdf_export.dart`), commands and ribbon (`draw_commands.dart`), `WoDrawState`
 - `apps/office/` — the one program (`lib/main.dart`, `WxOfficeApp`) with the platform folders;
   `lib/assets/` (bundled fonts with licences; `hyphen` is a copy of `packages/wo_hyphen/data`,
   see its README.md); `web_html/`, `web_build.sh` — page and build script of wxDart Web;

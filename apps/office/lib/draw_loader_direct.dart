@@ -1,5 +1,7 @@
 // The drawing program as part of the program (Flutter, Native).
 
+import 'package:wo_automation/wo_automation.dart';
+import 'package:wo_core/wo_core.dart';
 import 'package:wo_draw/wo_draw.dart';
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
@@ -20,6 +22,12 @@ Future<void> woOpenDrawFile(WxFileStoreFile file) => WxDrawFrame.openFile(file);
 
 /// See `WxDrawFrame.openRecovered`; the drawing program must have been loaded.
 Future<void> woOpenRecoveredDraw(WoRecovered document) => WxDrawFrame.openRecovered(document);
+
+/// See `WxDrawFrame.createForAgent`.
+WoAgentWindow woNewDrawForAgent(int width, int height) => WxDrawFrame.createForAgent(width, height);
+
+/// See `woDrawProgramCommands` of wo_draw.
+List<WoCommand<Object>> woDrawCommandsForAgents() => woDrawProgramCommands();
 
 /// See `WxDrawFrame.onQueryEndSession`.
 void woDrawQueryEndSession(WxCloseEvent event) => WxDrawFrame.onQueryEndSession(event);

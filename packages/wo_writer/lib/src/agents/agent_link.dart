@@ -59,7 +59,11 @@ class WoAgentLink implements WoAgentGate {
   /// no image is open.
   List<WoCommand<Object>> Function()? imageCommands;
 
-  /// Whether the user lets agents make new documents and images.
+  /// The same for the drawing program.
+  WoAgentWindow Function(int width, int height)? createDrawing;
+  List<WoCommand<Object>> Function()? drawingCommands;
+
+  /// Whether the user lets agents make new documents, images and drawings.
   bool get mayCreate => _mayCreate && createDocument != null;
 
   /// The level the user has chosen.
@@ -93,13 +97,15 @@ class WoAgentLink implements WoAgentGate {
     if (_allowing.remove(window)) await allow(window);
   }
 
-  /// The image in the window [number] of the paint program as a PNG file.
+  /// The image in the window [number] of the paint program as a PNG file, or the
+  /// drawing in one of the drawing program as an SVG file.
   /// Throws a [WoCommandException] if agents may not work in such a window.
   Uint8List pictureOfWindow(int number) {
     for (final WoAgentWindow window in _windows) {
       if (window.agentNumber != number) continue;
       if (window is WoAgentImageWindow) return window.agentImage;
-      throw WoCommandException('window $number shows a document, not an image');
+      if (window is WoAgentDrawingWindow) return window.agentDrawing;
+      throw WoCommandException('window $number shows a document, not an image or a drawing');
     }
     throw WoCommandException('there is no window $number, see list_windows', WoCommandError.notFound);
   }
@@ -262,18 +268,25 @@ class _NewDocuments implements WoAgentDocuments {
     ..add(woPictureCommand((int page, double zoom) async => null))
     ..addAll(woFileCommands(host));
 
+  static WoCommandRegistry? _registryOf(List<WoCommand<Object>> Function()? commands, {required bool canCreate}) =>
+      commands == null || !canCreate ? null : (WoCommandRegistry()..addAll(commands()));
+
   @override
-  late final WoCommandRegistry? imageCommands = switch (_link.imageCommands) {
-    final List<WoCommand<Object>> Function() commands when _link.createImage != null =>
-      WoCommandRegistry()..addAll(commands()),
-    _ => null,
-  };
+  late final WoCommandRegistry? imageCommands =
+      _registryOf(_link.imageCommands, canCreate: _link.createImage != null);
+
+  @override
+  late final WoCommandRegistry? drawingCommands =
+      _registryOf(_link.drawingCommands, canCreate: _link.createDrawing != null);
 
   @override
   Future<WoAgentWindow> create() async => _opened(_link.createDocument!());
 
   @override
   Future<WoAgentWindow> createImage(int width, int height) async => _opened(_link.createImage!(width, height));
+
+  @override
+  Future<WoAgentWindow> createDrawing(int width, int height) async => _opened(_link.createDrawing!(width, height));
 
   WoAgentWindow _opened(WoAgentWindow window) {
     _link._windows.add(window);

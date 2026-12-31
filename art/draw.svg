@@ -68,4 +68,69 @@
     <path d="M9.5 9.5h18v18h-18z" fill="#3d7dca" fill-opacity="0.35"/>
     <path d="M9.5 4.5h18 M12 2l-2.5 2.5L12 7 M25 2l2.5 2.5L25 7 M4.5 9.5v18 M2 12l2.5-2.5L7 12 M2 25l2.5 2.5L7 25"/>
   </symbol>
+  <symbol id="front" viewBox="0 0 32 32">
+    <path d="M4.5 4.5h12v12h-12z M15.5 15.5h12v12h-12z"/>
+    <path d="M10 10h12v12H10z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="back" viewBox="0 0 32 32">
+    <path d="M10 10h12v12H10z" fill="#3d7dca" stroke="none"/>
+    <path d="M4.5 4.5h12v12h-12z M15.5 15.5h12v12h-12z" fill="#ffffff" fill-opacity="0.85"/>
+  </symbol>
+  <symbol id="forward" viewBox="0 0 32 32">
+    <path d="M4.5 4.5h15v15h-15z"/>
+    <path d="M12 12h16v16H12z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="backward" viewBox="0 0 32 32">
+    <path d="M4 4h16v16H4z" fill="#3d7dca" stroke="none"/>
+    <path d="M12.5 12.5h15v15h-15z" fill="#ffffff" fill-opacity="0.85"/>
+  </symbol>
+  <symbol id="group" viewBox="0 0 32 32">
+    <path d="M8 8h9v9H8z M16 16h8v8h-8z" fill="#3d7dca" fill-opacity="0.35"/>
+    <path d="M4.5 4.5h23v23h-23z" stroke-dasharray="3 2"/>
+    <path d="M3 3h3v3H3z M26 3h3v3h-3z M3 26h3v3H3z M26 26h3v3h-3z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="ungroup" viewBox="0 0 32 32">
+    <path d="M4.5 4.5h11v11h-11z M16.5 16.5h11v11h-11z" fill="#3d7dca" fill-opacity="0.35"/>
+    <path d="M20 12l7-7 M22 4.5h5.5V10 M12 20l-7 7 M4.5 22v5.5H10"/>
+  </symbol>
+  <symbol id="align_left" viewBox="0 0 32 32">
+    <path d="M4.5 3v26" stroke-width="2"/>
+    <path d="M8 7h18v7H8z M8 18h11v7H8z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="align_centre" viewBox="0 0 32 32">
+    <path d="M16 3v26" stroke-width="2"/>
+    <path d="M6 7h20v7H6z M10 18h12v7H10z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="align_right" viewBox="0 0 32 32">
+    <path d="M27.5 3v26" stroke-width="2"/>
+    <path d="M6 7h18v7H6z M13 18h11v7H13z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="align_top" viewBox="0 0 32 32">
+    <path d="M3 4.5h26" stroke-width="2"/>
+    <path d="M7 8h7v18H7z M18 8h7v11h-7z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="align_middle" viewBox="0 0 32 32">
+    <path d="M3 16h26" stroke-width="2"/>
+    <path d="M7 6h7v20H7z M18 10h7v12h-7z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="align_bottom" viewBox="0 0 32 32">
+    <path d="M3 27.5h26" stroke-width="2"/>
+    <path d="M7 6h7v18H7z M18 13h7v11h-7z" fill="#3d7dca" stroke="none"/>
+  </symbol>
+  <symbol id="distribute_across" viewBox="0 0 32 32">
+    <path d="M4.5 3v26 M27.5 3v26" stroke-width="2"/>
+    <path d="M13 8h6v16h-6z" fill="#3d7dca" stroke="none"/>
+    <path d="M7 16h4 M21 16h4"/>
+  </symbol>
+  <symbol id="distribute_down" viewBox="0 0 32 32">
+    <path d="M3 4.5h26 M3 27.5h26" stroke-width="2"/>
+    <path d="M8 13h16v6H8z" fill="#3d7dca" stroke="none"/>
+    <path d="M16 7v4 M16 21v4"/>
+  </symbol>
+  <symbol id="gradient" viewBox="0 0 32 32">
+    <path d="M4 8h6v16H4z" fill="#3d7dca" stroke="none"/>
+    <path d="M10 8h6v16h-6z" fill="#3d7dca" fill-opacity="0.65" stroke="none"/>
+    <path d="M16 8h6v16h-6z" fill="#3d7dca" fill-opacity="0.35" stroke="none"/>
+    <path d="M3.5 7.5h25v17h-25z"/>
+  </symbol>
 </svg>

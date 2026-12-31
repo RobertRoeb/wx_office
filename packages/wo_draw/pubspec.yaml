@@ -9,12 +9,17 @@ environment:
 dependencies:
   wx_dart:
     path: ../../wx_dart_port/web
+  archive: ^4.7.1
+  wo_automation:
+    path: ../wo_automation
   wo_core:
     path: ../wo_core
   wo_drawing:
     path: ../wo_drawing
   wo_fonts:
     path: ../wo_fonts
+  wo_image:
+    path: ../wo_image
   wo_shell:
     path: ../wo_shell
 

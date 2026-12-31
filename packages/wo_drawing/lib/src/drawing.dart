@@ -242,6 +242,20 @@ class WoDrawing {
     return identical(e, root);
   }
 
+  /// Whether [name] is a property of the style, for [WoSetStyle], and not of the geometry.
+  static bool isStyle(String name) =>
+      _inherited.contains(name) || const <String>{'opacity', 'display', 'stop-color', 'stop-opacity'}.contains(name);
+
+  /// Whether [WoUngroupElements] can put what is in [element] in its place: it is a group that
+  /// nothing refers to and that is neither clipped nor has a mask or filter.
+  bool canUngroup(WoDrawingElement element) =>
+      element.name == 'g' &&
+      element.parent != null &&
+      contains(element) &&
+      !_usedElements.contains(element) &&
+      const <String>['clip-path', 'mask', 'filter']
+          .every((String p) => (propertyOf(element, p) ?? 'none').trim() == 'none');
+
   // ----------------------------- size -----------------------------
 
   /// What is seen of the drawing, in its coordinates.

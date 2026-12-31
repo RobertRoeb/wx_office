@@ -17,7 +17,7 @@ Order of the work:
 1. ☑ M14.3: record tracked changes (done, 2026-12-31)
 2. ☑ M15: show and insert SVG drawings in Write (done, 2026-12-31)
 3. ☑ M16: curves and gradient fills in wxDart (2026-12-31); also required for wxDart 1.0
-4. ◐ M17: WxOffice Draw (M17.1 `wo_drawing` and M17.2 the window: done, 2026-12-31)
+4. ◐ M17: WxOffice Draw (M17.1 to M17.3, the program itself: done, 2026-12-31; M17.4, from Write, is open)
 5. M18: show the shapes and text boxes of Word
 6. M19: WxOffice Present, on top of `wo_drawing`
 
@@ -3877,7 +3877,27 @@ as it opens Paint for a picture (M9.7).
     Write. Not looked at on macOS, Linux and in Safari.
   - `WxDrawFrame` repeats a part of `WxPaintFrame`; a common base in `wo_shell` would
     be better.
-- ☐ M17.3 Order, groups, align and distribute, gradients; PDF; commands for agents
+- ☑ M17.3 Order, groups, align and distribute, gradients; PDF; commands for agents
+  (2026-12-31). wxDart was not changed.
+  - Tab Arrange: to the front or back, one step forward or backward; group (Ctrl+G) and
+    ungroup (Ctrl+Shift+G); align and distribute (`arrange.dart` of `wo_drawing`).
+  - Fill > Gradient: linear or radial, with a direction and any number of colours
+    with place and opacity (`WxGradientDialog`). `WoSetGradient` writes them into
+    `defs`, one for each shape, and takes away its own that are not used any more.
+  - `woExportDrawingPdf`: one page of the size of the drawing; shapes stay shapes,
+    texts can be searched, the bundled fonts are embedded.
+  - Agents: `lib/drawing.dart` of `wo_automation` (`drawing.info`, `picture`, `read`, `insert`,
+    `set`, `set_text`, `gradient`, `transform`, `arrange`, `delete`, `resize`, `undo`, `redo`),
+    the tool `drawing_create`, and `drawing.save_to` / `export_to` with access to files.
+    The picture of a drawing window is inserted into a document as SVG.
+  - Tests: `arrange_test.dart` (VM and Chrome), `drawing_test.dart`, and
+    `draw_arrange_test.dart` of the app. Dialog, picture for agents and PDF were looked at in
+    Web and Native (Windows), the PDF not in Web (only that it is written).
+  - Limits: gradients only for the fill; JPEG pictures go into the PDF as pixels; texts
+    in the PDF are stretched a little to their width on the screen. `WxPDFGraphicsContext` writes
+    the numbers of a transformation with four decimals, too few for small scales: the
+    painter avoids them, wxDart should write more. Not tried with an agent outside
+    of the tests, and not looked at on macOS, Linux and in Safari.
 - ☐ M17.4 From Write: Insert > Drawing, and a double click on a drawing; saving
   writes SVG and PNG into the document, as one step that can be undone
 
