@@ -48,7 +48,7 @@ import 'window_model.dart';
 /// WxStartFrame.showStart();
 /// ```
 class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
-  WxStartFrame._() : super(null, -1, 'WxOffice', size: const WxSize(980, 660)) {
+  WxStartFrame._() : super(null, -1, 'WxOffice', size: const WxSize(980, 700)) {
     woSetAppIcon(this);
     // the app bar with the button of the drawer, in touch mode (wxDart
     // Native would show it as a tool bar on the desktop)

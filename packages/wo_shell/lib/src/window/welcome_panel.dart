@@ -47,12 +47,10 @@ class WxWelcomePanel extends WxScrolledWindow {
     }
     final bool isDesktop = !wxIsWeb() && !wxTheApp.isTouch();
     if (isDesktop) {
-      _addText(woTr('AI agents such as Claude Code can work in your documents and images (using Model Context '
-          'Protocol, MCP). You choose which ones they may read or change, see every change and can undo it. '
-          'Choose "AI agents" on the left to set them up.'));
+      _addText(woTr('Supports the use of AI agents (such as ChatGPT, Claude, Jan AI or Goose AI).'));
     } else {
-      _addText(woTr('AI agents such as Claude Code can work in your documents and images, too (using Model Context '
-          'Protocol, MCP), but only in the desktop versions of WxOffice for Windows, macOS and Linux.'));
+      _addText(woTr('To use AI agents (such as ChatGPT, Claude, Jan AI or Goose AI) you need to use '
+      'the desktop version of WxOffice (also free and open source).'));
     }
     _addText(woTr('Work in progress: keep a copy of your data. '
         'Upcoming features are change tracking and peer-to-peer collaboration (using Conflict-free '
