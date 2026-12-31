@@ -24,6 +24,15 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2026-12-31) A document could not be saved under its own name on Windows, "used by
+  another process" (seen by the user in a folder of Dropbox, after work with an agent).
+  `WxLocalFileStore.write` of wxDart renames a new file `name.wxtmp` to the document, which
+  Windows refuses while anybody reads one of the two, and left the new file behind. The error
+  is that of the new file being read; that it was Dropbox is likely, not proven. Now the new file
+  is `~name.wx.tmp`, which Dropbox and OneDrive are said to leave alone, renaming is tried
+  for 1.6 s, then the document is written directly, and nothing is left behind.
+  `file_locked_test.dart`, and tried in Native on Windows with a file held open; not yet tried
+  in the folder of the user. Not tested: macOS, Linux.
 - ☑ (2026-12-31) Flicker when the zoom changes in wxDart Native (Windows; seen
   by the user). `wxScrollHelper::DoScroll` paints before it scrolls, so the page
   was seen enlarged at the old place, then half moved, then right.
