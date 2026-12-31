@@ -1,4 +1,4 @@
-// wxoffice: a .docx word processor and a paint program written with wxDart.
+// wxoffice: a .docx word processor, a paint and a drawing program written with wxDart.
 
 import 'dart:async';
 
@@ -9,6 +9,7 @@ import 'package:wo_core/wo_core.dart';
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wo_writer/wo_writer.dart';
 
+import 'draw_loader.dart';
 import 'paint_loader.dart';
 
 /// The application object of wxoffice.
@@ -16,7 +17,7 @@ import 'paint_loader.dart';
 /// It starts with the start page ([WxStartFrame]). In wxDart Web a browser
 /// tab opened by a program starts with it at once: the query `app=writer`
 /// (with `doc=<number>`, the number of the new document) or `app=paint`
-/// (with `size=<width>x<height>`); `page=open` shows the Open page of the
+/// or `app=draw` (with `size=<width>x<height>`); `page=open` shows the Open page of the
 /// start page; `file=<key>` shows the file that another tab hands over
 /// ([woOpenFileInNewTab]).
 class WxOfficeApp extends WxApp {
@@ -50,6 +51,16 @@ class WxOfficeApp extends WxApp {
         newDocument: () => _withPaint(() async => woNewPaintFrame().show()),
         openFile: (WxFileStoreFile file) => _withPaint(() => woOpenPaintFile(file)),
         openRecovered: (WoRecovered document) => _withPaint(() => woOpenRecoveredPaint(document))));
+    woAppKinds.add(WoAppKind(
+        id: 'draw',
+        title: woTrMark('Draw'),
+        subtitle: woTrMark('A new drawing of shapes and texts'),
+        icon: 'draw.drawing',
+        fileTypes: woTrMark('SVG drawings'),
+        extensions: const <String>['svg'],
+        newDocument: () => _withDraw(() async => woNewDrawFrame().show()),
+        openFile: (WxFileStoreFile file) => _withDraw(() => woOpenDrawFile(file)),
+        openRecovered: (WoRecovered document) => _withDraw(() => woOpenRecoveredDraw(document))));
     woEditImage = (WoEmbeddedImage image) => _withPaint(() => woOpenEmbeddedImage(image));
     if (woAgentLink.isPossible) {
       woAgentGate = woAgentLink;
@@ -72,6 +83,8 @@ class WxOfficeApp extends WxApp {
     switch (_startApp) {
       case 'paint':
         _showNew(woNewPaintFrame(woPaintStartSize()));
+      case 'draw':
+        _showNew(woNewDrawFrame(woDrawStartSize()));
       case 'writer':
         _showNew(WxMainFrame());
       default:
@@ -98,25 +111,41 @@ class WxOfficeApp extends WxApp {
 
   // Runs [action] once the paint program is loaded (wxDart Web loads it
   // when it is first needed).
-  Future<T> _withPaint<T>(Future<T> Function() action) {
-    if (woPaintLoaded) return action();
-    final Completer<void> loaded = Completer<void>();
-    woLoadPaint(loaded.complete);
-    return loaded.future.then((_) => action());
-  }
+  Future<T> _withPaint<T>(Future<T> Function() action) =>
+      woPaintLoaded ? action() : _loaded(woLoadPaint).then((_) => action());
+
+  // The same for the drawing program.
+  Future<T> _withDraw<T>(Future<T> Function() action) =>
+      woDrawLoaded ? action() : _loaded(woLoadDraw).then((_) => action());
 
   void _onQueryEndSession(WxCloseEvent event) {
     WxMainFrame.onQueryEndSession(event);
+    // where a modified image or drawing starts the quit, the windows of the
+    // programs asked before it close too
     if (woPaintLoaded) {
+      final bool wasPending = woQuitPending;
       woPaintQueryEndSession(event);
-      // a modified image started the quit: the writer's windows close too
-      if (woQuitPending) WxMainFrame.onQueryEndSession(event);
+      if (woQuitPending && !wasPending) WxMainFrame.onQueryEndSession(event);
+    }
+    if (woDrawLoaded) {
+      final bool wasPending = woQuitPending;
+      woDrawQueryEndSession(event);
+      if (woQuitPending && !wasPending) {
+        WxMainFrame.onQueryEndSession(event);
+        if (woPaintLoaded) woPaintQueryEndSession(event);
+      }
     }
     // the windows go now: the start page does not come back
     if (!event.canVeto() || !event.getVeto()) {
       woSessionEnding = true;
     }
   }
+}
+
+Future<void> _loaded(void Function(void Function() then) load) {
+  final Completer<void> loaded = Completer<void>();
+  load(loaded.complete);
+  return loaded.future;
 }
 
 // The program a browser tab starts with (wxDart Web); a query `doc` alone
@@ -129,12 +158,9 @@ WxFileStoreFile? _file;
 
 Future<void> main() async {
   if (woTabExpectsFile) _file = await woFileForThisTab();
-  // the window is made in onInit: the paint program must be there before
-  if (_startApp == 'paint') {
-    final Completer<void> loaded = Completer<void>();
-    woLoadPaint(loaded.complete);
-    await loaded.future;
-  }
+  // the window is made in onInit: its program must be there before
+  if (_startApp == 'paint') await _loaded(woLoadPaint);
+  if (_startApp == 'draw') await _loaded(woLoadDraw);
   final WxOfficeApp app = WxOfficeApp();
   app.run();
   app.dispose();

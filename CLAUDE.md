@@ -35,13 +35,16 @@ wxDart itself, in all three ports.
   (its ribbon), `view/` (`WxDocumentView`, the pages; `WxPagePainter`, draws a page on the screen and for the PDF), `export/` (`woExportPdf`), `window/` (status bar, `WxProgressPanel`, `WoDocumentSession`)
 - `packages/wo_paint/` — the paint program (wxDart): `WxPaintFrame` (window, backstage, files,
   `WoImageSession`), `WxPaintView` (draws with the mouse, preview of filters), `WxFilterPanel`, commands and ribbon, `WoPaintState`.
-  The app registers both programs in `woAppKinds` of wo_shell (start page; the writer's New page
+  The app registers the programs in `woAppKinds` of wo_shell (start page; the writer's New page
   offers the other programs, except in the single-window model)
+- `packages/wo_draw/` — the drawing program (wxDart): `WxDrawFrame` (window, backstage, files,
+  `WoDrawingSession`), `WxDrawView` (selects, moves, resizes, turns and draws with the mouse), `WxDrawingPainter`
+  (draws the items of a `WoDrawing`, measures its texts), commands and ribbon (`draw_commands.dart`), `WoDrawState`
 - `apps/office/` — the one program (`lib/main.dart`, `WxOfficeApp`) with the platform folders;
   `lib/assets/` (bundled fonts with licences; `hyphen` is a copy of `packages/wo_hyphen/data`,
   see its README.md); `web_html/`, `web_build.sh` — page and build script of wxDart Web;
-  `lib/paint_loader.dart` — wo_paint as a deferred library in wxDart Web (its own `.part.js`; the
-  query `?app=paint` starts with an image, `?app=writer` with a document, none with the start page), imported directly elsewhere;
+  `lib/paint_loader.dart`, `lib/draw_loader.dart` — wo_paint and wo_draw as deferred libraries in wxDart Web (each its own `.part.js`; the
+  query `?app=paint` starts with an image, `?app=draw` with a drawing, `?app=writer` with a document, none with the start page), imported directly elsewhere;
   `tool/port.dart` — chooses the port for the app and the packages that use wxDart: the
   sources in `../wx_dart/ports` if they are there, otherwise pub.dev
 - `wx_dart_port/native`, `wx_dart_port/web` — packages named `wx_dart` that export `wx_dart_native` / `wx_dart_web` from pub.dev, for a clone without a wx_dart checkout (see its README.md)
@@ -66,10 +69,10 @@ cd packages/wo_layout && dart run tool/word_compare.dart make /tmp/c.docx   # te
 cd packages/wo_docx && dart run wo_docx:roundtrip --out /tmp/rt ../../test/corpus   # round trip check (modes copy, xml, edit, type)
 cd packages/wo_layout && dart run tool/batch.dart --with word DIR   # batch test: every .docx in DIR saved, laid out and compared with Word (close all documents in Word first) or --with libreoffice; build/batch/report.md
 cd packages/wo_drawing && dart run tool/check_files.dart DIR   # every .svg in DIR read, written, edited and undone; --dump x.html: a page that compares it with the browser
-cd packages/wo_shell && dart analyze   # likewise wo_writer, wo_paint and apps/office
+cd packages/wo_shell && dart analyze   # likewise wo_writer, wo_paint, wo_draw and apps/office
 
 # choose the port: sources in ../wx_dart if there, otherwise (or with --pub) pub.dev
-cd apps/office && dart tool/port.dart web   # or flutter, native; writes pubspec_overrides.yaml (app, wo_shell, wo_writer, wo_paint), runs flutter pub get
+cd apps/office && dart tool/port.dart web   # or flutter, native; writes pubspec_overrides.yaml (app, wo_shell, wo_writer, wo_paint, wo_draw), runs flutter pub get
 
 # the program for AI agents (agent_link_test.dart uses it if it is built):
 (cd helper_mcp && mkdir -p build && dart compile exe bin/wxoffice_mcp.dart -o build/wxoffice-mcp) && python3 helper/test_helper.py helper_mcp/build/wxoffice-mcp && python3 helper/test_setup.py helper_mcp/build/wxoffice-mcp

@@ -27,6 +27,7 @@ Future<void> main(List<String> args) async {
     Directory('${app.path}/../../packages/wo_shell'),
     Directory('${app.path}/../../packages/wo_writer'),
     Directory('${app.path}/../../packages/wo_paint'),
+    Directory('${app.path}/../../packages/wo_draw'),
   ];
   final String sources = '../../../wx_dart/ports/$port';
   final bool useSources = !args.contains('--pub') &&

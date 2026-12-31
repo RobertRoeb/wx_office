@@ -135,6 +135,22 @@ final class WoDrawingMatrix {
   /// The factor for lengths; in the middle if it depends on the direction.
   double get scale => math.sqrt((a * d - b * c).abs());
 
+  /// The same as turning by [turnBefore], scaling by [x] and [y] and turning by [turnAfter]
+  /// (in radians), then moving by ([e], [f]): for graphics libraries that know
+  /// only these.
+  ({double turnBefore, double x, double y, double turnAfter}) get parts {
+    if (_isUpright) return (turnBefore: 0, x: a, y: d, turnAfter: 0);
+    final double p = (a + d) / 2, q = (a - d) / 2, r = (b + c) / 2, s = (b - c) / 2;
+    final double sum = math.sqrt(p * p + s * s), difference = math.sqrt(q * q + r * r);
+    final double first = difference < 1e-12 * sum ? 0 : math.atan2(r, q), second = math.atan2(s, p);
+    return (
+      turnBefore: (second - first) / 2,
+      x: sum + difference,
+      y: sum - difference,
+      turnAfter: (second + first) / 2,
+    );
+  }
+
   /// Whether it changes nothing, except for errors of rounding.
   bool get isIdentity => _isUpright && _near(a, 1) && _near(d, 1) && e.abs() < 1e-9 && f.abs() < 1e-9;
 
@@ -198,6 +214,9 @@ final class WoDrawingMatrix {
   @override
   String toString() => toSvg();
 }
+
+/// [value] as it is written in a drawing, e.g. for [WoSetAttributes].
+String woSvgNumber(double value) => _format(value);
 
 // [value] for a file, with as many decimals as [digits] digits need: a drawing
 // may be 1 or 10000 units wide.

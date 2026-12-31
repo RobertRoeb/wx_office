@@ -20,6 +20,8 @@ dependencies:
     path: ../../packages/wo_automation
   wo_core:
     path: ../../packages/wo_core
+  wo_draw:
+    path: ../../packages/wo_draw
   wo_paint:
     path: ../../packages/wo_paint
   wo_writer:

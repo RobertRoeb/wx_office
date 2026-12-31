@@ -41,7 +41,7 @@ if (-not $NoBuild) {
   Push-Location $app
   # the port chosen before is chosen again after the build
   $overrides = @{}
-  foreach ($folder in $app, "$root\packages\wo_shell", "$root\packages\wo_writer", "$root\packages\wo_paint") {
+  foreach ($folder in $app, "$root\packages\wo_shell", "$root\packages\wo_writer", "$root\packages\wo_paint", "$root\packages\wo_draw") {
     $file = "$folder\pubspec_overrides.yaml"
     $overrides[$file] = if (Test-Path $file) { [IO.File]::ReadAllText($file) } else { $null }
   }

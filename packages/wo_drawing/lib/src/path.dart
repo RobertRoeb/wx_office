@@ -94,6 +94,51 @@ final class WoDrawingPath {
     ]);
   }
 
+  /// A smooth line near [points], those of a line drawn by hand: points that are not
+  /// further than [tolerance] from it are left out.
+  factory WoDrawingPath.smooth(List<WoDrawingPoint> points, {double tolerance = 1}) {
+    if (points.length < 3) return WoDrawingPath.polyline(points);
+    final List<bool> kept = List<bool>.filled(points.length, false);
+    kept.first = kept.last = true;
+    final List<(int, int)> open = <(int, int)>[(0, points.length - 1)];
+    while (open.isNotEmpty) {
+      final (int from, int to) = open.removeLast();
+      int farthest = -1;
+      double most = tolerance;
+      for (int i = from + 1; i < to; i++) {
+        final double d = _distance(points[from], points[to], points[i].x, points[i].y);
+        if (d > most) {
+          most = d;
+          farthest = i;
+        }
+      }
+      if (farthest < 0) continue;
+      kept[farthest] = true;
+      open
+        ..add((from, farthest))
+        ..add((farthest, to));
+    }
+    final List<WoDrawingPoint> p = <WoDrawingPoint>[
+      for (int i = 0; i < points.length; i++)
+        if (kept[i]) points[i],
+    ];
+    // At each point the direction from the one before to the one after; the control points are
+    // a third of the way to the next.
+    WoDrawingPoint control(int i, int next) {
+      if (i == 0 || i == p.length - 1) return p[i];
+      final WoDrawingPoint before = p[i - 1], after = p[i + 1];
+      final double width = before.distanceTo(after);
+      if (width == 0) return p[i];
+      final double by = p[i].distanceTo(p[next]) / 3 / width * (next > i ? 1 : -1);
+      return WoDrawingPoint(p[i].x + (after.x - before.x) * by, p[i].y + (after.y - before.y) * by);
+    }
+
+    return WoDrawingPath(<WoDrawingSegment>[
+      WoDrawingSegment.move(p.first),
+      for (int i = 1; i < p.length; i++) WoDrawingSegment.curve(control(i - 1, i), control(i, i - 1), p[i]),
+    ]);
+  }
+
   /// Reads the attribute `d`. It ends before the first error, as SVG wants it.
   factory WoDrawingPath.parse(String text) => _PathReader(text).read();
 
@@ -211,6 +256,47 @@ final class WoDrawingPath {
     return result;
   }
 
+  /// The dashes of a line along the path: [dashes] has the lengths of dashes and gaps in turn, an
+  /// even number, and [offset] is where in them the path begins. Curves become
+  /// lines that are not further than [tolerance] from them.
+  WoDrawingPath dashed(List<double> dashes, {double offset = 0, double tolerance = 0.1}) {
+    final double period = dashes.fold(0, (double sum, double d) => sum + d);
+    if (dashes.isEmpty || !(period > 0) || !period.isFinite) return this;
+    final List<WoDrawingSegment> result = <WoDrawingSegment>[];
+    for (final List<WoDrawingPoint> line in flattened(tolerance)) {
+      double length = 0;
+      for (int i = 1; i < line.length; i++) {
+        length += line[i].distanceTo(line[i - 1]);
+      }
+      // (so many that they cannot be told apart)
+      if (length / period > 20000) return this;
+      int part = 0;
+      double left = offset % period;
+      while (left >= dashes[part]) {
+        left -= dashes[part];
+        part = (part + 1) % dashes.length;
+      }
+      left = dashes[part] - left;
+      if (part.isEven) result.add(WoDrawingSegment.move(line.first));
+      for (int i = 1; i < line.length; i++) {
+        final WoDrawingPoint from = line[i - 1], to = line[i];
+        final double size = from.distanceTo(to);
+        double at = 0;
+        while (size - at > left) {
+          at += left;
+          final WoDrawingPoint p =
+              WoDrawingPoint(from.x + (to.x - from.x) * at / size, from.y + (to.y - from.y) * at / size);
+          result.add(part.isEven ? WoDrawingSegment.line(p) : WoDrawingSegment.move(p));
+          part = (part + 1) % dashes.length;
+          left = dashes[part];
+        }
+        left -= size - at;
+        if (part.isEven) result.add(WoDrawingSegment.line(to));
+      }
+    }
+    return WoDrawingPath(result);
+  }
+
   /// Whether the point is inside; by the rule `evenodd` or else `nonzero` of SVG. Open
   /// lines count as closed.
   bool contains(double x, double y, {bool evenOdd = false, double tolerance = 0.1}) {
@@ -236,15 +322,19 @@ final class WoDrawingPath {
     for (final List<WoDrawingPoint> line in flattened(tolerance)) {
       if (line.length == 1) result = math.min(result, p.distanceTo(line.single));
       for (int i = 0; i + 1 < line.length; i++) {
-        final WoDrawingPoint a = line[i];
-        final double dx = line[i + 1].x - a.x, dy = line[i + 1].y - a.y;
-        final double length = dx * dx + dy * dy;
-        final double t = length == 0 ? 0 : (((x - a.x) * dx + (y - a.y) * dy) / length).clamp(0.0, 1.0);
-        result = math.min(result, p.distanceTo(WoDrawingPoint(a.x + t * dx, a.y + t * dy)));
+        result = math.min(result, _distance(line[i], line[i + 1], x, y));
       }
     }
     return result;
   }
+}
+
+// How far ([x], [y]) is from the line between [a] and [b].
+double _distance(WoDrawingPoint a, WoDrawingPoint b, double x, double y) {
+  final double dx = b.x - a.x, dy = b.y - a.y;
+  final double length = dx * dx + dy * dy;
+  final double t = length == 0 ? 0 : (((x - a.x) * dx + (y - a.y) * dy) / length).clamp(0.0, 1.0);
+  return WoDrawingPoint(x, y).distanceTo(WoDrawingPoint(a.x + t * dx, a.y + t * dy));
 }
 
 String _pair(WoDrawingPoint p) => '${_format(p.x)} ${_format(p.y)}';

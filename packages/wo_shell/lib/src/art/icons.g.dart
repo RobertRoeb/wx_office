@@ -2,6 +2,23 @@
 
 /// The icons of wxoffice: name -> grid size and SVG content.
 const Map<String, ({int grid, String body})> woIcons = <String, ({int grid, String body})>{
+  'draw.drawing': (grid: 32, body: r'''<path d="M3.5 5.5h25v21h-25z"/><path d="M7 11h9v9H7z" fill="#3d7dca" stroke="none"/><path d="M25.5 17.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0z"/>'''),
+  'draw.select': (grid: 32, body: r'''<path d="M9.5 4.5v20l5-4.5 3.5 7.5 3.5-1.5-3.5-7.5h6.5z" fill="#3d7dca" fill-opacity="0.35"/>'''),
+  'draw.line': (grid: 32, body: r'''<path d="M6 26L26 6" stroke-width="2"/><path d="M4 24h4v4H4z M24 4h4v4h-4z" fill="#3d7dca" stroke="none"/>'''),
+  'draw.rectangle': (grid: 32, body: r'''<path d="M6 9h20v14H6z" fill="#3d7dca" fill-opacity="0.35" stroke="none"/><path d="M5.5 8.5h21v15h-21z"/>'''),
+  'draw.ellipse': (grid: 32, body: r'''<path d="M27.5 16c0 4.5-5 8-11.5 8s-11.5-3.5-11.5-8 5-8 11.5-8 11.5 3.5 11.5 8z" fill="#3d7dca" fill-opacity="0.35"/>'''),
+  'draw.path': (grid: 32, body: r'''<path d="M5 25C7 9 15 7 17 15S25 25 27 7"/><path d="M3 23h4v4H3z M15 13h4v4h-4z M25 5h4v4h-4z" fill="#3d7dca" stroke="none"/>'''),
+  'draw.pencil': (grid: 32, body: r'''<path d="M9 19L22.5 5.5l4 4L13 23z" fill="#3d7dca" stroke="none"/><path d="M5 27l3-9L22.5 3.5l6 6L14 24z M8 18l6 6 M19.5 6.5l6 6"/>'''),
+  'draw.text': (grid: 32, body: r'''<path d="M7 10V6.5h18V10 M16 6.5v19 M12 25.5h8" stroke-width="2"/>'''),
+  'draw.fill': (grid: 32, body: r'''<path d="M7 14L15 6l8 8-8 8z" fill="#3d7dca" fill-opacity="0.35"/><path d="M12.5 3.5L15 6 M25 16.5c1.5 2 2 3 2 4a2 2 0 0 1-4 0c0-1 .5-2 2-4z"/><path d="M4 25h24v4H4z" fill="#ff00ff" stroke="none"/>'''),
+  'draw.stroke': (grid: 32, body: r'''<path d="M9.5 18.5l9-12 5 4-9 12-6 1z"/><path d="M4 25h24v4H4z" fill="#ff00ff" stroke="none"/>'''),
+  'draw.dashes': (grid: 32, body: r'''<path d="M4 8h24" stroke-width="2"/><path d="M4 16h24" stroke-width="2" stroke-dasharray="6 3"/><path d="M4 24h24" stroke-width="2" stroke="#3d7dca" stroke-dasharray="2 2"/>'''),
+  'draw.opacity': (grid: 32, body: r'''<path d="M4.5 4.5h15v15h-15z" fill="#3d7dca"/><path d="M12.5 12.5h15v15h-15z" fill="#3d7dca" fill-opacity="0.35"/>'''),
+  'draw.duplicate': (grid: 32, body: r'''<path d="M5.5 5.5h14v14h-14z"/><path d="M12.5 12.5h14v14h-14z" fill="#3d7dca" fill-opacity="0.35"/>'''),
+  'draw.edit_text': (grid: 32, body: r'''<path d="M4 9V5.5h14V9 M11 5.5v17 M8 22.5h6" stroke-width="2"/><path d="M16 27.5l1.5-5 9-9 3.5 3.5-9 9z" fill="#3d7dca" fill-opacity="0.35"/>'''),
+  'draw.turn_left': (grid: 32, body: r'''<path d="M12 16h14v11H12z" fill="#3d7dca" stroke="none"/><path d="M23 11.5c-1-4-4-6-8-6-5 0-9 4-9 9v4 M2 14.5l4 4 4-4" stroke-width="2"/>'''),
+  'draw.turn_right': (grid: 32, body: r'''<path d="M6 16h14v11H6z" fill="#3d7dca" stroke="none"/><path d="M9 11.5c1-4 4-6 8-6 5 0 9 4 9 9v4 M30 14.5l-4 4-4-4" stroke-width="2"/>'''),
+  'draw.size': (grid: 32, body: r'''<path d="M9.5 9.5h18v18h-18z" fill="#3d7dca" fill-opacity="0.35"/><path d="M9.5 4.5h18 M12 2l-2.5 2.5L12 7 M25 2l2.5 2.5L25 7 M4.5 9.5v18 M2 12l2.5-2.5L7 12 M2 25l2.5 2.5L7 25"/>'''),
   'edit.undo': (grid: 16, body: r'''<path d="M5.5 2.5l-3 3 3 3M2.5 5.5h7a4 4 0 0 1 0 8h-3"/>'''),
   'edit.redo': (grid: 16, body: r'''<path d="M10.5 2.5l3 3-3 3M13.5 5.5h-7a4 4 0 0 0 0 8h3"/>'''),
   'edit.copy': (grid: 16, body: r'''<path d="M2.5 11.5v-10h8v3 M5.5 4.5h8v10h-8z"/>'''),

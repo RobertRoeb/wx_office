@@ -19,7 +19,7 @@ final class WoDrawingTextRun {
 /// A shape, text or image as it is painted, see [WoDrawing.items].
 final class WoDrawingItem {
   const WoDrawingItem._(this.element, this.source, this.matrix, this.style,
-      {this.path, this.image, this.runs = const <WoDrawingTextRun>[], required this.clips});
+      {this.path, this.image, this.runs = const <WoDrawingTextRun>[], required this.clips, required this.opacity});
 
   /// The element in the drawing that shows it; a `use` for what it refers to.
   final WoDrawingElement element;
@@ -40,13 +40,21 @@ final class WoDrawingItem {
   /// The pieces of a text.
   final List<WoDrawingTextRun> runs;
 
+  /// Its opacity with that of the groups it is in. That is the same as in a browser
+  /// where the elements of such a group do not cover each other.
+  final double opacity;
+
   /// What it is clipped by, in the coordinates of the drawing: only what is inside one of the
   /// paths of each list is painted. The flag tells whether the rule is `evenodd`.
   final List<List<(WoDrawingPath, bool)>> clips;
 
   /// The smallest rectangle around it in the coordinates of the drawing, with the
   /// outline if [withStroke] (without the points of sharp corners); null if it is empty.
-  WoDrawingRect? bounds({bool withStroke = false}) {
+  WoDrawingRect? bounds({bool withStroke = false}) => boundsAfter(WoDrawingMatrix.identity, withStroke: withStroke);
+
+  /// As [bounds], after [outer] in the coordinates of the drawing.
+  WoDrawingRect? boundsAfter(WoDrawingMatrix outer, {bool withStroke = false}) {
+    final WoDrawingMatrix matrix = outer.times(this.matrix);
     final WoDrawingRect? rect = image;
     if (rect != null) return rect.transformed(matrix);
     WoDrawingRect? result = path?.transformed(matrix).bounds;
@@ -215,11 +223,11 @@ class WoDrawing {
   final String _after;
 
   /// Measures texts for their bounds and for [elementAt]. Without a better one, which knows the
-  /// font, a character is a bit more than half as wide as the font is high.
+  /// font (null takes it away), a character is a bit more than half as wide as the font is high.
   WoDrawingTextMeasure get measureText => _measureText;
   WoDrawingTextMeasure _measureText = _roughWidth;
-  set measureText(WoDrawingTextMeasure value) {
-    _measureText = value;
+  set measureText(WoDrawingTextMeasure? value) {
+    _measureText = value ?? _roughWidth;
     _forget();
   }
 
@@ -600,24 +608,27 @@ class WoDrawing {
     final List<WoDrawingItem> result = <WoDrawingItem>[];
     final List<List<(WoDrawingPath, bool)>> clips = <List<(WoDrawingPath, bool)>>[];
     WoDrawingMatrix matrix = WoDrawingMatrix.identity;
+    double opacity = 1;
     final WoDrawingElement? parent = element.parent;
     if (parent != null) {
       matrix = matrixOf(parent);
       for (WoDrawingElement? e = parent; e != null; e = e.parent) {
+        opacity *= styleOf(e).opacity;
         clips.addAll(_clipsOf(e, e.name == 'svg' ? matrixOf(e.parent ?? e).times(_ownMatrix(e)) : matrixOf(e)));
       }
     }
-    _visit(element, matrix, null, null, clips, 0, result);
+    _visit(element, matrix, null, null, clips, opacity, 0, result);
     return result;
   }
 
   void _visit(WoDrawingElement e, WoDrawingMatrix outer, WoDrawingStyle? inherited, WoDrawingElement? owner,
-      List<List<(WoDrawingPath, bool)>> outerClips, int depth, List<WoDrawingItem> out, {WoDrawingRect? place}) {
+      List<List<(WoDrawingPath, bool)>> outerClips, double outerOpacity, int depth, List<WoDrawingItem> out, {WoDrawingRect? place}) {
     if (depth > 2 * _maxDepth || out.length > 1000000) return;
     final WoDrawingKind kind = e.kind;
     if (kind == WoDrawingKind.other || kind == WoDrawingKind.definition && place == null) return;
     final WoDrawingStyle style = styleOf(e, inherited: inherited);
     if (!style.isDisplayed) return;
+    final double opacity = outerOpacity * style.opacity;
     // (what a "use" shows is computed anew, all below it inherits from that)
     final WoDrawingStyle? next = inherited == null ? null : style;
     final WoDrawingMatrix matrix = identical(e, root) ? outer : outer.times(_ownMatrix(e));
@@ -634,10 +645,10 @@ class WoDrawing {
         for (final WoDrawingElement child in e.elements) {
           if (e.name == 'switch') {
             if (child.kind == WoDrawingKind.other || child.attributes.containsKey('requiredExtensions')) continue;
-            _visit(child, inner, next, owner, clips, depth + 1, out);
+            _visit(child, inner, next, owner, clips, opacity, depth + 1, out);
             break;
           }
-          _visit(child, inner, next, owner, clips, depth + 1, out);
+          _visit(child, inner, next, owner, clips, opacity, depth + 1, out);
         }
       case WoDrawingKind.use:
         final WoDrawingElement? target = _referred(e);
@@ -649,23 +660,23 @@ class WoDrawing {
         final double x = _x(e, 'x'), y = _y(e, 'y');
         final bool hasPlace = target.name == 'symbol' || target.name == 'svg';
         final WoDrawingRect usual = _placeOf(target);
-        _visit(target, matrix.times(WoDrawingMatrix.translation(x, y)), style, owner ?? e, clips, depth + 1, out,
+        _visit(target, matrix.times(WoDrawingMatrix.translation(x, y)), style, owner ?? e, clips, opacity, depth + 1, out,
             place: hasPlace
                 ? WoDrawingRect(0, 0, _x(e, 'width', usual.width), _y(e, 'height', usual.height))
                 : null);
       case WoDrawingKind.shape:
         final WoDrawingPath? path = pathOf(e);
         if (path == null) return;
-        out.add(WoDrawingItem._(owner ?? e, e, matrix, style, path: path, clips: clips));
+        out.add(WoDrawingItem._(owner ?? e, e, matrix, style, path: path, clips: clips, opacity: opacity));
       case WoDrawingKind.image:
         final double width = _x(e, 'width'), height = _y(e, 'height');
         if (width <= 0 || height <= 0) return;
         out.add(WoDrawingItem._(owner ?? e, e, matrix, style,
-            image: WoDrawingRect(_x(e, 'x'), _y(e, 'y'), width, height), clips: clips));
+            image: WoDrawingRect(_x(e, 'x'), _y(e, 'y'), width, height), clips: clips, opacity: opacity));
       case WoDrawingKind.text:
         final List<WoDrawingTextRun> runs = _TextReader(this).read(e, style);
         if (runs.isEmpty) return;
-        out.add(WoDrawingItem._(owner ?? e, e, matrix, style, runs: runs, clips: clips));
+        out.add(WoDrawingItem._(owner ?? e, e, matrix, style, runs: runs, clips: clips, opacity: opacity));
       case WoDrawingKind.other:
         break;
     }

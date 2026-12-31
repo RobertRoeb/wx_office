@@ -25,6 +25,7 @@
 /// | element | [WoDrawingElement], [WoDrawingKind] |
 /// | drawing | [WoDrawing]: reading, writing, bounds, hit testing; [WoDrawingItem]: what is painted |
 /// | edit | [WoDrawingEdit]: [WoInsertElements], [WoDeleteElements], [WoTransformElements], [WoSetStyle], [WoSetAttributes], [WoSetText], [WoResizeDrawing], [WoDrawingEditGroup] |
+/// | clipboard | [woCopyElements], [woPasteElements]: elements as a drawing of their own |
 /// | history | [WoDrawingHistory]: applies edits, undo and redo, modified flag, [WoDrawingHistory.preview] |
 library;
 
@@ -38,6 +39,7 @@ import 'package:xml/xml.dart';
 
 export 'package:wo_image/wo_image.dart' show WoColour;
 
+part 'src/clipboard.dart';
 part 'src/drawing.dart';
 part 'src/edit.dart';
 part 'src/element.dart';

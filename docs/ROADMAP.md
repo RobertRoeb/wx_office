@@ -17,7 +17,7 @@ Order of the work:
 1. ☑ M14.3: record tracked changes (done, 2026-12-31)
 2. ☑ M15: show and insert SVG drawings in Write (done, 2026-12-31)
 3. ☑ M16: curves and gradient fills in wxDart (2026-12-31); also required for wxDart 1.0
-4. ◐ M17: `wo_drawing` (done, 2026-12-31) and WxOffice Draw
+4. ◐ M17: WxOffice Draw (M17.1 `wo_drawing` and M17.2 the window: done, 2026-12-31)
 5. M18: show the shapes and text boxes of Word
 6. M19: WxOffice Present, on top of `wo_drawing`
 
@@ -3819,9 +3819,9 @@ PR, Native through `NATIVE_CHANGES.md`.
     there, nor in Safari.
   - Found, open: the *pen* with a radial gradient has its two colours exchanged in
     Native (generated code, see `NATIVE_CHANGES.md` of wxDart).
-- To be decided with M17, not required for 1.0 so far: clipping with a path (now
-  only rectangles), dashes of any length (now fixed patterns) and a transformation
-  of gradients (`gradientTransform` of SVG, elliptical radial gradients).
+- Not required for 1.0 so far: clipping with a path (now only rectangles). Draw
+  does without dashes of any length and a transformation of gradients in wxDart
+  (M17.2): it cuts the path into dashes, and transforms the context for the brush.
 
 ## M17 — WxOffice Draw ◐
 An editor for SVG drawings, as Paint is for PNG; before Present (2026-12-31, by
@@ -3850,8 +3850,33 @@ as it opens Paint for a picture (M9.7).
     do not contain texts; texts are measured roughly until the view sets
     `WoDrawing.measureText`; `textPath` is kept but not shown. An element that
     a `use` shows takes its copies along when it is moved.
-- ☐ M17.2 `packages/wo_draw`: window, ribbon and view as in `wo_paint`; select,
+- ☑ M17.2 `packages/wo_draw`: window, ribbon and view as in `wo_paint`; select,
   move, resize, turn; lines, rectangles, ellipses, paths, text; fill and stroke
+  (2026-12-31). wxDart was not changed.
+  - `WxDrawingPainter` draws `WoDrawing.items`, the same in all ports: dashes of any
+    length (`WoDrawingPath.dashed`), `gradientTransform`, `spreadMethod` and lines
+    that are resized unevenly are made from what wxDart has. Texts have the bundled
+    fonts and are measured as they are drawn.
+  - `WxDrawView`: click, Shift+click and a frame select; handles resize (Shift keeps the
+    proportions) and turn (Shift: steps); the ends of a line can be moved. A path is
+    clicked (a drag makes a curve), the pencil smooths what is drawn. A text is
+    written in a dialog; a double click changes it.
+  - Fill, line colour, width, dashes, opacity and font apply to the selection and to what is
+    drawn next; the ribbon shows those of the selection. The fill of a selected shape is only
+    shown, not taken over, and texts have a colour of their own.
+  - The clipboard holds SVG text with the definitions it needs (`woCopyElements`), so
+    it also works with other programs and between windows.
+  - The program is on the start page and opens `.svg` files; in wxDart Web it is loaded
+    when it is needed (`?app=draw`).
+  - Tests: `draw_test.dart` of the app draws with the mouse. A file with gradients, dashes,
+    clip paths, texts and pictures was compared in Web and Native (Windows) with Chrome.
+  - Limits: clip paths only as the rectangle around them; a line with a gradient has one
+    colour; the outline of texts is not drawn; the opacity of a group applies to each of its
+    elements; that of pictures is not shown. Sharp corners of lines are cut off in Native on
+    Windows (Direct2D gets no miter limit from wxWidgets). No zoom with Ctrl and the wheel, as in
+    Write. Not looked at on macOS, Linux and in Safari.
+  - `WxDrawFrame` repeats a part of `WxPaintFrame`; a common base in `wo_shell` would
+    be better.
 - ☐ M17.3 Order, groups, align and distribute, gradients; PDF; commands for agents
 - ☐ M17.4 From Write: Insert > Drawing, and a double click on a drawing; saving
   writes SVG and PNG into the document, as one step that can be undone
