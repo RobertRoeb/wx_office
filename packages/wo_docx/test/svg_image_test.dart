@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wo_docx/wo_docx.dart';
 
+const String _svg = 'http://www.w3.org/2000/svg';
 const String _ns = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
 
 WoSvgImage? _read(String svg) => WoSvgImage.read(utf8.encode(svg));
@@ -118,6 +119,65 @@ void main() {
     expect((both.part, both.svgPart), ('word/media/image1.png', 'word/media/image2.svg'));
     final WoPicture alone = picture(xml.replaceFirstMapped(blip, (_) => '<a:blip r:embed="$id"/>'));
     expect((alone.part, alone.svgPart), ('word/media/image2.svg', 'word/media/image2.svg'));
+  });
+
+  group('inserted', () {
+    final Uint8List file = utf8.encode('<svg $_ns viewBox="0 0 96 48"><path d="M0 0h9"/></svg>');
+    WoImageData image() => WoImageData.fromPixels(16, 8, Uint8List(512)).withSvg(WoSvgImage.read(file)!);
+    WoPicture first(WoDocument d) => d.pictureAt(d.paragraphs.first, 0)!;
+
+    test('both files are written', () {
+      final WoHistory history = WoHistory(WoDocument.blank());
+      final WoDocument d = history.document;
+      history.apply(WoInsertFragment(d.paragraphs.first, 0, WoFragment.picture(image())));
+      history.apply(WoInsertFragment(d.paragraphs.first, 1, WoFragment.picture(image())));
+      final WoDocument saved = WoDocument.read(d.save());
+      final WoPicture picture = first(saved);
+      expect((picture.part, picture.svgPart), ('word/media/image1.png', 'word/media/image2.svg'));
+      expect(saved.package.bytesOf(picture.svgPart!), file);
+      expect(saved.package.contentTypeOf(picture.svgPart!), 'image/svg+xml');
+      expect(saved.package.partNames.where((String n) => n.startsWith('word/media/')).length, 2);
+      final WoObject o = saved.objectAt(saved.paragraphs.first, 0)!;
+      expect((o.width, o.height), (1440, 720)); // 96 x 48 pixels, not 16 x 8
+      expect(saved.package.xmlOf(saved.mainPart).toXmlString(), contains('{96DAC541-7B7A-43D3-8B79-37D633B846F1}'));
+      history
+        ..undo()
+        ..undo();
+      final WoDocument without = WoDocument.read(d.save());
+      expect(without.package.partNames.where((String n) => n.startsWith('word/media/')), isEmpty);
+    });
+
+    test('copying keeps the drawing, also alone', () {
+      WoDocument copyOf(WoDocument d) {
+        final WoParagraph p = d.paragraphs.first;
+        final WoFragment copied = d.copyFragment((paragraph: p, offset: 0), (paragraph: p, offset: 1));
+        final WoDocument to = WoDocument.blank();
+        to.apply(WoInsertFragment(to.paragraphs.first, 0, WoFragment.fromXml(copied.toXml())));
+        return WoDocument.read(to.save());
+      }
+
+      final WoDocument d = WoDocument.blank();
+      d.apply(WoInsertFragment(d.paragraphs.first, 0, WoFragment.picture(image())));
+      final WoDocument both = copyOf(d);
+      expect(both.package.bytesOf(first(both).svgPart!), file);
+      expect(first(both).part, endsWith('.png'));
+
+      final WoDocxPackage p = d.package;
+      final String xml = p.xmlOf(d.mainPart).toXmlString();
+      final String id = RegExp('svgBlip [^>]*r:embed="(.*?)"').firstMatch(xml)![1]!;
+      p.setBytes(d.mainPart, utf8.encode(xml.replaceFirst(RegExp(r'<a:blip .*?</a:blip>'), '<a:blip r:embed="$id" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/>')));
+      final WoDocument alone = copyOf(WoDocument.read(p.save()));
+      expect(first(alone).part, endsWith('.svg'));
+      expect(alone.package.bytesOf(first(alone).part), file);
+    });
+
+    test('missing namespaces are declared', () {
+      final WoSvgImage svg = WoSvgImage.read(
+          utf8.encode('<?xml version="1.0"?><svg viewBox="0 0 2 1"><use xlink:href="#a"/></svg>'))!;
+      expect(utf8.decode(svg.file), startsWith('<svg xmlns="$_svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox'));
+      expect(WoSvgImage.read(svg.file)!.file, svg.file);
+      expect(WoSvgImage.read(file)!.file, same(file));
+    });
   });
 
   test('the size of the whole image', () {

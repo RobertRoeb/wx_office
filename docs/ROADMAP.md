@@ -15,7 +15,7 @@ database (Base). Real-time collaboration (CRDT, M10) comes after 1.0.
 Order of the work:
 
 1. ☑ M14.3: record tracked changes (done, 2026-12-31)
-2. ◐ M15: show (done, 2026-12-31) and insert SVG drawings in Write
+2. ☑ M15: show and insert SVG drawings in Write (done, 2026-12-31)
 3. M16: curves and gradient fills in wxDart; also required for wxDart 1.0
 4. M17: `wo_drawing` and WxOffice Draw
 5. M18: show the shapes and text boxes of Word
@@ -3736,7 +3736,7 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
 - ☐ M14.4 Agents: their changes as suggestions, if the user wants that. Until then
   they are recorded under the name of the user while recording is on.
 
-## M15 — SVG drawings in documents ◐
+## M15 — SVG drawings in documents ☑
 Wanted by the user (2026-12-29); in the order of version 1.0 since 2026-12-31.
 - ☑ M15.1 Show them in the writer, on the screen and in the PDF (2026-12-31)
   - Word keeps a PNG beside the SVG (`asvg:svgBlip` in the `extLst` of `a:blip`).
@@ -3760,12 +3760,27 @@ Wanted by the user (2026-12-29); in the order of version 1.0 since 2026-12-31.
   - Tests: `svg_image_test.dart` (also in Chrome), `picture_test.dart` of the app.
     Looked at in Web and Native on Windows at 100 % and 300 %, and in the PDF.
     Not tried: files written by Word itself, Safari, macOS, Linux.
-  - Limits: copying takes the PNG only, and nothing if there is none; Paint edits
-    the PNG and the SVG is dropped then. In Native a turned picture has jagged
+  - Limits: Paint edits the PNG and the SVG is dropped then. In Native a turned picture has jagged
     edges.
-- ☐ M15.2 Insert them, from a file and by agents through MCP
-  (`doc_insert_picture` with an SVG file or its text); SVG and PNG are both
-  written.
+- ☑ M15.2 Insert them, from a file and by agents (2026-12-31)
+  - Insert > Picture and files dropped on the document take `.svg`. As Word does it,
+    both are written: the SVG as it is (only namespaces that are not declared
+    are added) and a PNG of it with four times its size in CSS pixels, at most 2000
+    pixels long. `woReadPicture` (wo_writer) draws the PNG with the port;
+    `WoImageData.withSvg` holds both, so the edits of the model stay as they were.
+  - Copying keeps the drawing within wxoffice, also one without a PNG
+    (`WoImageFormat.svg`); other programs get the PNG in the HTML.
+  - Agents: `doc_insert_picture` has the parameter `svg` with the text of a drawing; `path`
+    and `data` take SVG files too. A `note` in the result says when WxOffice shows the
+    PNG because the drawing is not portable (see M15.1).
+    `WoPictureHost.decodePicture` makes the PNG; without a window SVG is refused.
+  - Tests: `svg_image_test.dart` (also in Chrome), `picture_test.dart` of
+    wo_automation and of the app. Checked: files dropped in Web, the command for
+    agents in a window of Native on Windows, and the written file in Word, which
+    takes the drawings as graphics, draws them alike and keeps both files when
+    saving. Not tried: the file dialog, macOS, Linux, Safari.
+  - Limits: SVG on the clipboard of other programs and in pasted HTML is not taken;
+    `.svgz` is not read.
 
 ## M16 — Curves and gradient fills in wxDart ☐
 Required for wxDart 1.0 and WxOffice 1.0 (2026-12-31, by the user). In all three

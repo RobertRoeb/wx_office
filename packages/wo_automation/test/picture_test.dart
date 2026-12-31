@@ -22,6 +22,12 @@ class _Host extends WoHistoryHost implements WoPictureHost {
       : throw const WoCommandException('not there', WoCommandError.notFound);
 
   @override
+  Future<WoImageData?> decodePicture(Uint8List bytes) async {
+    final WoSvgImage? svg = WoSvgImage.read(bytes);
+    return svg == null ? WoImageData.read(bytes) : WoImageData.read(WoImage(200, 100).writePng())!.withSvg(svg);
+  }
+
+  @override
   Uint8List pictureOfWindow(int number) => number == 3
       ? WoImage(192, 96).writePng()
       : throw const WoCommandException('no window', WoCommandError.notFound);
@@ -63,6 +69,27 @@ void main() {
       id = (((await ok('doc.read', const <String, Object?>{}))['paragraphs']! as List<Object?>).first! as Json)['paragraph']!
           as String;
       await ok('doc.insert_text', <String, Object?>{'paragraph': id, 'text': 'ab'});
+    });
+
+    test('an SVG drawing', () async {
+      const String svg = '<svg viewBox="0 0 96 48"><path d="M0 0h9v9z"/></svg>';
+      final Json placed =
+          await ok('doc.insert_picture', <String, Object?>{'paragraph': id, 'svg': '<?xml version="1.0" encoding="x"?>\n$svg'});
+      expect((placed['width'], placed['height'], placed['note']), (72.0, 36.0, null));
+      final WoDocument saved = WoDocument.read(history.document.save());
+      final WoPicture picture = saved.pictureAt(saved.paragraphs.first, 2)!;
+      expect(picture.part, endsWith('.png'));
+      expect(utf8.decode(saved.package.bytesOf(picture.svgPart!)!), startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox'));
+      final Json text = await ok('doc.insert_picture', <String, Object?>{
+        'after': id,
+        'data': base64Encode(utf8.encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>a</text></svg>')),
+      });
+      expect(text['note'], contains('image'));
+      expect(await fails('doc.insert_picture', <String, Object?>{'paragraph': id, 'svg': '<svg>'}), WoCommandError.failed);
+      expect(await fails('doc.insert_picture', <String, Object?>{'paragraph': id, 'svg': svg, 'path': '/a.png'}), isNotNull);
+      // without a window nothing draws it
+      registry = WoCommandRegistry()..addAll(woDocumentCommands(WoHistoryHost(history)));
+      expect(await fails('doc.insert_picture', <String, Object?>{'paragraph': id, 'svg': svg}), isNotNull);
     });
 
     test('from a window, a file and data', () async {

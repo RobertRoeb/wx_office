@@ -19,14 +19,16 @@ const String _nsSvgBlip = 'http://schemas.microsoft.com/office/drawing/2016/SVG/
 /// flutter_svg does not know, are turned into attributes. Scripts and references
 /// to other files are left out.
 final class WoSvgImage {
-  WoSvgImage._(this._root, this.width, this.height, {required this.isPortable});
+  WoSvgImage._(this._root, this.file, this.width, this.height, {required this.isPortable});
 
   /// Reads an SVG file; null if [bytes] are none, are damaged or do not tell the size
   /// of the drawing.
   static WoSvgImage? read(Uint8List bytes) {
     if (bytes.length > _maxBytes) return null;
     try {
-      return _SvgReader().read(_decodeText(bytes));
+      final String text = _decodeText(bytes);
+      final String declared = _SvgReader._declare(text);
+      return _SvgReader().read(declared, identical(text, declared) ? bytes : utf8.encode(declared));
     } on XmlException {
       return null;
     } on FormatException {
@@ -37,6 +39,10 @@ final class WoSvgImage {
   static const int _maxBytes = 20000000;
 
   final XmlElement _root;
+
+  /// The file as it can be put into a document: as it was read, except that
+  /// namespaces that were not declared are.
+  final Uint8List file;
 
   /// The width of the drawing in CSS pixels (96 per inch).
   final double width;
@@ -90,12 +96,24 @@ class _SvgReader {
     'mix-blend-mode': 'normal', 'visibility': 'visible', 'paint-order': 'normal', 'vector-effect': 'none', //
   };
 
-  WoSvgImage? read(String text) {
+  // [text] with the namespaces declared that browsers and Word insist on, and
+  // programs like to forget.
+  static String _declare(String text) {
+    final RegExpMatch? root = RegExp(r'<svg(?=[\s/>])[^>]*').firstMatch(text);
+    if (root == null) return text;
+    final String missing = <String>[
+      if (!RegExp(r'\sxmlns\s*=').hasMatch(root[0]!)) ' xmlns="$_nsSvg"',
+      if (text.contains('xlink:') && !text.contains('xmlns:xlink')) ' xmlns:xlink="http://www.w3.org/1999/xlink"',
+    ].join();
+    // (the declaration at the start may name another encoding than UTF-8)
+    return missing.isEmpty
+        ? text
+        : text.replaceRange(root.start + 4, root.start + 4, missing).replaceFirst(RegExp(r'^\s*<\?xml[^>]*\?>\s*'), '');
+  }
+
+  WoSvgImage? read(String text, Uint8List file) {
     final XmlElement root = XmlDocument.parse(_expandEntities(text)).rootElement;
     if (root.name.local != 'svg' || !_isSvg(root)) return null;
-    if (root.name.namespaceUri == null) {
-      WoSvgImage._set(root, 'xmlns', _nsSvg); // (browsers insist on it)
-    }
     if (root.name.prefix != null) _portable = false;
 
     final List<double>? box = _numbers(root.getAttribute('viewBox'));
@@ -113,7 +131,7 @@ class _SvgReader {
     final List<_CssRule>? rules = _rules(root);
     if (rules == null) _portable = false;
     _clean(root, rules ?? const <_CssRule>[], isRoot: true);
-    return WoSvgImage._(root, width, height, isPortable: _portable);
+    return WoSvgImage._(root, file, width, height, isPortable: _portable);
   }
 
   // Entities declared in the file, as Illustrator does for namespaces.

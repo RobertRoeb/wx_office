@@ -115,7 +115,8 @@ final class WoFragment {
         final String? key = child.getAttribute('key');
         WoImageData? image;
         try {
-          image = WoImageData.read(base64.decode(child.innerText));
+          final String? svg = child.getAttribute('svg');
+          image = WoImageData._ofDocument(base64.decode(child.innerText), svg == null ? null : base64.decode(svg));
         } on FormatException {
           // the picture is left out
         }
@@ -223,7 +224,8 @@ final class WoFragment {
       buffer.write('<wo:list num="${entry.key}" kind="${entry.value.name}"/>');
     }
     for (final MapEntry<String, WoImageData> entry in _images.entries) {
-      buffer.write('<wo:image key="${_HtmlReader._escape(entry.key)}">${base64.encode(entry.value.bytes)}</wo:image>');
+      final Uint8List? svg = entry.value.svg;
+      buffer.write('<wo:image key="${_HtmlReader._escape(entry.key)}"${svg == null ? '' : ' svg="${base64.encode(svg)}"'}>${base64.encode(entry.value.bytes)}</wo:image>');
     }
     final XmlElement holder = XmlDocument.parse('<w:x xmlns:w="$woNsW"/>').rootElement;
     for (final XmlElement p in <XmlElement>[..._notes.values, ..._blocks]) {

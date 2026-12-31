@@ -56,6 +56,10 @@ abstract interface class WoPictureHost implements WoAutomationHost {
   /// it is not there.
   Future<Uint8List> readPictureFile(WoParamReader p);
 
+  /// Reads the image or SVG drawing in [bytes], a drawing with an image of it
+  /// ([WoImageData.withSvg]); null if they are neither or cannot be drawn.
+  Future<WoImageData?> decodePicture(Uint8List bytes);
+
   /// The image that the window [number] of the paint program shows now, as a
   /// PNG file. Throws a [WoCommandException] if there is no such window or
   /// agents may not work in it.

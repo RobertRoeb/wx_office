@@ -120,6 +120,22 @@ void main() {
     return latin1.decode(bytes);
   }
 
+  test('an SVG file to be inserted', () async {
+    final WoImageData image = (await woReadPicture(
+        utf8.encode('<svg viewBox="0 0 96 48"><rect width="48" height="48" fill="#00f"/></svg>')))!;
+    expect((image.format, image.width, image.height, image.dpi), (WoImageFormat.png, 384, 192, 384));
+    final Uint8List pixels = (await (await woDecodeImage(image.bytes))!.convertToImage())!.getRGBA();
+    expect(pixels.sublist(0, 4), <int>[0, 0, 255, 255]);
+    expect(pixels[383 * 4 + 3], 0);
+    final WoDocument d = WoDocument.blank();
+    d.apply(WoInsertFragment(d.paragraphs.first, 0, WoFragment.picture(image)));
+    expect(d.pictureAt(d.paragraphs.first, 0)!.svgPart, 'word/media/image2.svg');
+    expect((await woReadPicture(png))!.svg, isNull);
+    expect(await woReadPicture(utf8.encode('<svg/>')), isNull);
+    final WoImageData large = (await woReadPicture(utf8.encode('<svg viewBox="0 0 5000 100"><path d="M0 0h9v9z"/></svg>')))!;
+    expect((large.width, large.height), (2000, 40));
+  });
+
   test('an SVG drawing in a PDF', () async {
     final WoDocument d = withSvg('<rect width="1" height="1"/>');
     final WoObject o = d.paragraphs.first.runs.expand((WoRun r) => r.objects).single;

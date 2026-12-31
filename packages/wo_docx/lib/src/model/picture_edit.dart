@@ -6,7 +6,8 @@ part of '../../wo_docx.dart';
 /// Shows [image] in the picture at [offset] of [paragraph] in place of its
 /// image. The picture keeps its size, its place, and how it is turned,
 /// mirrored and cropped. An image with another number of pixels (a part was cut
-/// off) makes it smaller or larger to the same degree. Other pictures with the same image keep theirs.
+/// off) makes it smaller or larger to the same degree. An SVG drawing of it is
+/// left out: it would not show the new image. Other pictures with the same image keep theirs.
 /// Refused ([WoDocxException]) if there is no picture.
 ///
 /// ```dart

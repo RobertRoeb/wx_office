@@ -198,15 +198,19 @@ class _EditCommands extends _DocumentCommands {
         WoDataCommand(
             id: 'doc.insert_picture',
             label: woTrMark('Picture'),
-            description: 'Inserts a picture (PNG, JPEG, GIF, BMP) into the text, or with "after" in a new paragraph of '
-                'its own. ${_pictures == null ? 'The picture is given as "data"' : 'Give one of "imageWindow", "path" '
-                    'and "data"; best is "imageWindow", for an image made with the image_ tools'}. Without width and '
+            description: 'Inserts a picture (PNG, JPEG, GIF, BMP${_pictures == null ? '' : ', SVG'}) into the text, or with "after" in a new paragraph of '
+                'its own. ${_pictures == null ? 'The picture is given as "data"' : 'Give one of "svg", "imageWindow", "path" '
+                    'and "data"; best for diagrams, charts, icons and logos is "svg", which stays sharp at any size, and '
+                    '"imageWindow" for an image made with the image_ tools'}. Without width and '
                 'height it has its natural size; it never gets wider than the text. Returns its place and size',
             specs: <WoParamSpec>[
               const WoParamSpec('paragraph', WoParamType.string, required: false, description: 'Id of the paragraph it is inserted into; give this or "after"'),
               const WoParamSpec('offset', WoParamType.integer, required: false, minimum: 0, description: 'Where in the paragraph; its end if left out'),
               const WoParamSpec('after', WoParamType.string, required: false, description: 'Id of the paragraph after which it gets a paragraph of its own'),
               if (_pictures != null) ...const <WoParamSpec>[
+                WoParamSpec('svg', WoParamType.string, required: false, description: 'The text of an SVG drawing, with a viewBox. Everybody sees it alike with paths, '
+                    'basic shapes, groups, use, transformations, gradients, clipPath, opacity and dashes. With text, filters, masks, '
+                    'patterns or markers it is shown as an image made of it: better draw arrow heads as paths and put text into the document'),
                 WoParamSpec('imageWindow', WoParamType.integer, required: false, description: 'Number of a window with an image (list_windows): the image as it is now'),
                 WoParamSpec('path', WoParamType.string, required: false, description: 'Absolute path of an image file, in a folder that the user allows'),
                 WoParamSpec('place', WoParamType.string, required: false, description: 'Where the path is, as with file.open_path; this computer if left out'),
@@ -360,28 +364,36 @@ class _EditCommands extends _DocumentCommands {
       throw const WoCommandException('doc.insert_picture: "offset" belongs to "paragraph", not to "after"');
     }
     final List<String> sources = <String>[
-      for (final String name in const <String>['imageWindow', 'path', 'data'])
+      for (final String name in const <String>['svg', 'imageWindow', 'path', 'data'])
         if (p.json[name] != null) name,
     ];
-    if (sources.length != 1) {
+    if (sources.length != 1 || _pictures == null && sources.single != 'data') {
       throw WoCommandException(_pictures == null
           ? 'doc.insert_picture: "data" is missing'
-          : 'doc.insert_picture: give one of "imageWindow", "path" and "data"');
+          : 'doc.insert_picture: give one of "svg", "imageWindow", "path" and "data"');
     }
     final Uint8List bytes = switch (sources.single) {
+      // (its declaration may name another encoding)
+      'svg' => utf8.encode(p.string('svg').replaceFirst(RegExp(r'^\s*<\?xml[^>]*\?>'), '').trim()),
       'imageWindow' => _pictures!.pictureOfWindow(p.integer('imageWindow')),
       'path' => await _pictures!.readPictureFile(p),
       _ => woDecodeBase64(p, 'data'),
     };
-    final WoImageData? image = WoImageData.read(bytes);
+    final WoImageData? image = _pictures == null ? WoImageData.read(bytes) : await _pictures!.decodePicture(bytes);
     if (image == null) {
-      throw const WoCommandException('doc.insert_picture: this is no PNG, JPEG, GIF or BMP image', WoCommandError.failed);
+      throw WoCommandException(
+          sources.single == 'svg'
+              ? 'doc.insert_picture: this SVG cannot be drawn: it must be well-formed XML and have a viewBox, or width and height'
+              : 'doc.insert_picture: this is no PNG, JPEG, GIF or BMP image${_pictures == null ? '' : ' and no SVG drawing'}',
+          WoCommandError.failed);
     }
     int? length(String name) {
       final double? points = p.optionalNumber(name);
       return points == null ? null : _twips(points);
     }
 
+    final Uint8List? svg = image.svg;
+    final bool isShownAsImage = svg != null && WoSvgImage.read(svg)?.isPortable != true;
     final WoFragment picture = WoFragment.picture(image,
         description: p.optionalString('description'), width: length('width'), height: length('height'));
     // (the document may have changed while the file was read)
@@ -394,6 +406,9 @@ class _EditCommands extends _DocumentCommands {
         ..._placeJson((paragraph: paragraph, offset: at.offset)),
         if (object?.width case final int width) 'width': _points(width),
         if (object?.height case final int height) 'height': _points(height),
+        if (isShownAsImage)
+          'note': 'The drawing uses text, filters, masks, patterns, markers or style rules that are not drawn alike '
+              'everywhere: WxOffice shows an image made of it',
       };
     });
   }

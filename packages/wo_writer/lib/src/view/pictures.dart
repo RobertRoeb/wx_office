@@ -179,6 +179,25 @@ Future<WxBitmap?> woDrawSvg(WoSvgImage svg, WxSize size) async {
   return isOk ? bitmap : null;
 }
 
+/// Reads a file with a picture to be inserted, an image or an SVG drawing; null if
+/// [bytes] are neither or cannot be drawn. An image is made of a drawing, for
+/// programs that show no SVG and where the ports differ.
+Future<WoImageData?> woReadPicture(Uint8List bytes) async {
+  final WoImageData? image = WoImageData.read(bytes);
+  if (image != null) return image;
+  final WoSvgImage? svg = WoSvgImage.read(bytes);
+  if (svg == null) return null;
+  // sharp when printed, but not huge
+  final double scale = min(4, 2000 / max(svg.width, svg.height));
+  final WxSize size = WxSize(max(1, (svg.width * scale).round()), max(1, (svg.height * scale).round()));
+  final WxBitmap? bitmap = await woDrawSvg(svg, size);
+  final WxImage? pixels = await bitmap?.convertToImage();
+  bitmap?.dispose();
+  return pixels == null
+      ? null
+      : WoImageData.fromPixels(pixels.getWidth(), pixels.getHeight(), pixels.getRGBA()).withSvg(svg);
+}
+
 /// Decodes an image file of a document, not turned (see
 /// [WoImageData.bytesToDecode]); null if it is of a format that the ports do
 /// not know (EMF, WMF, TIFF) or damaged.

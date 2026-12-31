@@ -27,7 +27,11 @@ enum WoImageFormat {
   gif('image/gif', 'gif'),
 
   /// Windows bitmap.
-  bmp('image/bmp', 'bmp');
+  bmp('image/bmp', 'bmp'),
+
+  /// An SVG drawing without an image beside it, as some documents have them.
+  /// [WoImageData.read] does not read it: see [WoImageData.withSvg].
+  svg('image/svg+xml', 'svg');
 
   const WoImageFormat(this.contentType, this.extension);
 
@@ -47,7 +51,7 @@ enum WoImageFormat {
 /// ```
 final class WoImageData {
   WoImageData._(this.bytes, this.format, this.width, this.height,
-      {double? dpi, this.orientation = 1, this.components = 3, int orientationAt = -1})
+      {double? dpi, this.orientation = 1, this.components = 3, int orientationAt = -1, this.svg})
       : dpi = dpi != null && dpi >= 10 && dpi <= 10000 ? dpi : 96,
         _orientationAt = orientationAt;
 
@@ -107,8 +111,40 @@ final class WoImageData {
     return WoImageData._(out.takeBytes(), WoImageFormat.png, width, height);
   }
 
+  /// This image as that of the drawing [svg]: both are written into the
+  /// document, as Word does it, the image for programs that show no SVG. The
+  /// picture gets the size of the drawing.
+  ///
+  /// ```dart
+  /// final WoSvgImage svg = WoSvgImage.read(file)!;
+  /// final WoImageData image = WoImageData.fromPixels(width, height, pixelsOf(svg)).withSvg(svg);
+  /// ```
+  WoImageData withSvg(WoSvgImage svg) =>
+      WoImageData._(bytes, format, width, height, dpi: width * 96 / svg.width, svg: svg.file);
+
+  // An image of a document: one of the [WoImageFormat]s that [read] knows, or a drawing
+  // alone. [svg]: the drawing beside it.
+  static WoImageData? _ofDocument(Uint8List bytes, [Uint8List? svg]) {
+    final WoImageData? image = read(bytes);
+    if (image != null) {
+      return svg == null
+          ? image
+          : WoImageData._(image.bytes, image.format, image.width, image.height,
+              dpi: image.dpi, orientation: image.orientation, components: image.components,
+              orientationAt: image._orientationAt, svg: svg);
+    }
+    final WoSvgImage? drawing = WoSvgImage.read(bytes);
+    return drawing == null
+        ? null
+        : WoImageData._(drawing.file, WoImageFormat.svg, max(1, drawing.width.round()), max(1, drawing.height.round()));
+  }
+
   /// The file.
   final Uint8List bytes;
+
+  /// The SVG file with the drawing that this is an image of, null if there is
+  /// none ([withSvg]).
+  final Uint8List? svg;
 
   /// Its format.
   final WoImageFormat format;
@@ -384,8 +420,10 @@ extension on WoDocument {
     final int? width = o.width;
     final int? height = o.height;
     if (picture == null || width == null || height == null) return result;
-    final String key = picture.part;
-    final WoImageData? image = images[key] ?? WoImageData.read(package.bytesOf(key)!);
+    final String? svg = picture.svgPart == picture.part ? null : picture.svgPart;
+    final String key = svg == null ? picture.part : '${picture.part} $svg';
+    final WoImageData? image = images[key] ??
+        WoImageData._ofDocument(package.bytesOf(picture.part)!, svg == null ? null : package.bytesOf(svg));
     if (image == null) return result;
     images[key] = image;
     String? description;
@@ -444,7 +482,7 @@ extension on WoDocument {
         width = max(1, (width * scale).floor());
         height = max(1, (height * scale).floor());
       }
-      final XmlElement drawing = _drawing(e, image, _imageRelationship(part, image), width, height,
+      final XmlElement drawing = _drawing(e, _blip(part, image), width, height,
           rotation: rotation, sideways: sideways, placed: placed);
       // (Word has no floating pictures in notes)
       final WoFloating? floating = isNote ? null : WoFloating._ofText(_attrW(e, 'place') ?? '');
@@ -455,14 +493,30 @@ extension on WoDocument {
 
   // The id of the relationship of [part] to the image, which is added to the
   // package if it is not there.
-  String _imageRelationship(String part, WoImageData image) {
+  String _imageRelationship(String part, WoImageData image) =>
+      _mediaRelationship(part, image.bytes, image.format);
+
+  // The `a:blip` with [image] for a drawing in [part]; an SVG drawing is an
+  // extension of it.
+  String _blip(String part, WoImageData image) {
+    final String id = _imageRelationship(part, image);
+    final String start = '<a:blip xmlns:a="$_woNsA" xmlns:r="$woNsR" r:embed="$id"';
+    final Uint8List? svg = image.svg;
+    return svg == null
+        ? '$start/>'
+        : '$start><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="$_nsSvgBlip" '
+            'r:embed="${_mediaRelationship(part, svg, WoImageFormat.svg)}"/></a:ext></a:extLst></a:blip>';
+  }
+
+  // The same for a file with the contents [file].
+  String _mediaRelationship(String part, Uint8List file, WoImageFormat format) {
     String? target;
     int n = 1;
     for (final String name in package.partNames) {
       if (!name.startsWith('word/media/')) continue;
-      if (name.toLowerCase().endsWith('.${image.format.extension}') || name.toLowerCase().endsWith('.jpg')) {
+      if (name.toLowerCase().endsWith('.${format.extension}') || name.toLowerCase().endsWith('.jpg')) {
         final Uint8List bytes = package.bytesOf(name)!;
-        if (identical(bytes, image.bytes) || _sameBytes(bytes, image.bytes)) {
+        if (identical(bytes, file) || _sameBytes(bytes, file)) {
           target = name;
           break;
         }
@@ -475,8 +529,8 @@ extension on WoDocument {
       while (names.contains('word/media/image$n')) {
         n++;
       }
-      target = 'word/media/image$n.${image.format.extension}';
-      package.addPart(target, image.bytes, contentType: image.format.contentType);
+      target = 'word/media/image$n.${format.extension}';
+      package.addPart(target, file, contentType: format.contentType);
       _addedImages.add(target);
     }
     for (final WoRelationship r in package.relationshipsOf(part)) {
@@ -486,8 +540,8 @@ extension on WoDocument {
   }
 
   // A `w:drawing` with an inline picture, [model] being the one of the
-  // fragment.
-  XmlElement _drawing(XmlElement model, WoImageData image, String relationship, int width, int height,
+  // fragment and [blip] its image ([_blip]).
+  XmlElement _drawing(XmlElement model, String blip, int width, int height,
       {required int rotation, required bool sideways, required Set<int> placed}) {
     final List<String> crop = (_attrW(model, 'crop') ?? '').split(',');
     final String rect = crop.length == 4 && crop.any((String c) => c != '0')
@@ -509,7 +563,7 @@ extension on WoDocument {
             '<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="$_woNsA" noChangeAspect="1"/></wp:cNvGraphicFramePr>'
             '<a:graphic xmlns:a="$_woNsA"><a:graphicData uri="$_nsPicture"><pic:pic xmlns:pic="$_nsPicture">'
             '<pic:nvPicPr><pic:cNvPr id="0" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>'
-            '<pic:blipFill><a:blip xmlns:r="$woNsR" r:embed="$relationship"/>$rect<a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            '<pic:blipFill>$blip$rect<a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
             '<pic:spPr><a:xfrm${rotation == 0 ? '' : ' rot="$rotation"'}$flip><a:off x="0" y="0"/><a:ext cx="$width" cy="$height"/></a:xfrm>'
             '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
             '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>')

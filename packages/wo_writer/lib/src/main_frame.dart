@@ -26,6 +26,7 @@ import 'export/pdf_export.dart';
 import 'export/png_export.dart';
 import 'ribbon/ribbon_content.dart';
 import 'view/document_view.dart';
+import 'view/pictures.dart';
 import 'window/agent_panel.dart';
 import 'window/agents_dialog.dart';
 import 'window/clipboard_data.dart';
@@ -474,10 +475,10 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
         : woPasteText(history, selection, text));
   }
 
-  static const List<String> _imageExtensions = <String>['png', 'jpg', 'jpeg', 'gif', 'bmp'];
+  static const List<String> _imageExtensions = <String>['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg'];
 
   static const String _imageWildcard =
-      'Pictures (*.png;*.jpg;*.jpeg;*.gif;*.bmp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp';
+      'Pictures (*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.svg)|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.svg';
 
   @override
   void insertPictureFromFile() {
@@ -778,8 +779,8 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   }
 
   static Future<WoImageData> _readPicture(WxFileStoreFile file) async =>
-      WoImageData.read(await file.read()) ??
-      (throw const FormatException('not a PNG, JPEG, GIF or BMP image'));
+      await woReadPicture(await file.read()) ??
+      (throw const FormatException('not a PNG, JPEG, GIF, BMP or SVG image'));
 
   Future<void> _insertPicture(WxFileStoreFile file) async {
     final WoDocumentSession session = _session;
@@ -1585,6 +1586,9 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
 
   @override
   Future<Uint8List> readPictureFile(WoParamReader p) => woReadFileFor(p);
+
+  @override
+  Future<WoImageData?> decodePicture(Uint8List bytes) => woReadPicture(bytes);
 
   @override
   Uint8List pictureOfWindow(int number) => woAgentLink.pictureOfWindow(number);
