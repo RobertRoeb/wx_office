@@ -3947,6 +3947,12 @@ Text is the weakest point: each renderer finds fonts in its own way.
 DrawingML (`wps`, `wpg`) and VML; until now placeholders.
 - ☐ M18.1 Show them, on the screen and in the PDF, drawn with `wo_drawing`
 - ☐ M18.2 Edit the text in text boxes: it is text of the document
+- ☐ M18.3 Captions (decided by the user on 2026-12-31): References > Caption, numbered
+  ("Figure 1", field `SEQ`), style Caption, and a tool for agents
+  - A picture in the line gets a paragraph below it, as in Word.
+  - A floating picture gets a text box below it, as in Word; there the two move together only
+    when they are grouped. To be decided: whether WxOffice groups them at once.
+  - Why: an agent could give floating pictures no captions, and put them into the line instead.
 - They are not turned into SVG: in Word they would no longer be shapes.
 
 ## M19 — WxOffice Present ☐
