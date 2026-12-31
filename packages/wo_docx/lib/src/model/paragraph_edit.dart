@@ -210,6 +210,13 @@ final class WoFormatParagraphs extends WoEdit {
 }
 
 extension on WoDocument {
+  // Lets [change] change the properties of [paragraphs], which is recorded if
+  // changes are.
+  void _formatRecorded(List<XmlElement> paragraphs, void Function() change) {
+    final _ChangeRecorder? recorder = _recorder;
+    recorder == null ? change() : recorder.formatParagraphs(paragraphs, change);
+  }
+
   WoChange _formatParagraphs(WoFormatParagraphs edit) {
     final _WoParagraphFormatter formatter = _WoParagraphFormatter(this, edit.settings);
     formatter.check();
@@ -220,9 +227,11 @@ extension on WoDocument {
     return _record(edit, a.paragraph._element, b.paragraph._element, (List<XmlElement> working) {
       final List<XmlElement> paragraphs = _paragraphsFromTo(working.first, working.last);
       if (skipLast) paragraphs.removeLast();
-      for (final XmlElement p in paragraphs) {
-        formatter.apply(p);
-      }
+      _formatRecorded(paragraphs, () {
+        for (final XmlElement p in paragraphs) {
+          formatter.apply(p);
+        }
+      });
       return (working, (0, a.offset), (working.length - 1, b.offset));
     });
   }

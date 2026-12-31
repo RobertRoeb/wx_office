@@ -581,7 +581,9 @@ extension on WoDocument {
           q.children.add(node);
         }
         _dropEmptyRuns(q);
-        return (working, (0, edit.offset), (0, edit.offset + _textLength(content)));
+        final int length = _textLength(content);
+        _recorder?.insertRuns(_runsOf(content));
+        return (working, (0, edit.offset), (0, edit.offset + length));
       }
       // split as Enter does: the rest of the paragraph, with its
       // properties (and section break), goes into the last paragraph
@@ -589,14 +591,17 @@ extension on WoDocument {
       final XmlElement? pPr = _childW(q, 'pPr');
       if (pPr != null) second.children.add(pPr.copy());
       _splitContent(q, edit.offset, second);
-      // the first paragraph takes the copied paragraph mark
-      q.children.removeWhere((XmlNode node) => _isW(node, 'pPr'));
+      // the first paragraph takes the copied paragraph mark (not if changes are
+      // recorded: it would keep it when they are rejected)
+      final bool keeps = _recorder != null && edit.offset > 0;
+      if (!keeps) q.children.removeWhere((XmlNode node) => _isW(node, 'pPr'));
       final XmlElement? firstPPr = _childW(pasted.first, 'pPr');
-      if (firstPPr != null) {
+      if (firstPPr != null && !keeps) {
         firstPPr.parent!.children.remove(firstPPr);
         q.children.insert(0, firstPPr);
       }
-      for (final XmlNode node in contentOf(pasted.first)) {
+      final List<XmlNode> firstContent = contentOf(pasted.first);
+      for (final XmlNode node in firstContent) {
         node.parent!.children.remove(node);
         q.children.add(node);
       }
@@ -625,9 +630,30 @@ extension on WoDocument {
         paragraphs++;
         _dropEmptyRuns(p);
       }
-      return (result, (0, edit.offset), (paragraphs - 1, _textLength(lastContent)));
+      final int length = _textLength(lastContent);
+      if (_recorder case final _ChangeRecorder recorder) {
+        recorder.insertMark(q);
+        recorder.insertRuns(_runsOf(firstContent));
+        for (final XmlElement block in result.sublist(1, result.length - 1)) {
+          for (final XmlElement e in <XmlElement>[block, ...block.descendantElements].toList()) {
+            if (_isW(e, 'tr')) recorder.insertRow(e);
+            if (!_isW(e, 'p')) continue;
+            if (identical(e, block)) recorder.insertMark(e);
+            recorder.insertRuns(WoParagraph._runElements(e));
+          }
+        }
+        recorder.insertRuns(_runsOf(lastContent));
+      }
+      return (result, (0, edit.offset), (paragraphs - 1, length));
     });
   }
+
+  // The runs in the inline [nodes] that are still in a paragraph.
+  static List<XmlElement> _runsOf(List<XmlNode> nodes) => <XmlElement>[
+        for (final XmlNode node in nodes)
+          if (node is XmlElement && node.parent != null)
+            if (_isW(node, 'r')) node else ...WoParagraph._runElements(node),
+      ];
 
   // Gives the links of a fragment in [block] a relationship of [part]; those
   // to a bookmark of another document become text.

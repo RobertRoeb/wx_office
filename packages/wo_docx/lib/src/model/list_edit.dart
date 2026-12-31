@@ -101,27 +101,29 @@ extension on WoDocument {
     return _record(edit, a.paragraph._element, b.paragraph._element, (List<XmlElement> working) {
       final List<XmlElement> paragraphs = _paragraphsFromTo(working.first, working.last);
       if (skipLast) paragraphs.removeLast();
-      for (final XmlElement p in paragraphs) {
-        final WoParagraph paragraph = WoParagraph._(this, p);
-        final WoListItem? before = formats.listOf(paragraph);
-        XmlElement? pPr = _childW(p, 'pPr');
-        if (pPr == null) {
-          pPr = _newW(p, 'pPr');
-          p.children.insert(0, pPr);
+      _formatRecorded(paragraphs, () {
+        for (final XmlElement p in paragraphs) {
+          final WoParagraph paragraph = WoParagraph._(this, p);
+          final WoListItem? before = formats.listOf(paragraph);
+          XmlElement? pPr = _childW(p, 'pPr');
+          if (pPr == null) {
+            pPr = _newW(p, 'pPr');
+            p.children.insert(0, pPr);
+          }
+          _removeChildrenW(pPr, 'numPr');
+          if (numId != null) {
+            final XmlElement numPr = _ensureChildW(pPr, 'numPr', _pPrOrder);
+            numPr.children.add(_newW(numPr, 'ilvl', val: '${before?.level ?? 0}'));
+            numPr.children.add(_newW(numPr, 'numId', val: '$numId'));
+            _removeListIndents(pPr);
+          } else if (formats.listOf(paragraph) != null) {
+            // the paragraph style gives a list: switch it off
+            final XmlElement numPr = _ensureChildW(pPr, 'numPr', _pPrOrder);
+            numPr.children.add(_newW(numPr, 'numId', val: '0'));
+          }
+          if (pPr.children.isEmpty && pPr.attributes.isEmpty) pPr.remove();
         }
-        _removeChildrenW(pPr, 'numPr');
-        if (numId != null) {
-          final XmlElement numPr = _ensureChildW(pPr, 'numPr', _pPrOrder);
-          numPr.children.add(_newW(numPr, 'ilvl', val: '${before?.level ?? 0}'));
-          numPr.children.add(_newW(numPr, 'numId', val: '$numId'));
-          _removeListIndents(pPr);
-        } else if (formats.listOf(paragraph) != null) {
-          // the paragraph style gives a list: switch it off
-          final XmlElement numPr = _ensureChildW(pPr, 'numPr', _pPrOrder);
-          numPr.children.add(_newW(numPr, 'numId', val: '0'));
-        }
-        if (pPr.children.isEmpty && pPr.attributes.isEmpty) pPr.remove();
-      }
+      });
       return (working, (0, a.offset), (working.length - 1, b.offset));
     });
   }

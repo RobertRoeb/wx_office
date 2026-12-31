@@ -119,6 +119,18 @@ class WoDocument {
   Map<XmlElement, WoListLabel>? _labels;
   int _labelsAt = -1;
 
+  /// The name of the person who edits the document, for the changes that are
+  /// recorded (see [WoTracking]).
+  String editorName = '';
+
+  /// Gives the time of recorded changes (for tests).
+  DateTime Function() clock = DateTime.now;
+
+  // marks what the edit that is being applied does; null if changes are not
+  // recorded
+  _ChangeRecorder? _recorder;
+  int? _nextRevisionId;
+
   // see [WoRevisionAuthors.revisionAuthorIndex]
   List<String>? _revisionAuthors;
 
@@ -304,7 +316,13 @@ class WoDocument {
   /// outside its paragraph, text that cannot be run text, or a deletion
   /// across containers; nothing is changed then.
   WoChange apply(WoEdit edit) {
-    final WoChange change = _apply(edit);
+    _recorder = isTracking ? _ChangeRecorder(this) : null;
+    final WoChange change;
+    try {
+      change = _apply(edit);
+    } finally {
+      _recorder = null;
+    }
     _dropNotes(change);
     _dropComments(change);
     return change;

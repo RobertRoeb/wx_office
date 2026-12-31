@@ -53,22 +53,24 @@ extension on WoDocument {
     return _record(edit, a.paragraph._element, b.paragraph._element, (List<XmlElement> working) {
       final List<XmlElement> paragraphs = _paragraphsFromTo(working.first, working.last);
       if (skipLast) paragraphs.removeLast();
-      for (final XmlElement p in paragraphs) {
-        XmlElement? pPr = _childW(p, 'pPr');
-        if (isDefault) {
-          if (pPr != null) {
-            _removeChildrenW(pPr, 'pStyle');
-            if (pPr.children.isEmpty && pPr.attributes.isEmpty) pPr.remove();
+      _formatRecorded(paragraphs, () {
+        for (final XmlElement p in paragraphs) {
+          XmlElement? pPr = _childW(p, 'pPr');
+          if (isDefault) {
+            if (pPr != null) {
+              _removeChildrenW(pPr, 'pStyle');
+              if (pPr.children.isEmpty && pPr.attributes.isEmpty) pPr.remove();
+            }
+            continue;
           }
-          continue;
+          if (pPr == null) {
+            pPr = _newW(p, 'pPr');
+            p.children.insert(0, pPr);
+          }
+          _removeChildrenW(pPr, 'pStyle');
+          _setAttrW(_ensureChildW(pPr, 'pStyle', _pPrOrder), 'val', id);
         }
-        if (pPr == null) {
-          pPr = _newW(p, 'pPr');
-          p.children.insert(0, pPr);
-        }
-        _removeChildrenW(pPr, 'pStyle');
-        _setAttrW(_ensureChildW(pPr, 'pStyle', _pPrOrder), 'val', id);
-      }
+      });
       return (working, (0, a.offset), (working.length - 1, b.offset));
     });
   }

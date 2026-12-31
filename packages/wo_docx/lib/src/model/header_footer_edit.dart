@@ -257,24 +257,28 @@ extension on WoDocument {
     return package.xmlOf(part).rootElement;
   }
 
-  WoChange _setEvenAndOddHeaders(WoSetEvenAndOddHeaders edit) {
+  WoChange _setEvenAndOddHeaders(WoSetEvenAndOddHeaders edit) =>
+      _setSetting(edit, 'evenAndOddHeaders', edit.value, edit.caret);
+
+  // Switches the setting [local] of the document on or off.
+  WoChange _setSetting(WoEdit edit, String local, bool value, WoTextPoint caret) {
     final XmlElement root = _settingsRoot();
-    final XmlElement? old = _childW(root, 'evenAndOddHeaders');
-    final XmlElement? now = edit.value ? _newW(root, 'evenAndOddHeaders') : null;
+    final XmlElement? old = _childW(root, local);
+    final XmlElement? now = value ? _newW(root, local) : null;
     final int start;
     if (old != null) {
       start = root.children.indexOf(old);
       root.children.removeAt(start);
       if (now != null) root.children.insert(start, now);
     } else if (now != null) {
-      _insertOrdered(root, now, 'evenAndOddHeaders', _settingsOrder);
+      _insertOrdered(root, now, local, _settingsOrder);
       start = root.children.indexOf(now);
     } else {
       start = 0;
     }
     _changed(root);
     return WoChange._(this, edit, root, start, <XmlNode>[?old], <XmlNode>[?now], (0, 0), (0, 0),
-        fixedCaret: edit.caret);
+        fixedCaret: caret);
   }
 
   WoChange _insertField(WoInsertField edit) {
@@ -302,6 +306,7 @@ extension on WoDocument {
       final int at = parent.children.indexOf(result);
       parent.children.insert(at + 1, mark('end'));
       parent.children.insertAll(at, <XmlNode>[mark('begin'), run(code), mark('separate')]);
+      _recorder?.insertRuns(parent.children.sublist(at, at + 5).cast<XmlElement>());
       return (working, (0, edit.offset), (0, end));
     });
   }

@@ -190,10 +190,14 @@ extension on WoDocument {
                 .firstWhere(((XmlElement, int) r) => r.$2 == edit.start && _lengthOf(r.$1) > 0)
                 .$1;
             _insertIntoRun(run, 0, text);
-            _deleteIn(q, end, end + edit.end - edit.start);
+            final int old = end + edit.end - edit.start;
+            _recorder == null ? _deleteIn(q, end, old) : _recorder!.deleteRange(q, end, old);
           }
         }
-        if (style == null) return (working, (0, edit.start), (0, end));
+        if (style == null) {
+          if (text != null) _recorder?.insertRange(q, edit.start, end);
+          return (working, (0, edit.start), (0, end));
+        }
         final XmlElement link = _newW(q, 'hyperlink');
         if (id != null) {
           link.attributes.add(XmlAttribute(XmlName.parse('$relationships:id', namespaceUri: woNsR), id));
@@ -211,6 +215,7 @@ extension on WoDocument {
           }
           _setAttrW(_ensureChildW(rPr, 'rStyle', _rPrOrder), 'val', style);
         }
+        if (text != null) _recorder?.insertRange(q, edit.start, end);
         return (working, (0, edit.start), (0, end));
       }, also: also);
     } on Object {

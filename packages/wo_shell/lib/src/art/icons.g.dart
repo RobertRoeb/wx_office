@@ -123,6 +123,7 @@ const Map<String, ({int grid, String body})> woIcons = <String, ({int grid, Stri
   'review.previous': (grid: 32, body: r'''<path d="M4.500 6.500h23v14h-12l-6 5v-5h-5z"/><path d="M21 13.500h-10M14 10.500l-3 3l3 3" stroke="#3d7dca" stroke-width="2"/>'''),
   'review.next': (grid: 32, body: r'''<path d="M4.500 6.500h23v14h-12l-6 5v-5h-5z"/><path d="M11 13.500h10M18 10.500l3 3l-3 3" stroke="#3d7dca" stroke-width="2"/>'''),
   'review.pane': (grid: 32, body: r'''<path d="M3.500 5.500h25v21h-25zM18.500 5.500v21"/><path d="M21 10.500h5M21 13.500h3M21 18.500h5M21 21.500h3" stroke="#3d7dca"/><path d="M6.500 10.500h9M6.500 14.500h9M6.500 18.500h6"/>'''),
+  'review.track_changes': (grid: 32, body: r'''<path d="M17 28.500h-10.500v-25h14l5 5v7M20.500 3.500v5h5"/><path d="M10 12.500h11" stroke="#c0392b"/><path d="M10 16.500h8M10 20.500h6"/><path d="M19 28.500l1-4l7-7l3 3l-7 7z" stroke="#3d7dca" stroke-width="2"/>'''),
   'review.show_changes': (grid: 32, body: r'''<path d="M6.500 3.500h14l5 5v20h-19zM20.500 3.500v5h5"/><path d="M10 13.500h12" stroke="#c0392b"/><path d="M10 18.500h8M10 21.500h8" stroke="#2e8b57"/><path d="M10 25.500h12"/>'''),
   'review.previous_change': (grid: 32, body: r'''<path d="M6.500 3.500h14l5 5v20h-19zM20.500 3.500v5h5"/><path d="M21 18.500h-10M15 14.500l-4 4l4 4" stroke="#3d7dca" stroke-width="2"/>'''),
   'review.next_change': (grid: 32, body: r'''<path d="M6.500 3.500h14l5 5v20h-19zM20.500 3.500v5h5"/><path d="M11 18.500h10M17 14.500l4 4l-4 4" stroke="#3d7dca" stroke-width="2"/>'''),

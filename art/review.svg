@@ -21,6 +21,12 @@
     <path d="M21 10.500h5M21 13.500h3M21 18.500h5M21 21.500h3" stroke="#3d7dca"/>
     <path d="M6.500 10.500h9M6.500 14.500h9M6.500 18.500h6"/>
   </symbol>
+  <symbol id="track_changes" viewBox="0 0 32 32">
+    <path d="M17 28.500h-10.500v-25h14l5 5v7M20.500 3.500v5h5"/>
+    <path d="M10 12.500h11" stroke="#c0392b"/>
+    <path d="M10 16.500h8M10 20.500h6"/>
+    <path d="M19 28.500l1-4l7-7l3 3l-7 7z" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
   <symbol id="show_changes" viewBox="0 0 32 32">
     <path d="M6.500 3.500h14l5 5v20h-19zM20.500 3.500v5h5"/>
     <path d="M10 13.500h12" stroke="#c0392b"/>

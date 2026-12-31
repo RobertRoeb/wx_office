@@ -1041,11 +1041,23 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   }
 
   @override
+  bool get isTracking => _session.document.isTracking;
+
+  @override
+  void setTracking(bool value) {
+    if (value) _showChanges();
+    _edit((WoHistory history, WoViewSelection selection) => woSetTracking(history, selection, value: value));
+  }
+
+  void _showChanges() {
+    if (state.trackedChanges) return;
+    state.trackedChanges = true;
+    applyView();
+  }
+
+  @override
   void nextChange({bool back = false}) {
-    if (!state.trackedChanges) {
-      state.trackedChanges = true;
-      applyView();
-    }
+    _showChanges();
     _readChanges();
     final WoViewSelection? selection = _document.selection;
     final WoTrackedChange? next =
@@ -1564,6 +1576,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   void edit(void Function() change) {
     final int version = history.version;
     final WoKeptSelection kept = WoKeptSelection(_session.document, _document.place);
+    _session.document.editorName = woUserName;
     change();
     if (history.version != version) _showChange(kept.restore(), scroll: false);
   }
@@ -1759,6 +1772,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
       }
       return;
     }
+    _session.document.editorName = woUserName;
     final WoTextSelection? after;
     try {
       after = edit(_session.history, selection);
@@ -2452,7 +2466,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   // a dialog or the backstage, which keep the focus.)
   void _onRibbonClicked(String command) {
     final bool editing = command.startsWith('header.') || command.startsWith('edit.') || command.startsWith('format.') || command.startsWith('para.') ||
-        command.startsWith('review.') && (command.endsWith('_change') || command.endsWith('_all_changes'));
+        command.startsWith('review.') && (command == 'review.track_changes' || command.endsWith('_change') || command.endsWith('_all_changes'));
     if (editing && !command.startsWith('edit.find') && command != 'edit.replace') _document.setFocus();
   }
 

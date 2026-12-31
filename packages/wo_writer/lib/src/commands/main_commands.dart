@@ -154,6 +154,12 @@ abstract interface class WoMainCommandHost {
   /// Shows or hides the pane with the comments.
   void toggleComments();
 
+  /// Whether changes of the document are recorded.
+  bool get isTracking;
+
+  /// Switches the recording of changes on or off.
+  void setTracking(bool value);
+
   /// Selects the next or the previous tracked change.
   void nextChange({bool back = false});
 
@@ -1261,6 +1267,8 @@ class _MainCommandFactory {
             isChecked: () => state.rightPanel),
 
         // ---- Tracked changes ----
+        toggle('review.track_changes', woTrMark('Track changes'), () => host.isTracking, host.setTracking,
+            icon: 'review.track_changes', shortcut: const WoShortcut('E', primary: true, shift: true)),
         toggle('review.show_changes', woTrMark('Show changes'), () => state.trackedChanges,
             (bool v) => state.trackedChanges = v,
             icon: 'review.show_changes', applyView: true),

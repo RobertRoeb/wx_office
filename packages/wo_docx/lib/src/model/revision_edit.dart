@@ -705,76 +705,76 @@ extension on WoDocument {
       if (sibling is XmlElement && _isW(sibling, 'p')) _removeCommentMarks(sibling, references);
     }
   }
+}
 
-  static bool _hasContent(XmlElement p) => p.childElements.any((XmlElement e) =>
-      !_isProperties(e) &&
-      !_isPlaceMark(e) &&
-      (_lengthOf(e) > 0 ||
-          e.name.namespaceUri != woNsW ||
-          <XmlElement>[e, ...e.descendantElements].any((XmlElement d) => WoRevision._kindOf(d) != null)));
+bool _hasContent(XmlElement p) => p.childElements.any((XmlElement e) =>
+    !_isProperties(e) &&
+    !_isPlaceMark(e) &&
+    (_lengthOf(e) > 0 ||
+        e.name.namespaceUri != woNsW ||
+        <XmlElement>[e, ...e.descendantElements].any((XmlElement d) => WoRevision._kindOf(d) != null)));
 
-  // The mark of [p] goes: joins it with the next paragraph.
-  static void _joinWithNext(XmlElement p, {required bool byDeletion}) {
-    final XmlNode? parentNode = p.parent;
-    if (parentNode is! XmlElement) return;
-    final List<XmlNode> siblings = parentNode.children;
-    final int at = siblings.indexOf(p);
-    int to = at + 1;
-    while (to < siblings.length && _isPlaceMark(siblings[to])) {
-      to++;
-    }
-    final XmlNode? next = to < siblings.length && !_isW(siblings[to], 'sectPr') ? siblings[to] : null;
-    if (next == null || !_isW(next, 'p')) {
-      // Before a table or at the end there is nothing to join with. An empty
-      // paragraph goes if the text allows it: a cell ends with a paragraph, and
-      // two tables would become one.
-      final XmlNode? previous = siblings.take(at).where((XmlNode n) => !_isPlaceMark(n)).lastOrNull;
-      final XmlElement? pPr = _childW(p, 'pPr');
-      final bool needed = _hasContent(p) ||
-          pPr != null && _childW(pPr, 'sectPr') != null ||
-          (next == null ? previous == null || !_isW(previous, 'p') : previous != null && _isW(previous, 'tbl'));
-      if (needed) return;
-      final List<XmlNode> marks = _contentOf(p);
-      siblings.removeAt(at);
-      if (marks.isEmpty) return;
-      next == null ? previous!.children.addAll(marks) : siblings.insertAll(at, marks);
-      return;
-    }
-    final XmlElement second = next as XmlElement;
-    final bool keepFirst = _hasContent(p) && (byDeletion || !_hasContent(second));
-    final List<XmlNode> between = siblings.sublist(at + 1, to);
-    siblings.removeRange(at + 1, to);
-    if (keepFirst) {
-      final XmlElement? pPr2 = _childW(second, 'pPr');
-      final XmlElement? sectPr = pPr2 == null ? null : _childW(pPr2, 'sectPr');
-      final XmlElement? rPr2 = pPr2 == null ? null : _childW(pPr2, 'rPr');
-      final List<XmlElement> marks = <XmlElement>[
-        for (final XmlElement e in rPr2?.childElements ?? const <XmlElement>[])
-          if (WoRevision._kindOf(e) != null) e.copy(),
-      ];
-      XmlElement? pPr = _childW(p, 'pPr');
-      if (pPr != null) _removeChildrenW(pPr, 'sectPr');
-      if (sectPr != null || marks.isNotEmpty) {
-        if (pPr == null) p.children.insert(0, pPr = _newW(p, 'pPr'));
-        if (marks.isNotEmpty) _ensureChildW(pPr, 'rPr', _pPrOrder).children.insertAll(0, marks);
-        if (sectPr != null) _insertOrdered(pPr, sectPr.copy(), 'sectPr', _pPrOrder);
-      }
-      p.children.addAll(<XmlNode>[...between, ..._contentOf(second)]);
-      siblings.remove(second);
-    } else {
-      second.children.insertAll(_childW(second, 'pPr') == null ? 0 : second.children.indexOf(_childW(second, 'pPr')!) + 1,
-          <XmlNode>[..._contentOf(p), ...between]);
-      siblings.remove(p);
-    }
+// The mark of [p] goes: joins it with the next paragraph.
+void _joinWithNext(XmlElement p, {required bool byDeletion}) {
+  final XmlNode? parentNode = p.parent;
+  if (parentNode is! XmlElement) return;
+  final List<XmlNode> siblings = parentNode.children;
+  final int at = siblings.indexOf(p);
+  int to = at + 1;
+  while (to < siblings.length && _isPlaceMark(siblings[to])) {
+    to++;
   }
-
-  // Takes the content out of the paragraph [p].
-  static List<XmlNode> _contentOf(XmlElement p) {
-    final List<XmlNode> result = <XmlNode>[
-      for (final XmlNode n in p.children)
-        if (!_isW(n, 'pPr')) n,
+  final XmlNode? next = to < siblings.length && !_isW(siblings[to], 'sectPr') ? siblings[to] : null;
+  if (next == null || !_isW(next, 'p')) {
+    // Before a table or at the end there is nothing to join with. An empty
+    // paragraph goes if the text allows it: a cell ends with a paragraph, and
+    // two tables would become one.
+    final XmlNode? previous = siblings.take(at).where((XmlNode n) => !_isPlaceMark(n)).lastOrNull;
+    final XmlElement? pPr = _childW(p, 'pPr');
+    final bool needed = _hasContent(p) ||
+        pPr != null && _childW(pPr, 'sectPr') != null ||
+        (next == null ? previous == null || !_isW(previous, 'p') : previous != null && _isW(previous, 'tbl'));
+    if (needed) return;
+    final List<XmlNode> marks = _contentOf(p);
+    siblings.removeAt(at);
+    if (marks.isEmpty) return;
+    next == null ? previous!.children.addAll(marks) : siblings.insertAll(at, marks);
+    return;
+  }
+  final XmlElement second = next as XmlElement;
+  final bool keepFirst = _hasContent(p) && (byDeletion || !_hasContent(second));
+  final List<XmlNode> between = siblings.sublist(at + 1, to);
+  siblings.removeRange(at + 1, to);
+  if (keepFirst) {
+    final XmlElement? pPr2 = _childW(second, 'pPr');
+    final XmlElement? sectPr = pPr2 == null ? null : _childW(pPr2, 'sectPr');
+    final XmlElement? rPr2 = pPr2 == null ? null : _childW(pPr2, 'rPr');
+    final List<XmlElement> marks = <XmlElement>[
+      for (final XmlElement e in rPr2?.childElements ?? const <XmlElement>[])
+        if (WoRevision._kindOf(e) != null) e.copy(),
     ];
-    result.forEach(p.children.remove);
-    return result;
+    XmlElement? pPr = _childW(p, 'pPr');
+    if (pPr != null) _removeChildrenW(pPr, 'sectPr');
+    if (sectPr != null || marks.isNotEmpty) {
+      if (pPr == null) p.children.insert(0, pPr = _newW(p, 'pPr'));
+      if (marks.isNotEmpty) _ensureChildW(pPr, 'rPr', _pPrOrder).children.insertAll(0, marks);
+      if (sectPr != null) _insertOrdered(pPr, sectPr.copy(), 'sectPr', _pPrOrder);
+    }
+    p.children.addAll(<XmlNode>[...between, ..._contentOf(second)]);
+    siblings.remove(second);
+  } else {
+    second.children.insertAll(_childW(second, 'pPr') == null ? 0 : second.children.indexOf(_childW(second, 'pPr')!) + 1,
+        <XmlNode>[..._contentOf(p), ...between]);
+    siblings.remove(p);
   }
+}
+
+// Takes the content out of the paragraph [p].
+List<XmlNode> _contentOf(XmlElement p) {
+  final List<XmlNode> result = <XmlNode>[
+    for (final XmlNode n in p.children)
+      if (!_isW(n, 'pPr')) n,
+  ];
+  result.forEach(p.children.remove);
+  return result;
 }

@@ -362,6 +362,12 @@ extension on WoDocument {
         line.children.add(run);
         result.insert(result.length - 1, line);
       }
+      if (_recorder case final _ChangeRecorder recorder) {
+        for (final XmlElement q in result.take(result.length - 1)) {
+          recorder.insertMark(q);
+        }
+        if (!edit.isSection) recorder.insertRuns(WoParagraph._runElements(result[result.length - 2]));
+      }
       final int at = _body.children.indexOf(last);
       _body.children.removeAt(at);
       _body.children.insertAll(at, result);

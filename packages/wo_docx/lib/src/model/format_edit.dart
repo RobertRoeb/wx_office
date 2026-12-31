@@ -283,6 +283,7 @@ class _WoCharacterFormatter {
   // it ends up empty.
   void _apply(WoParagraph paragraph, XmlElement owner, {int insertAt = 0, bool ordered = false}) {
     final XmlElement? existing = _childW(owner, 'rPr');
+    final XmlElement? before = document._recorder == null ? null : existing?.copy();
     final XmlElement rPr = existing ?? _newW(owner, 'rPr');
     if (existing == null) {
       if (ordered) {
@@ -360,6 +361,7 @@ class _WoCharacterFormatter {
       }
     }
     if (rPr.children.isEmpty && rPr.attributes.isEmpty) owner.children.remove(rPr);
+    document._recorder?.formatted(owner, before);
   }
 }
 

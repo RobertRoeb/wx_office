@@ -102,7 +102,7 @@ WoTextSelection woInsertText(WoHistory history, WoViewSelection selection, Strin
   final WoTextPoint after = history.transact(woTrMark('Typing'), () {
     final WoTextPoint at = _deleteSelected(history, selection, start, end);
     if (text.isEmpty) return at;
-    final WoTextPoint typed = history.apply(WoInsertText(at.paragraph, at.offset, text)).caret;
+    final WoTextPoint typed = history.apply(WoInsertText(at.paragraph, at.offset, text, replaces: start != end)).caret;
     if (format == null || format.isEmpty) return typed;
     final WoChange formatted =
         history.apply(WoFormatText((paragraph: typed.paragraph, offset: at.offset), typed, format));
@@ -138,9 +138,22 @@ WoTextSelection? _delete(WoHistory history, WoViewSelection selection, String la
   // at the start or end of a table cell, and beside a table, a character
   // is not deleted: that would join two cells (as in Word)
   if (!selected && !_sameContainer(history.document, start.paragraph, end.paragraph)) return null;
+  // the end of a paragraph that is marked as deleted already: on to the other
+  // side of it
+  final bool acrossEnd = !selected && start.paragraph != end.paragraph;
+  if (acrossEnd &&
+      history.document.isTracking &&
+      start.paragraph.trackedMark.deletion != null &&
+      start.offset == start.paragraph.text.length &&
+      end.offset == 0) {
+    return _collapsed(_point(from));
+  }
   final WoTextPoint after = history.transact(label, () {
     if (selected) return _deleteSelected(history, selection, start, end);
-    return history.apply(WoDeleteText(_point(start), _point(end))).caret;
+    final WoChange change = history.apply(WoDeleteText(_point(start), _point(end)));
+    // (only marked as deleted: Delete goes over it)
+    if (acrossEnd && !forward && change.paragraphs.length > 1) return (paragraph: change.paragraphs.last, offset: 0);
+    return change.caret;
   },
       selection: woSelectionOf(selection),
       // characters deleted one after another undo together, as in Word
@@ -274,7 +287,11 @@ WoTextSelection? woDropText(WoHistory history, WoViewSelection selection, WoText
       if (at == map.indexOf(end.paragraph) && map.compare(end, to) <= 0) {
         // (a space after the end may have been deleted too)
         final int beyond = to.offset - cutEnd.offset;
-        target = (paragraph: merged, offset: cutStart.offset + (beyond > 0 ? beyond : 0));
+        final int behind = beyond > 0 ? beyond : 0;
+        // (not merged if the deletion is recorded)
+        target = deleted.paragraphs.length > 1
+            ? (paragraph: deleted.paragraphs.last, offset: behind)
+            : (paragraph: merged, offset: cutStart.offset + behind);
       } else if (at == map.indexOf(start.paragraph)) {
         target = (paragraph: merged, offset: to.offset < cutStart.offset ? to.offset : cutStart.offset);
       }

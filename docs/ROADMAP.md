@@ -14,7 +14,7 @@ database (Base). Real-time collaboration (CRDT, M10) comes after 1.0.
 
 Order of the work:
 
-1. M14.3: record tracked changes (accepting and rejecting, M14.2, is done)
+1. ☑ M14.3: record tracked changes (done, 2026-12-31)
 2. M15: show and insert SVG drawings in Write
 3. M16: curves and gradient fills in wxDart; also required for wxDart 1.0
 4. M17: `wo_drawing` and WxOffice Draw
@@ -3675,8 +3675,7 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
     hidden; deleted note references and floating pictures are not shown; who
     changed something and when is shown since M14.2; where a
     paragraph goes on in a column of another width, deleted text right at the
-    break is left out. Editing in a document with changes is not recorded
-    (M14.3).
+    break is left out.
 - ☑ M14.2 Accept and reject, with undo: one change, those of the selection, all
   (2026-12-31)
   - `wo_docx/lib/src/model/revision_edit.dart`: `document.trackedChanges`, the
@@ -3698,18 +3697,37 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
     in formulas are left as they are; a selected deletion is not highlighted
     (it has no length), only the caret stands there; in touch mode who and
     when is shown only in the context menu.
-- ☐ M14.3 Record while editing
-  - Track changes on and off, kept in the document (`w:trackRevisions`). Until
-    now the setting is not evaluated: a document that asks for tracking is
-    edited without it.
-  - First the text: typing, deleting, Enter, pasting, replacing as `w:ins` and
-    `w:del`, with `woUserName` and the date; what one has inserted oneself is
-    really removed when deleted. Then formatting (`w:rPrChange`,
-    `w:pPrChange`), tables and pictures.
-  - To be checked: according to the code, text typed into an insertion of
-    somebody else goes into their `w:ins`, so under their name (seen in
-    `_insertInto` on 2026-12-31, not tried).
-- ☐ M14.4 Agents: their changes as suggestions, if the user wants that
+- ☑ M14.3 Record while editing (2026-12-31)
+  - `wo_docx/lib/src/model/revision_record.dart`: `document.isTracking`
+    (`w:trackRevisions`, kept in the document) and the edit `WoSetTracking`,
+    which can be undone. While it is on, `WoDocument.apply` marks what the edits
+    do as changes of `document.editorName` (the window sets `woUserName`). A
+    document that asks for tracking is now edited with it.
+  - Recorded: typing, deleting, Enter, pasting, replacing, dragging (as a
+    deletion and an insertion), fields, notes, the text of links, page and section breaks,
+    new tables, inserted and deleted table rows, emptied cells, and the
+    formatting of text and paragraphs (`w:rPrChange`, `w:pPrChange`, also
+    styles and lists). What one has inserted oneself is really removed when
+    deleted, and its formatting is not recorded. Formatting set back to what it
+    was is no change any more.
+  - Text typed into an insertion of somebody else splits that one and gets the
+    name of who typed it (it went under the other name until now).
+  - Offsets stay as without recording. A paragraph end that is only marked as
+    deleted does not join the paragraphs: Delete goes over it, Backspace too.
+  - Review > Track changes (`review.track_changes`, Ctrl+Shift+E); turning it on
+    also shows the changes. The status bar shows "Track changes: on"; a click
+    there ends it.
+  - Tests: `revision_record_test.dart` (with random edits: rejecting all gives
+    the text and formatting from before, accepting all the text as edited
+    without recording, undo the same XML), the random edits of
+    `commands_test.dart` also with recording, `change_commands_test.dart`.
+  - Limits, just done without being recorded: columns and merged cells, the
+    formatting of tables, changes of pictures (inserting and deleting is
+    recorded), page setup, tables of contents, links on text that is there.
+    `w:documentProtection` is not evaluated. Files were not opened in
+    Word yet.
+- ☐ M14.4 Agents: their changes as suggestions, if the user wants that. Until then
+  they are recorded under the name of the user while recording is on.
 
 ## M15 — SVG drawings in documents ☐
 Wanted by the user (2026-12-29); in the order of version 1.0 since 2026-12-31.

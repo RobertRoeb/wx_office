@@ -46,6 +46,7 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoUpdateTocPageNumbers] | sets the page numbers of a table of contents |
 /// | [WoRemoveTableOfContents] | removes a table of contents |
 /// | [WoResolveChanges] | accepts or rejects tracked changes |
+/// | [WoSetTracking] | switches the recording of changes on or off |
 ///
 /// Edits change only the runs and paragraphs they concern: text (`w:t`),
 /// runs (`w:r`) and paragraphs (`w:p`). Drawings, bookmarks, fields and
@@ -64,7 +65,7 @@ sealed class WoEdit {
 /// allow are refused.
 final class WoInsertText extends WoEdit {
   /// Creates the edit.
-  const WoInsertText(this.paragraph, this.offset, this.text);
+  const WoInsertText(this.paragraph, this.offset, this.text, {this.replaces = false});
 
   /// The paragraph.
   final WoParagraph paragraph;
@@ -74,6 +75,10 @@ final class WoInsertText extends WoEdit {
 
   /// The text.
   final String text;
+
+  /// Whether the text replaces what was just deleted there: with recorded
+  /// changes it then goes behind that, not before it.
+  final bool replaces;
 }
 
 /// Deletes the text from [start] to [end] (in either order).
@@ -294,6 +299,7 @@ extension on WoDocument {
         WoUpdateTocPageNumbers() => _updateTocPageNumbers(edit),
         WoRemoveTableOfContents() => _removeToc(edit),
         WoResolveChanges() => _resolveChanges(edit),
+        WoSetTracking() => _setTracking(edit),
       };
 
   // Lets [change] edit copies of the sibling nodes from [first] to [last]
@@ -348,6 +354,7 @@ extension on WoDocument {
     _checkText(edit.text);
     return _record(edit, p, p, (List<XmlElement> working) {
       _insertInto(working.first, edit.offset, edit.text, document: this);
+      _recorder?.insertRange(working.first, edit.offset, edit.offset + edit.text.length, behind: edit.replaces);
       return (working, (0, edit.offset), (0, edit.offset + edit.text.length));
     });
   }
@@ -374,6 +381,14 @@ extension on WoDocument {
     final int to = b.offset;
     return _record(edit, a.paragraph._element, b.paragraph._element, (List<XmlElement> working) {
       final XmlElement first = working.first;
+      if (_recorder case final _ChangeRecorder recorder) {
+        final XmlNode container = first.parent!;
+        recorder.deleteAcross(first, from, working.last, to);
+        return (<XmlElement>[
+          for (final XmlElement p in working)
+            if (identical(p.parent, container)) p,
+        ], (0, from), (0, from));
+      }
       if (working.length == 1) {
         _deleteIn(first, from, to);
         _removeEmptyComments(first, from);
@@ -446,6 +461,24 @@ extension on WoDocument {
     if (next == null && previous == null) {
       return _deleteText(WoDeleteText(a, (paragraph: b.paragraph, offset: _lengthOf(last))));
     }
+    if (_recorder case final _ChangeRecorder recorder) {
+      final XmlElement? before = previous ?? neighbour(from - 1, -1);
+      return _record(edit, before ?? first, next ?? last, (List<XmlElement> working) {
+        final XmlNode container = working.first.parent!;
+        final List<XmlNode> blocks = container.children.sublist(
+            container.children.indexOf(working.first) + (before == null ? 0 : 1),
+            container.children.indexOf(working.last) + (next == null ? 1 : 0));
+        blocks.forEach(recorder.deleteBlock);
+        for (final XmlNode block in blocks.reversed) {
+          if (_isW(block, 'p')) recorder.deleteMark(block as XmlElement);
+        }
+        final List<XmlElement> stay = <XmlElement>[
+          for (final XmlElement p in working)
+            if (identical(p.parent, container)) p,
+        ];
+        return (stay, (before == null ? 0 : 1, 0), (stay.length - 1, next == null ? _lengthOf(stay.last) : 0));
+      });
+    }
     return _record(edit, previous ?? first, next ?? last, (List<XmlElement> working) {
       final XmlElement stays = next == null ? working.first : working.last;
       final List<XmlNode> children = stays.parent!.children;
@@ -485,6 +518,8 @@ extension on WoDocument {
         _removeChildrenW(pPr, 'sectPr');
       }
       _splitContent(q, edit.offset, second);
+      // (what is tracked at the mark belongs to the second one)
+      _recorder == null ? _dropMarks(q) : _recorder!.insertMark(q);
       final XmlElement container = q.parent! as XmlElement;
       container.children.insert(container.children.indexOf(q) + 1, second);
       return (<XmlElement>[q, second], (0, edit.offset), (1, 0));
@@ -591,10 +626,12 @@ void _insertInto(XmlElement p, int offset, String text, {WoDocument? document}) 
     }
   }
   if (target == null) {
-    // no run: a new one with the formatting of the paragraph mark
+    // no run: a new one with the formatting of deleted text there, else of the
+    // paragraph mark
     final XmlElement run = _newW(p, 'r');
-    final XmlElement? markProperties = _childW(_childW(p, 'pPr') ?? p, 'rPr');
-    if (markProperties != null && _childW(p, 'pPr') != null) {
+    final XmlElement? deleted = _formattingOfDeleted(p);
+    final XmlElement? markProperties = _childW(deleted ?? _childW(p, 'pPr') ?? p, 'rPr');
+    if (markProperties != null) {
       final XmlElement rPr = markProperties.copy();
       // revision marks of the paragraph mark are not formatting of the text
       rPr.children.removeWhere((XmlNode n) =>

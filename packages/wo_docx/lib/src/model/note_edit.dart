@@ -141,6 +141,7 @@ extension on WoDocument {
             _newW(q, 'rPr')..children.add(_newW(q, 'rStyle', val: reference)),
             _newW(q, '${edit.kind.name}Reference')..attributes.add(_newAttrW(q, 'id', id)),
           ]);
+        _recorder?.insertRuns(<XmlElement>[run]);
         return (working, (0, edit.offset), (0, edit.offset + 1));
       },
           also: <WoChange>[added],

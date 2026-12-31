@@ -97,6 +97,14 @@ WoTextSelection woResolveChanges(WoHistory history, WoViewSelection selection, L
   return (anchor: caret, caret: caret);
 }
 
+/// Switches the recording of changes on or off, as one step of [history].
+/// Returns the same selection.
+WoTextSelection woSetTracking(WoHistory history, WoViewSelection selection, {required bool value}) {
+  final WoTextSelection now = woSelectionOf(selection);
+  history.transact(woTrMark('Track changes'), () => history.apply(WoSetTracking(value, caret: now.caret)), selection: now);
+  return now;
+}
+
 /// Who did [change] and when, for the user: "Deleted by Ada, 2026-03-04 05:06".
 String woDescribeChange(WoTrackedChange change) {
   final String what = switch (change.kind) {

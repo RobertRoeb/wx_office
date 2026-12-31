@@ -24,6 +24,11 @@ class WxOfficeStatusBar extends WxPanel {
     _page.bindButtonEvent((_) => registry.executeById('view.ask_for_page'), 5917);
     _words = WxStaticText(this, -1, '');
     _language = WxStaticText(this, -1, woTr('English (United States)'));
+    // while changes are recorded: a click ends that
+    _tracking = WxButton(this, 5919, woTr('Track changes: on'), style: wxBORDER_NONE | wxBU_EXACTFIT);
+    _tracking.setToolTip(woTr('Track changes'));
+    _tracking.bindButtonEvent((_) => registry.executeById('review.track_changes'), 5919);
+    _tracking.show(show: false);
     // where agents are possible: what they may do, a click changes it
     _agents = WxButton(this, 5918, '', style: wxBORDER_NONE | wxBU_EXACTFIT);
     _agents.setToolTip(woTr('AI agents'));
@@ -37,6 +42,7 @@ class WxOfficeStatusBar extends WxPanel {
     for (final WxStaticText text in <WxStaticText>[_words, _language]) {
       sizer.add(text, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 8);
     }
+    sizer.add(_tracking, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 8);
     sizer.add(_agents, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 8);
     sizer.add(_message, proportion: 1, flag: wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, border: 8);
     _slider = WxSlider(this, 5912, _sliderPosition(state.zoom), 0, 2 * _sliderMiddle, size: const WxSize(120, -1));
@@ -143,6 +149,7 @@ class WxOfficeStatusBar extends WxPanel {
   late final WxStaticText _language;
   late final WxStaticText _message;
   late final WxButton _agents;
+  late final WxButton _tracking;
   late final WxStaticText _zoom;
   late final WxSlider _slider;
   // The buttons with their command, icon and size of the icon.
@@ -205,6 +212,12 @@ class WxOfficeStatusBar extends WxPanel {
       _page.setLabel(page);
       _page.invalidateBestSize();
       if (_page.getBestSize().x != width) layout();
+    }
+    final bool tracking = registry.find('review.track_changes')?.isChecked ?? false;
+    if (tracking != _tracking.isShown()) {
+      _tracking.show(show: tracking);
+      _arrange(getSize().x);
+      layout();
     }
     _words.setLabel(woTr('{count} words', args: <String, String>{'count': '$_wordCount'}));
     _zoom.setLabel('${state.zoom} %');

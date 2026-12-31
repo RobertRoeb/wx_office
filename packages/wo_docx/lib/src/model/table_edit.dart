@@ -229,6 +229,7 @@ extension on WoDocument {
         _removeChildrenW(pPr, 'sectPr');
       }
       _splitContent(first, edit.offset, second);
+      _recorder?.insertMark(first);
       nodes.addAll(<XmlNode>[first, second]);
       parent.children.insert(start + 1, second);
     } else {
@@ -237,6 +238,7 @@ extension on WoDocument {
       if (previous != null && _isW(previous, 'tbl')) {
         final XmlElement between = _blankLike(after, after);
         nodes.add(between);
+        _recorder?.insertMark(between);
         parent.children.insert(start, between);
       }
       nodes.add(after);
@@ -268,6 +270,7 @@ extension on WoDocument {
         tc.children.add(_newW(tc, 'tcPr'));
         tc.children.add(_blankLike(model, tc));
       }
+      _recorder?.insertRow(tr);
     }
     _changed(parent);
     // Before Word 2013 the text of the cells is in line with the text
@@ -481,6 +484,7 @@ extension on WoDocument {
             _insertColumns(grid, range, rows.$1, limit, right: edit.action == WoTableAction.insertColumnsRight));
       case WoTableAction.deleteRows:
         if (rows.$1 == 0 && rows.$2 == range.rowCount - 1) return _deleteTable(edit, table, caret);
+        if (_deleteRecorded(edit, table, caret, rows) case final WoChange change) return change;
         return record((_TableGrid grid) {
           for (int r = rows.$1; r <= rows.$2; r++) {
             grid.table.children.remove(grid.rows[r].element);
@@ -546,7 +550,13 @@ extension on WoDocument {
           for (int r = range.firstRow; r <= range.lastRow; r++) {
             for (final _GridCell cell in grid.rows[r].cells) {
               if (cell.end <= range.firstColumn || cell.start > range.lastColumn) continue;
-              _clearCell(cell.element);
+              final _ChangeRecorder? recorder = _recorder;
+              final Iterable<XmlElement> paragraphs = _childrenW(cell.element, 'p');
+              if (recorder == null || paragraphs.isEmpty) {
+                _clearCell(cell.element);
+              } else {
+                recorder.deleteAcross(paragraphs.first, 0, paragraphs.last, _lengthOf(paragraphs.last));
+              }
               first ??= cell.element;
             }
           }
@@ -616,6 +626,9 @@ extension on WoDocument {
       table.children.insert(index++, tr);
     }
     grid.rows.insertAll(at, added);
+    for (final _GridRow row in added) {
+      _recorder?.insertRow(row.element);
+    }
     return added.first;
   }
 
@@ -745,7 +758,27 @@ extension on WoDocument {
   }
 
   // The table and nothing else; the caret goes to the paragraph after it.
+  // Marks the [rows] (from, to) of [table] as deleted, if changes are recorded;
+  // null if not, and for rows that the same person has inserted.
+  WoChange? _deleteRecorded(WoEdit edit, XmlElement table, WoTextPoint caret, (int, int) rows) {
+    final _ChangeRecorder? recorder = _recorder;
+    if (recorder == null ||
+        _TableGrid(table).rows.sublist(rows.$1, rows.$2 + 1).every((_GridRow r) => recorder.isMyRow(r.element))) {
+      return null;
+    }
+    return _recordTable(edit, table, caret, (XmlElement copy) {
+      final _TableGrid grid = _TableGrid(copy);
+      for (int r = rows.$1; r <= rows.$2; r++) {
+        recorder.deleteRow(grid.rows[r].element);
+      }
+      return _cellAtOrBefore(grid.rows[rows.$1], 0);
+    });
+  }
+
   WoChange _deleteTable(WoEdit edit, XmlElement table, WoTextPoint caret) {
+    if (_deleteRecorded(edit, table, caret, (0, _TableGrid(table).rows.length - 1)) case final WoChange change) {
+      return change;
+    }
     final XmlElement parent = table.parent! as XmlElement;
     final int start = parent.children.indexOf(table);
     XmlElement? paragraphIn(XmlNode node) => _isW(node, 'p')

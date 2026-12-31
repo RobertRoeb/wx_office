@@ -53,6 +53,7 @@ void main() {
         if (g.block case WoRibbonButtons(:final List<WoRibbonButton> buttons)) ...buttons.map((WoRibbonButton b) => b.command),
     };
     expect(ids, containsAll(<String>[
+      'review.track_changes',
       for (final String id in <String>['previous', 'next', 'accept', 'reject', 'accept_all', 'reject_all'])
         'review.$id${id.endsWith('all') ? '_changes' : '_change'}',
     ]));
@@ -140,6 +141,60 @@ void main() {
     run('accept_all_changes');
     expect(text(), 'The new text\nmore\nend');
     expect(_frame.document.document.hasTrackedChanges, isFalse);
+
+    // ---- Recording
+    final WoDocument typed = WoDocument.blank(bare: true)..clock = () => DateTime(2026, 12, 31, 10, 20);
+    typed.apply(WoInsertText(typed.paragraphs.first, 0, 'The old text'));
+    typed.apply(WoSplitParagraph(typed.paragraphs.first, 12));
+    typed.apply(WoInsertText(typed.paragraphs.last, 0, 'end'));
+    _frame.document.history.markSaved();
+    _frame.setDocument(WoDocumentSession.recovered(typed, 'typed'));
+    await tester.pump(const Duration(seconds: 1));
+    WoTextPoint at(int p, int o) => (paragraph: _frame.document.document.paragraphs.elementAt(p), offset: o);
+    void select(WoTextPoint a, WoTextPoint b) => _frame.select((anchor: a, caret: b));
+    Future<void> edit(String id, [Map<String, Object?> params = const <String, Object?>{}]) async {
+      _frame.commands.executeById('edit.$id', params);
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    (int, int) caret() {
+      final WoTextPoint p = _frame.selection!.caret;
+      return (_frame.document.document.paragraphs.toList().indexOf(p.paragraph), p.offset);
+    }
+
+    String changes() => <String>[
+          for (final WoTrackedChange c in _frame.document.document.trackedChanges) '${c.kind.name} ${c.text}',
+        ].join(', ');
+    bool checked(String id) => _frame.commands.find('review.$id')!.isChecked;
+
+    expect((checked('track_changes'), checked('show_changes')), (false, false));
+    run('track_changes');
+    expect((checked('track_changes'), checked('show_changes')), (true, true));
+    // typing over the selected word: the new one goes behind the old one
+    select(at(0, 4), at(0, 7));
+    await edit('insert_text', <String, Object?>{'text': 'n'});
+    await edit('insert_text', <String, Object?>{'text': 'ew'});
+    expect((text(), changes(), caret()), ('The new text\nend', 'deletion old, insertion new', (0, 7)));
+    expect(_frame.document.document.trackedChanges.first.author, woUserName);
+    const String marked = 'deletion old, insertion new, deletion \n';
+    // Delete at the end of a paragraph marks it and goes on in the next one
+    select(at(0, 12), at(0, 12));
+    await edit('delete_forward');
+    expect((text(), changes(), caret()), ('The new text\nend', marked, (1, 0)));
+    // Backspace goes back over it, and changes nothing
+    await edit('delete_backward');
+    expect((changes(), caret()), (marked, (0, 12)));
+    await edit('delete_forward');
+    expect((changes(), caret()), (marked, (1, 0)));
+    run('accept_all_changes');
+    expect(text(), 'The new textend');
+    // the switch is part of the document, so of undo
+    _frame.undo();
+    while (_frame.canUndo) {
+      _frame.undo();
+    }
+    expect((text(), checked('track_changes'), changes()), ('The old text\nend', false, ''));
+
     _frame.document.history.markSaved();
     await tester.pump(const Duration(seconds: 1));
     _frame.close(true);

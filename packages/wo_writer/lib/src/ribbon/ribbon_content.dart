@@ -532,6 +532,7 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
         WoRibbonGroup(
             woTrMark('Changes'),
             const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('review.track_changes'),
               WoRibbonButton('review.show_changes'),
               WoRibbonButton('review.previous_change'),
               WoRibbonButton('review.next_change'),

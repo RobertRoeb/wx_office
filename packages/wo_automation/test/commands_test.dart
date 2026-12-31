@@ -88,6 +88,16 @@ void main() {
     expect(document.text, 'Title\n\nb\nThe end');
   });
 
+  test('replacing with recorded changes', () async {
+    await fill();
+    document.apply(WoSetTracking(true, caret: (paragraph: document.paragraphs.first, offset: 0)));
+    final Json end = await call('doc.replace_text', <String, Object?>{'paragraph': id(1), 'start': 4, 'end': 8, 'text': 'very cold'});
+    expect(document.paragraphs.elementAt(1).text, 'The very cold lake');
+    expect(end['end'], <String, Object?>{'paragraph': id(1), 'offset': 13});
+    document.apply(WoResolveChanges.all((paragraph: document.paragraphs.first, offset: 0), accept: false));
+    expect(document.text, 'Title\nThe deep lake\nThe end');
+  });
+
   test('replace all, find and delete', () async {
     await fill();
     expect((await call('doc.replace_all', <String, Object?>{'text': 'the', 'replacement': 'a'}))['count'], 2);
@@ -230,51 +240,54 @@ void main() {
   // gives the text back, and the document can be saved and read.
   final Directory corpus = Directory('../../test/corpus');
   for (final File file in corpus.listSync(recursive: true).whereType<File>().where((File f) => f.path.endsWith('.docx'))) {
-    test('random edits: ${file.uri.pathSegments.last}', () async {
-      final WoDocument d;
-      try {
-        d = WoDocument.read(file.readAsBytesSync(), random: Random(2));
-      } on WoDocxException {
-        return; // (made to be refused)
-      }
-      open(d);
-      final Random random = Random(3);
-      final String before = document.text;
-      int done = 0;
-      await call('doc.read');
-      for (int i = 0; i < 40; i++) {
-        final int n = document.paragraphs.length;
-        final int at = random.nextInt(n);
-        final WoParagraph p = document.paragraphs.elementAt(at);
-        final String first = p.paraId!;
-        final String last = id(min(n - 1, at + random.nextInt(3)));
-        final int start = random.nextInt(p.text.length + 1);
-        final (String, Json) command = switch (random.nextInt(9)) {
-          0 => ('doc.insert_text', <String, Object?>{'paragraph': first, 'offset': start, 'text': 'new\ntext'}),
-          1 => ('doc.insert_paragraphs', <String, Object?>{'before': first, 'text': 'one\ntwo', 'style': 'Heading 2'}),
-          2 => ('doc.insert_paragraphs', <String, Object?>{'after': first, 'text': 'three'}),
-          3 => ('doc.replace_text', <String, Object?>{'paragraph': first, 'start': start, 'text': 'a\nb'}),
-          4 => ('doc.delete_paragraphs', <String, Object?>{'paragraph': first, 'endParagraph': last}),
-          5 => ('doc.delete_text', <String, Object?>{'paragraph': first, 'start': start, 'endParagraph': last}),
-          6 => ('doc.format_text', <String, Object?>{'paragraph': first, 'endParagraph': last, 'italic': true}),
-          7 => ('doc.set_list', <String, Object?>{'paragraph': first, 'endParagraph': last, 'kind': 'bullet', 'level': 3}),
-          _ => ('doc.insert_table', <String, Object?>{'after': first, 'cells': <Object?>[<Object?>['a', 'b']]}),
-        };
-        final WoCommandResult result = await registry.call(command.$1, command.$2, grant: WoGrant.edit);
-        // refused by the model, or by nothing else
-        if (result.isOk) {
-          done++;
-        } else {
-          expect(result.error, WoCommandError.failed);
-          expect(result.message, isNot(contains('Error')), reason: '${command.$1} ${command.$2}');
+    for (final bool track in <bool>[false, true]) {
+      test('random edits${track ? ' recorded' : ''}: ${file.uri.pathSegments.last}', () async {
+        final WoDocument d;
+        try {
+          d = WoDocument.read(file.readAsBytesSync(), random: Random(2));
+        } on WoDocxException {
+          return; // (made to be refused)
         }
-      }
-      expect(done, greaterThan(10));
-      expect(WoDocument.read(document.save()).text, document.text);
-      while (history.canUndo) {
-        history.undo();
-      }
-      expect(document.text, before);
-    });
+        open(d);
+        if (track) d.apply(WoSetTracking(true, caret: (paragraph: d.paragraphs.first, offset: 0)));
+        final Random random = Random(3);
+        final String before = document.text;
+        int done = 0;
+        await call('doc.read');
+        for (int i = 0; i < 40; i++) {
+          final int n = document.paragraphs.length;
+          final int at = random.nextInt(n);
+          final WoParagraph p = document.paragraphs.elementAt(at);
+          final String first = p.paraId!;
+          final String last = id(min(n - 1, at + random.nextInt(3)));
+          final int start = random.nextInt(p.text.length + 1);
+          final (String, Json) command = switch (random.nextInt(9)) {
+            0 => ('doc.insert_text', <String, Object?>{'paragraph': first, 'offset': start, 'text': 'new\ntext'}),
+            1 => ('doc.insert_paragraphs', <String, Object?>{'before': first, 'text': 'one\ntwo', 'style': 'Heading 2'}),
+            2 => ('doc.insert_paragraphs', <String, Object?>{'after': first, 'text': 'three'}),
+            3 => ('doc.replace_text', <String, Object?>{'paragraph': first, 'start': start, 'text': 'a\nb'}),
+            4 => ('doc.delete_paragraphs', <String, Object?>{'paragraph': first, 'endParagraph': last}),
+            5 => ('doc.delete_text', <String, Object?>{'paragraph': first, 'start': start, 'endParagraph': last}),
+            6 => ('doc.format_text', <String, Object?>{'paragraph': first, 'endParagraph': last, 'italic': true}),
+            7 => ('doc.set_list', <String, Object?>{'paragraph': first, 'endParagraph': last, 'kind': 'bullet', 'level': 3}),
+            _ => ('doc.insert_table', <String, Object?>{'after': first, 'cells': <Object?>[<Object?>['a', 'b']]}),
+          };
+          final WoCommandResult result = await registry.call(command.$1, command.$2, grant: WoGrant.edit);
+          // refused by the model, or by nothing else
+          if (result.isOk) {
+            done++;
+          } else {
+            expect(result.error, WoCommandError.failed);
+            expect(result.message, isNot(contains('Error')), reason: '${command.$1} ${command.$2}');
+          }
+        }
+        expect(done, greaterThan(10));
+        expect(WoDocument.read(document.save()).text, document.text);
+        while (history.canUndo) {
+          history.undo();
+        }
+        expect(document.text, before);
+      });
+    }
   }
 }
