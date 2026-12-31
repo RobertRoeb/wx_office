@@ -490,8 +490,27 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     });
   }
 
-  // The pictures that are open in the paint program.
+  // The pictures that are open in the paint or drawing program.
   final List<WoPictureEditing> _editedPictures = <WoPictureEditing>[];
+
+  @override
+  bool get canDraw => woEditDrawing != null;
+
+  @override
+  void insertDrawing() => _openPicture((void Function(void Function()) change, void Function(WoPictureEditing) onClosed) =>
+      WoPictureEditing.newDrawing(_session,
+          insert: _insertDrawing, change: change, onClosed: onClosed));
+
+  // Puts a new drawing where the caret is now; the text selected stays, it may be another than
+  // when the drawing was begun.
+  WoPictureReference _insertDrawing(WoImageData image) {
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null) throw FormatException(woTr('This cannot be edited yet.'));
+    final WoTextSelection after = woPasteFragment(
+        history, (map: selection.map, anchor: selection.caret, caret: selection.caret), WoFragment.picture(image),
+        label: woTrMark('Insert drawing'));
+    return WoPictureReference(_session.document, after.caret.paragraph, after.caret.offset - 1);
+  }
 
   @override
   bool get isPictureSelected => woEditImage != null && _document.selectedPicture != null;
@@ -501,26 +520,40 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     final WoTextPosition? at = _document.selectedPicture;
     if (at == null) return;
     for (final WoPictureEditing editing in _editedPictures) {
-      final WoTextPoint? place = editing.reference.find();
+      final WoTextPoint? place = editing.reference?.find();
       if (place != null && place.paragraph == at.paragraph && place.offset == at.offset) {
         editing.show();
         return;
       }
     }
-    final WoDocumentSession session = _session;
-    final Uint8List? bytes =
-        session.document.package.bytesOf(session.document.pictureAt(at.paragraph, at.offset)!.part);
+    final WoDocument document = _session.document;
+    final WoPicture picture = document.pictureAt(at.paragraph, at.offset)!;
+    final WoPictureReference reference = WoPictureReference(document, at.paragraph, at.offset);
+    final Uint8List? svg = canDraw && picture.svgPart != null ? document.package.bytesOf(picture.svgPart!) : null;
+    if (svg != null) {
+      _openPicture((void Function(void Function()) change, void Function(WoPictureEditing) onClosed) =>
+          WoPictureEditing.drawing(_session, reference, svg, change: change, onClosed: onClosed));
+      return;
+    }
+    final Uint8List? bytes = document.package.bytesOf(picture.part);
     final WoImageData? image = bytes == null ? null : WoImageData.read(bytes);
     if (image == null) {
       _refuse(woTr('Only PNG, JPEG, GIF and BMP images can be edited.'));
       return;
     }
-    final WoPictureEditing editing =
-        WoPictureEditing(session, WoPictureReference(session.document, at.paragraph, at.offset), image,
-            change: (void Function() change) {
+    _openPicture((void Function(void Function()) change, void Function(WoPictureEditing) onClosed) =>
+        WoPictureEditing(_session, reference, image, change: change, onClosed: onClosed));
+  }
+
+  // Opens what [make] makes in its program.
+  void _openPicture(
+      WoPictureEditing Function(void Function(void Function() change) change, void Function(WoPictureEditing) onClosed)
+          make) {
+    final WoDocumentSession session = _session;
+    final WoPictureEditing editing = make((void Function() change) {
       if (isBeingDeleted() || !identical(session, _session)) throw const WoImageGoneException();
       edit(change);
-    }, onClosed: (WoPictureEditing editing) {
+    }, (WoPictureEditing editing) {
       _editedPictures.remove(editing);
       if (isBeingDeleted()) return;
       raise();

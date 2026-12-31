@@ -115,6 +115,27 @@ final class WoImage {
     return WoImage._(width, height, Uint8List.fromList(rgba));
   }
 
+  /// The transparent image that was drawn once on white and once on black, for what can only draw
+  /// on something opaque. Only red, green and blue of [onWhite] and [onBlack] (four bytes per
+  /// pixel) count.
+  factory WoImage.fromTwoGrounds(int width, int height, Uint8List onWhite, Uint8List onBlack) {
+    if (onWhite.length != _byteCount(width, height) || onBlack.length != onWhite.length) {
+      throw WoImageException('$width × $height pixels need twice ${width * height * 4} bytes');
+    }
+    final Uint8List pixels = Uint8List(onWhite.length);
+    for (int i = 0; i < pixels.length; i += 4) {
+      // (the smoothed edges of texts may differ between the colours)
+      final int through = (onWhite[i] + onWhite[i + 1] + onWhite[i + 2] - onBlack[i] - onBlack[i + 1] - onBlack[i + 2]) ~/ 3;
+      final int alpha = 255 - through.clamp(0, 255);
+      if (alpha == 0) continue;
+      for (int c = i; c < i + 3; c++) {
+        pixels[c] = (onBlack[c] * 255 / alpha).round().clamp(0, 255);
+      }
+      pixels[i + 3] = alpha;
+    }
+    return WoImage._(width, height, pixels);
+  }
+
   /// Reads a PNG file; throws a [WoImageException] if it is none.
   factory WoImage.readPng(Uint8List bytes) {
     final img.Image? decoded;

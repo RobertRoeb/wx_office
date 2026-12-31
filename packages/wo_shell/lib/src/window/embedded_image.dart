@@ -1,24 +1,28 @@
-// Editing an image that is in a document of another program: what the program
-// with the document and the paint program know of each other.
+// Editing an image or a drawing that is in a document of another program: what the program
+// with the document and the paint or drawing program know of each other.
 
+import 'dart:async';
 import 'dart:typed_data';
 
-/// An image in a document, given to [woEditImage].
+/// An image in a document, given to [woEditImage], or a drawing, given to [woEditDrawing].
 abstract interface class WoEmbeddedImage {
   /// What is edited, for the title of the window ("Picture in letter.docx").
   String get name;
 
-  /// The image file as it is in the document: PNG, JPEG, GIF or BMP.
+  /// The image file as it is in the document: PNG, JPEG, GIF or BMP; for [woEditDrawing] SVG.
   Uint8List get bytes;
 
   /// How the document shows it: mirrored first, then turned clockwise by
   /// [quarterTurns] × 90°. It is edited as it is shown; [replace] gets it as
-  /// it was.
+  /// it was. A drawing is always edited as it was.
   ({int quarterTurns, bool flipHorizontal, bool flipVertical}) get shown;
 
-  /// Puts [file] (PNG or JPEG) into the document in place of the image.
-  /// Throws a [WoImageGoneException] if the picture is not there any more.
-  void replace(Uint8List file);
+  /// Puts [file] (PNG or JPEG; SVG for a drawing) into the document in place of the image; a new
+  /// drawing gets there with the first call. Fails with a [WoImageGoneException] if the picture is
+  /// not there any more.
+  ///
+  /// [picture] makes a PNG of a drawing, for documents and programs that cannot show it.
+  FutureOr<void> replace(Uint8List file, {Future<Uint8List> Function()? picture});
 
   /// The window in which it was edited has gone.
   void editorClosed();
@@ -47,3 +51,6 @@ abstract interface class WoImageEditor {
 /// Opens an image of a document in the paint program; set by the app, null if
 /// it has none. Completes with an error if the image cannot be read.
 Future<WoImageEditor> Function(WoEmbeddedImage image)? woEditImage;
+
+/// The same for an SVG drawing and the drawing program.
+Future<WoImageEditor> Function(WoEmbeddedImage drawing)? woEditDrawing;

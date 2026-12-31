@@ -17,7 +17,7 @@ Order of the work:
 1. ☑ M14.3: record tracked changes (done, 2026-12-31)
 2. ☑ M15: show and insert SVG drawings in Write (done, 2026-12-31)
 3. ☑ M16: curves and gradient fills in wxDart (2026-12-31); also required for wxDart 1.0
-4. ◐ M17: WxOffice Draw (M17.1 to M17.3, the program itself: done, 2026-12-31; M17.4, from Write, is open)
+4. ☑ M17: WxOffice Draw, also from Write (done, 2026-12-31)
 5. M18: show the shapes and text boxes of Word
 6. M19: WxOffice Present, on top of `wo_drawing`
 
@@ -3198,9 +3198,9 @@ Split into steps on 2026-12-23; the order may change.
       the paint program; after Undo in the document Save works again. Tried in
       Native on Windows by a program, in Flutter by `edit_picture_test.dart`.
     - Limits: a cropped picture is shown whole; one turned by another angle
-      than 90° is edited upright; EMF, WMF, SVG and TIFF cannot be edited; the paint
+      than 90° is edited upright; EMF, WMF and TIFF cannot be edited; the paint
       program still has only lines and rectangles, and no zoom.
-- ☐ Later the same for inserted drawings (vector graphics): M17.4.
+- ☑ The same for drawings (SVG): M17.4.
 
 ## M9b — Floating pictures ☑
 Goal: "Evaluate free floating images, how to attach image to either page or
@@ -3823,7 +3823,7 @@ PR, Native through `NATIVE_CHANGES.md`.
   does without dashes of any length and a transformation of gradients in wxDart
   (M17.2): it cuts the path into dashes, and transforms the context for the brush.
 
-## M17 — WxOffice Draw ◐
+## M17 — WxOffice Draw ☑
 An editor for SVG drawings, as Paint is for PNG; before Present (2026-12-31, by
 the user). One program: Write gets no drawing editor of its own, it opens Draw
 as it opens Paint for a picture (M9.7).
@@ -3898,8 +3898,26 @@ as it opens Paint for a picture (M9.7).
     the numbers of a transformation with four decimals, too few for small scales: the
     painter avoids them, wxDart should write more. Not tried with an agent outside
     of the tests, and not looked at on macOS, Linux and in Safari.
-- ☐ M17.4 From Write: Insert > Drawing, and a double click on a drawing; saving
-  writes SVG and PNG into the document, as one step that can be undone
+- ☑ M17.4 From Write: Insert > Drawing, and a double click on a drawing; saving
+  writes SVG and PNG into the document, as one step that can be undone (2026-12-31)
+  - Insert > Illustrations > Drawing (`insert.drawing`) opens Draw with an empty drawing of
+    480 × 320. It gets into the document with the first Save, where the caret is then; text
+    that is selected stays. Closed without saving, the document is as it was.
+  - A double click, or Edit picture, opens a picture that has an SVG in Draw, all others in
+    Paint as before. The window is as that of Paint (M9.7): Save, Save and close, Save as
+    writes a copy, New and Open are missing; closing the document closes it first.
+  - `woEditDrawing` of wo_shell, beside `woEditImage`; `WoEmbeddedImage.replace` can take time
+    now, as the PNG has to be drawn. Draw makes it, so that texts look as they did there (a
+    drawing with text is shown by its PNG): drawn once on white and once on black, from which
+    `WoImage.fromTwoGrounds` gets the transparency in all ports. Four times the size, at most
+    2000 pixels.
+  - `WoReplacePicture` writes the SVG of the new image; the picture grows with the size of the
+    drawing, not with the pixels of the PNG. A picture with an SVG alone gets its PNG.
+  - Tests: `svg_image_test.dart` of wo_docx, `image_test.dart` of wo_image,
+    `edit_drawing_test.dart` of the app. Checked in Native on Windows (by a program) and in Web
+    (Chromium, with the mouse).
+  - Limits: a turned or mirrored drawing is edited as it was drawn; a cropped one is shown
+    whole. Not tried: the document in Word, macOS, Linux, Safari, a phone.
 
 What Draw writes is what LunaSVG (wxDart Native), flutter_svg and the browsers
 have in common. Looked up on 2026-12-31 in the sources of LunaSVG 3.5.0 and

@@ -193,10 +193,18 @@ abstract interface class WoMainCommandHost {
   /// Asks for an image file and inserts it at the caret.
   void insertPictureFromFile();
 
+  /// Opens a new drawing in the drawing program (`woEditDrawing`); it gets to the caret when it is
+  /// saved there. Only if [canDraw].
+  void insertDrawing();
+
+  /// Whether there is a drawing program.
+  bool get canDraw;
+
   /// Whether a picture alone is selected that [editPicture] can open.
   bool get isPictureSelected;
 
-  /// Opens the image of the selected picture in the paint program, which puts
+  /// Opens the image of the selected picture in the paint program, or its SVG drawing in the
+  /// drawing program, which puts
   /// it back when it is saved.
   void editPicture();
 
@@ -1099,6 +1107,13 @@ class _MainCommandFactory {
             codec: const WoStringParamCodec('source', description: 'file; url is not implemented yet'),
             execute: (String source) =>
                 source == 'file' ? host.insertPictureFromFile() : _notImplemented(woTrMark('Picture'))),
+        WoSimpleCommand(
+            id: 'insert.drawing',
+            use: WoCommandUse.user,
+            label: woTrMark('Drawing'),
+            icon: 'draw.drawing',
+            execute: host.insertDrawing,
+            isEnabled: () => host.canDraw),
         WoSimpleCommand(
             id: 'picture.edit',
             use: WoCommandUse.user,

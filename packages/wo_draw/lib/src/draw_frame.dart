@@ -1,6 +1,7 @@
 // The main window of the drawing program: one drawing at a time.
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:wo_automation/drawing.dart';
@@ -33,11 +34,18 @@ class WoDrawingSession {
   WoDrawingSession.recovered(WoDrawing drawing, String recoveredName)
       : this._(null, drawing, null, recoveredName: recoveredName);
 
-  WoDrawingSession._(this.number, WoDrawing drawing, this.file, {this.recoveredName})
+  /// The drawing of a document, which is saved into that.
+  WoDrawingSession.embedded(WoDrawing drawing, WoEmbeddedImage embedded)
+      : this._(null, drawing, null, embedded: embedded);
+
+  WoDrawingSession._(this.number, WoDrawing drawing, this.file, {this.recoveredName, this.embedded})
       : history = WoDrawingHistory(drawing) {
     // (no state of the history is saved)
     if (recoveredName != null) history.markSaved(-1);
   }
+
+  /// The place in a document that the drawing is for, else null.
+  final WoEmbeddedImage? embedded;
 
   /// The name of a recovered drawing until it is saved, else null.
   final String? recoveredName;
@@ -59,16 +67,17 @@ class WoDrawingSession {
 
   /// The file name, or "Drawing 1" for a new drawing.
   String get name =>
-      file?.name ?? recoveredName ?? woTr('Drawing {number}', args: <String, String>{'number': '$number'});
+      embedded?.name ?? file?.name ?? recoveredName ?? woTr('Drawing {number}', args: <String, String>{'number': '$number'});
 
   /// The name proposed when the drawing is saved under a new name.
-  String get fileName => file?.name ?? (name.toLowerCase().endsWith('.svg') ? name : '$name.svg');
+  String get fileName =>
+      embedded != null ? '${woTr('Drawing')}.svg' : file?.name ?? (name.toLowerCase().endsWith('.svg') ? name : '$name.svg');
 
   /// Whether it has changes that are not saved.
   bool get isModified => history.isModified;
 
   /// Whether this is a new drawing that was neither saved nor changed.
-  bool get isUntouchedNew => file == null && !isModified;
+  bool get isUntouchedNew => file == null && embedded == null && !isModified;
 }
 
 /// The window of the drawing program: ribbon (File opens the backstage with
@@ -80,9 +89,12 @@ class WoDrawingSession {
 /// (the query `app=draw` makes the app start with a drawing), in place of
 /// the drawing in wxDart Flutter. When the last document window is closed, the start
 /// page comes back.
+///
+/// With a drawing of a document ([openEmbedded]) Save puts it there, Save as writes a copy, and
+/// New and Open are missing.
 class WxDrawFrame extends WxFrame
     with WoWindowGone
-    implements WoDrawCommandHost, WoDrawingHost, WoDrawingFileHost, WoAgentDrawingWindow {
+    implements WoDrawCommandHost, WoImageEditor, WoDrawingHost, WoDrawingFileHost, WoAgentDrawingWindow {
   /// Creates a window with a new drawing of [width] × [height] units, which are pixels at 100 %.
   WxDrawFrame({int width = defaultWidth, int height = defaultHeight})
       : this.withSession(WoDrawingSession.blank(width.toDouble(), height.toDouble()));
@@ -98,7 +110,7 @@ class WxDrawFrame extends WxFrame
       ..addAll(woDrawingFileCommands(this));
     _view = WxDrawView(this, state, onPosition: _showPosition, onSelection: _onSelection, onText: _askForText);
     // the ribbon after the view, so that the backstage is above it
-    _ribbon = WxMainRibbon(this, commands, woDrawRibbonTabs(state),
+    _ribbon = WxMainRibbon(this, commands, woDrawRibbonTabs(state, isEmbedded: isEmbedded),
         onError: showMessage, onClicked: (String command) => _view.setFocus());
     _buildBackstage();
     final WxPanel status = WxPanel(this, -1);
@@ -163,6 +175,9 @@ class WxDrawFrame extends WxFrame
 
   @override
   WoDrawingHistory get history => _session.history;
+
+  @override
+  bool get isEmbedded => _session.embedded != null;
 
   @override
   List<WoDrawingElement> get selection => _view.selection;
@@ -537,18 +552,36 @@ class WxDrawFrame extends WxFrame
   Map<String, Object?> get drawingInfo => <String, Object?>{
         'name': _session.name,
         if (_session.file case final WxFileStoreFile file) 'location': '${file.store.getName()}${file.path}',
+        if (isEmbedded) 'inDocument': true,
       };
 
   @override
   Future<Uint8List> renderDrawing(double zoom) async {
-    final WxImage? image = await (await _view.picture(zoom)).convertToImage();
-    if (image == null) throw const WoCommandException('the drawing cannot be shown', WoCommandError.failed);
+    final WxImage image = await _imageOf(zoom);
     // (what is drawn on white is opaque, but wxDart Native leaves the alpha of the bitmap at 0)
     final Uint8List rgba = Uint8List.fromList(image.getRGBA());
     for (int i = 3; i < rgba.length; i += 4) {
       rgba[i] = 255;
     }
     return WoImage.fromRgba(image.getWidth(), image.getHeight(), rgba).writePng();
+  }
+
+  Future<WxImage> _imageOf(double zoom, {WxColour? background, WoDrawing? drawing}) async =>
+      await (await _view.picture(zoom, background: background, of: drawing)).convertToImage() ??
+      (throw const WoCommandException('the drawing cannot be shown', WoCommandError.failed));
+
+  // The drawing in the SVG [file] as a PNG for a document: transparent where nothing is drawn, sharp when printed
+  // but not huge.
+  Future<Uint8List> _transparentPng(Uint8List file) async {
+    // (the one shown may be changed meanwhile)
+    final WoDrawing drawing = WoDrawing.read(file)!;
+    final double zoom = math.min(4, 2000 / math.max(drawing.width, drawing.height));
+    // (not all ports have transparent bitmaps to draw on: what differs between white and black
+    // tells how much is seen through)
+    final WxImage white = await _imageOf(zoom, drawing: drawing);
+    final WxImage black = await _imageOf(zoom, background: wxBLACK, drawing: drawing);
+    return WoImage.fromTwoGrounds(white.getWidth(), white.getHeight(), white.getRGBA(), black.getRGBA())
+        .writePng();
   }
 
   @override
@@ -701,9 +734,9 @@ class WxDrawFrame extends WxFrame
     backstage.addItem(backId, woTr('Back'), icon: wxArtBitmap('file.back', 24));
     bindRibbonBackstageItemClickedEvent((_) {}, backId);
     backstage.addSeparator();
-    final List<String> shown = _backstageCommands;
+    final List<String> shown = isEmbedded ? _embeddedCommands : _backstageCommands;
     for (final String command in shown) {
-      if (command == 'file.save' || command == 'file.close') backstage.addSeparator();
+      if (command == 'file.save' && !isEmbedded || command == 'file.close') backstage.addSeparator();
       addCommand(command,
           page: switch (command) {
             'file.new' => newList,
@@ -735,6 +768,7 @@ class WxDrawFrame extends WxFrame
     'file.export_pdf',
     'file.close',
   ];
+  static const List<String> _embeddedCommands = <String>['file.save', 'file.save_as', 'file.export_pdf', 'file.close'];
 
   // ---- New, open, close ----
 
@@ -831,8 +865,48 @@ class WxDrawFrame extends WxFrame
     await session.backup.takeOver(recovered);
   }
 
+  /// Shows the drawing of a document in a new window; completes with an error if
+  /// it cannot be read.
+  static Future<WoImageEditor> openEmbedded(WoEmbeddedImage embedded) async {
+    final WoDrawing drawing =
+        WoDrawing.read(embedded.bytes) ?? (throw FormatException(woTr('This is not an SVG drawing.')));
+    return WxDrawFrame.withSession(WoDrawingSession.embedded(drawing, embedded))..show();
+  }
+
   @override
   void closeDrawing() => close();
+
+  @override
+  void saveAndClose() {
+    _save().then((bool saved) {
+      if (saved && !isBeingDeleted()) close();
+    });
+  }
+
+  // ---- WoImageEditor ----
+
+  @override
+  void showEditor() {
+    raise();
+    _view.setFocus();
+  }
+
+  // to be called when the window goes
+  final List<void Function()> _whenClosed = <void Function()>[];
+
+  @override
+  void finish(void Function() then) {
+    // (asked again while the question whether to save is shown)
+    if (_whenClosed.isEmpty) _whenClosed.add(then);
+    showEditor();
+    close();
+  }
+
+  // The user cancelled the question whether to save, or saving failed.
+  void _staysOpen() {
+    _whenClosed.clear();
+    woQuitCancelled();
+  }
 
   // ---- Saving ----
 
@@ -847,6 +921,8 @@ class WxDrawFrame extends WxFrame
   Future<bool> _save({bool askForFile = false}) async {
     final WoDrawingSession session = _session;
     _view.finish();
+    final WoEmbeddedImage? embedded = session.embedded;
+    if (embedded != null && !askForFile) return _writeEmbedded(session, embedded);
     final WxFileStoreFile? known = askForFile ? null : session.file;
     if (known != null) {
       return _write(session, known);
@@ -854,6 +930,36 @@ class WxDrawFrame extends WxFrame
     final WxFileStoreFile? file =
         await _chooseFile(woTr('Save drawing'), name: session.fileName, wildcard: _wildcard, extension: '.svg');
     return file != null && await _write(session, file, newFile: true);
+  }
+
+  // Puts the drawing into its document, one time after the other: it takes a moment, and a new
+  // drawing must not get there twice.
+  Future<bool> _writeEmbedded(WoDrawingSession session, WoEmbeddedImage embedded) =>
+      _writing = _writing.then((_) => _putIntoDocument(session, embedded));
+
+  Future<bool> _writing = Future<bool>.value(true);
+
+  Future<bool> _putIntoDocument(WoDrawingSession session, WoEmbeddedImage embedded) async {
+    if (!session.isModified) return true;
+    final int savePoint = session.history.savePoint;
+    try {
+      final Uint8List file = session.history.drawing.writeBytes();
+      await embedded.replace(file, picture: () => _transparentPng(file));
+    } on WoImageGoneException {
+      if (isBeingDeleted()) return false;
+      _showError(woTr('The drawing is not in the document any more.'),
+          woTr('With Save as you can keep the drawing in a file.'));
+      return false;
+    } on Object catch (e) {
+      if (isBeingDeleted()) return false;
+      _showError(woTr('{name} could not be saved.', args: <String, String>{'name': session.name}), e);
+      return false;
+    }
+    session.history.markSaved(savePoint);
+    if (isBeingDeleted()) return true;
+    _showTitle();
+    showMessage(woTr('The drawing in the document has been changed.'));
+    return true;
   }
 
   // The file to be written, with [extension]; null if the user chooses none.
@@ -923,6 +1029,8 @@ class WxDrawFrame extends WxFrame
     final int savePoint = session.history.savePoint;
     await file.write(session.history.drawing.writeBytes());
     if (newFile) unawaited(woRecentFiles.add(file));
+    // (of a drawing in a document the file is a copy)
+    if (session.embedded != null) return;
     if (newFile) session.file = file;
     session.history.markSaved(savePoint);
   }
@@ -960,13 +1068,13 @@ class WxDrawFrame extends WxFrame
           if (saved) {
             then();
           } else {
-            woQuitCancelled();
+            _staysOpen();
           }
         });
       } else if (ret == wxID_NO) {
         then();
       } else {
-        woQuitCancelled();
+        _staysOpen();
       }
     });
   }
@@ -1021,6 +1129,11 @@ class WxDrawFrame extends WxFrame
     woAgentGate?.removeListener(_showAgentState);
     woDocumentWindowClosed(this);
     destroy();
+    _session.embedded?.editorClosed();
+    // after the events of this window
+    for (final void Function() then in _whenClosed) {
+      Timer.run(then);
+    }
   }
 
   // ---- Keyboard ----

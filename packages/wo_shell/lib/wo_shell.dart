@@ -14,7 +14,7 @@
 /// | ribbon | [WoRibbonTab] and the other parts of a ribbon as data, [WxMainRibbon] |
 /// | icons | [wxArtBitmap]: the SVG icons of `art/` (`icons.g.dart`, made by `tool/gen_icons.dart`) |
 /// | windows | [WoWindowModel] (one or several document windows), [WoAppKind], [WxStartFrame], [WxWelcomePanel], [WxSettingsPage] |
-/// | images in documents | [woEditImage]: a [WoEmbeddedImage] is edited in the paint program ([WoImageEditor]) |
+/// | images in documents | [woEditImage], [woEditDrawing]: a [WoEmbeddedImage] is edited in the paint or drawing program ([WoImageEditor]) |
 /// | files for programs | [woFileAt], [woIsAllowed], [woFileToWrite], [woReadFileFor]: files by their path, in the folders the user allows |
 /// | recovery | [WoBackup] of documents with unsaved changes, [woOfferRecovered] after a crash |
 /// | recent | [woRecentFiles]: the documents opened last, [WxRecentList] shows them |

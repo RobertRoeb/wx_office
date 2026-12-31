@@ -79,7 +79,7 @@ characters).
 |-----------------|----------|
 | Pages           | Blank page, Breaks ▾ |
 | Tables          | Table ▾ (sizes, Insert table …) |
-| Illustrations   | Picture ▾, Edit picture, Shape ▾, SmartArt ▾, Chart ▾ |
+| Illustrations   | Picture ▾, Drawing (opens WxOffice Draw), Edit picture, Shape ▾, SmartArt ▾, Chart ▾ |
 | Comments, links | Comment *(disabled)*, Smart Picker (Nextcloud specific, left out), Link |
 | Header & footer | Header & footer ▾, Page number ▾ |
 | Text            | Text box ▾, Text Art ▾, Drop cap ▾ *(disabled)*, Date & time, Text from file ▾, Field |

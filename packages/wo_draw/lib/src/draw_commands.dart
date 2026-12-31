@@ -19,6 +19,9 @@ abstract interface class WoDrawCommandHost {
   /// The selected elements.
   List<WoDrawingElement> get selection;
 
+  /// Whether the drawing belongs to a document, where Save puts it.
+  bool get isEmbedded;
+
   /// File commands, as in the word processor.
   void newDrawing();
   void openDrawing();
@@ -31,6 +34,9 @@ abstract interface class WoDrawCommandHost {
   void openRecent(String path);
   void saveDrawing();
   void saveDrawingAs();
+
+  /// Saves the drawing into its document and closes the window.
+  void saveAndClose();
   void closeDrawing();
 
   /// Undoes what is being drawn, or the last step.
@@ -100,6 +106,7 @@ abstract interface class WoDrawCommandHost {
 /// | Id | Does |
 /// | --- | --- |
 /// | `file.new`, `file.open`, `file.save`, `file.save_as`, `file.close` | the file (SVG) |
+/// | `file.save_and_close` | puts the drawing into its document and goes back there |
 /// | `file.open_in_tab`, `file.open_recent` | open a drawing in a new browser tab, or one of the last |
 /// | `file.export_pdf` | writes the drawing as PDF |
 /// | `file.agents_off`, `file.agents_read`, `file.agents_edit` | what AI agents may do in this window |
@@ -193,19 +200,30 @@ List<WoCommand<Object>> woCreateDrawCommands(WoDrawCommandHost host) {
       : woDrawZoomSteps.lastWhere((int z) => z < state.zoom, orElse: () => woDrawZoomSteps.first);
 
   return <WoCommand<Object>>[
-    user('file.new', woTrMark('New drawing'), host.newDrawing, shortcut: const WoShortcut('N', primary: true)),
-    user('file.open', woTrMark('Open'), host.openDrawing, shortcut: const WoShortcut('O', primary: true)),
-    user('file.open_in_tab', woTrMark('Open in a new tab'), host.openInNewTab, icon: 'file.open'),
+    user('file.new', woTrMark('New drawing'), host.newDrawing,
+        shortcut: const WoShortcut('N', primary: true), isEnabled: () => !host.isEmbedded),
+    user('file.open', woTrMark('Open'), host.openDrawing,
+        shortcut: const WoShortcut('O', primary: true), isEnabled: () => !host.isEmbedded),
+    user('file.open_in_tab', woTrMark('Open in a new tab'), host.openInNewTab,
+        icon: 'file.open', isEnabled: () => !host.isEmbedded),
     WoCommand<String>(
         id: 'file.open_recent',
         use: WoCommandUse.user,
         label: woTrMark('Open recent'),
         icon: 'file.recent',
         codec: const WoStringParamCodec('path'),
-        execute: host.openRecent),
+        execute: host.openRecent,
+        isEnabled: () => !host.isEmbedded),
     user('file.save', woTrMark('Save'), host.saveDrawing, shortcut: const WoShortcut('S', primary: true)),
     user('file.save_as', woTrMark('Save as'), host.saveDrawingAs,
         shortcut: const WoShortcut('S', primary: true, shift: true)),
+    WoSimpleCommand(
+        id: 'file.save_and_close',
+        use: WoCommandUse.user,
+        label: woTrMark('Save and close'),
+        icon: 'file.save',
+        execute: host.saveAndClose,
+        isEnabled: () => host.isEmbedded),
     user('file.export_pdf', woTrMark('Export as PDF'), host.exportPdf, icon: 'file.export'),
     // (for the user alone: an agent must not give itself more rights)
     for (final (String id, String label, WoAccess? access) in <(String, String, WoAccess?)>[
@@ -469,7 +487,7 @@ const List<String> _fonts = <String>[
 const List<String> _fontSizes = <String>['8', '10', '12', '14', '16', '18', '24', '32', '48', '64', '96', '128'];
 
 /// The ribbon of a drawing window.
-List<WoRibbonTab> woDrawRibbonTabs(WoDrawState state) {
+List<WoRibbonTab> woDrawRibbonTabs(WoDrawState state, {bool isEmbedded = false}) {
   Map<String, Object?>? Function(String) number(String name) => (String text) {
         final double? value = woTypedNumber(text);
         return value == null ? null : <String, Object?>{name: value};
@@ -495,6 +513,10 @@ List<WoRibbonTab> woDrawRibbonTabs(WoDrawState state) {
 
   return <WoRibbonTab>[
     WoRibbonTab(woTrMark('Home'), <WoRibbonGroup>[
+      if (isEmbedded)
+        WoRibbonGroup(
+            woTrMark('Document'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('file.save_and_close')]),
+            icon: 'file.save'),
       WoRibbonGroup(
           woTrMark('Clipboard'),
           const WoRibbonTools(<List<WoRibbonButton>>[

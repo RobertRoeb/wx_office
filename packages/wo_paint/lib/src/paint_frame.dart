@@ -781,7 +781,7 @@ class WxPaintFrame extends WxFrame
 
   // Puts the image into its document: a JPEG image as JPEG (as PNG a photo
   // would be many times as large), all others as PNG.
-  bool _writeEmbedded(WoImageSession session, WoEmbeddedImage embedded) {
+  Future<bool> _writeEmbedded(WoImageSession session, WoEmbeddedImage embedded) async {
     if (!session.isModified) return true;
     final int savePoint = session.history.savePoint;
     final ({int quarterTurns, bool flipHorizontal, bool flipVertical}) shown = embedded.shown;
@@ -792,7 +792,7 @@ class WxPaintFrame extends WxFrame
         image = image.mirrored(horizontal: shown.flipHorizontal, vertical: shown.flipVertical);
       }
       final bool isJpeg = embedded.bytes[0] == 0xFF && embedded.bytes[1] == 0xD8;
-      embedded.replace(isJpeg ? image.writeJpeg() : image.writePng());
+      await embedded.replace(isJpeg ? image.writeJpeg() : image.writePng());
     } on WoImageGoneException {
       _showError(woTr('The picture is not in the document any more.'),
           woTr('With Save as you can keep the image in a file.'));

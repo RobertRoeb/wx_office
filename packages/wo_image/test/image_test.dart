@@ -358,6 +358,16 @@ void main() {
     expect(fromPalette.pixel(1, 0), blue);
   });
 
+  test('drawn on white and on black', () {
+    Uint8List rgba(List<int> grey) =>
+        Uint8List.fromList(<int>[for (final int g in grey) ...<int>[g, g, g, 0]]);
+    // nothing, black, white, half of grey 100
+    final WoImage image = WoImage.fromTwoGrounds(4, 1, rgba(<int>[255, 0, 255, 178]), rgba(<int>[0, 0, 255, 50]));
+    expect(image.pixels.sublist(0, 12), <int>[0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255]);
+    expect((image.pixels[12], image.pixels[15]), (100, 127));
+    expect(() => WoImage.fromTwoGrounds(2, 1, Uint8List(8), Uint8List(4)), throwsA(isA<WoImageException>()));
+  });
+
   test('copyRect and paste', () {
     final WoImage image = WoImage(4, 4);
     image.fill(const WoImageRect(1, 1, 2, 2), red);

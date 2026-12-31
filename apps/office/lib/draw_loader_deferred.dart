@@ -32,6 +32,9 @@ WxFrame woNewDrawFrame([(int, int)? size]) =>
 /// See `WxDrawFrame.openFile`; the drawing program must have been loaded.
 Future<void> woOpenDrawFile(WxFileStoreFile file) => draw.WxDrawFrame.openFile(file);
 
+/// See `WxDrawFrame.openEmbedded`; the drawing program must have been loaded.
+Future<WoImageEditor> woOpenEmbeddedDrawing(WoEmbeddedImage drawing) => draw.WxDrawFrame.openEmbedded(drawing);
+
 /// See `WxDrawFrame.openRecovered`; the drawing program must have been loaded.
 Future<void> woOpenRecoveredDraw(WoRecovered document) => draw.WxDrawFrame.openRecovered(document);
 

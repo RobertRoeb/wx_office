@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wo_docx/wo_docx.dart';
+import 'package:xml/xml.dart';
 
 const String _svg = 'http://www.w3.org/2000/svg';
 const String _ns = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
@@ -145,6 +146,51 @@ void main() {
         ..undo();
       final WoDocument without = WoDocument.read(d.save());
       expect(without.package.partNames.where((String n) => n.startsWith('word/media/')), isEmpty);
+    });
+
+    test('replaced: both files, the size as the drawings say', () {
+      final Uint8List larger = utf8.encode('<svg $_ns viewBox="0 0 192 48"><path d="M0 0h99"/></svg>');
+      final WoImageData other = WoImageData.fromPixels(12, 3, Uint8List(144)).withSvg(WoSvgImage.read(larger)!);
+      final WoHistory history = WoHistory(WoDocument.blank());
+      final WoDocument d = history.document;
+      history.apply(WoInsertFragment(d.paragraphs.first, 0, WoFragment.picture(image())));
+      final WoPictureReference reference = WoPictureReference(d, d.paragraphs.first, 0);
+      void check(WoDocument d, Uint8List svg, (int, int) size) {
+        final WoObject o = d.objectAt(d.paragraphs.first, 0)!;
+        expect(d.package.bytesOf(o.picture!.svgPart!), svg);
+        expect((o.width, o.height), size);
+      }
+
+      reference.replace(history.apply, other);
+      check(WoDocument.read(d.save()), larger, (2880, 720));
+      expect(d.package.bytesOf(first(d).part), other.bytes);
+      history.undo();
+      check(d, file, (1440, 720));
+      history.redo();
+      check(d, larger, (2880, 720));
+      // an image in its place: no drawing any more
+      reference.replace(history.apply, WoImageData.fromPixels(12, 3, Uint8List(144)));
+      expect(first(d).svgPart, isNull);
+      // a drawing that has no image beside it
+      for (final bool isNamed in <bool>[true, false]) {
+        history.undo();
+        final XmlElement blip = d.package
+            .xmlOf(d.mainPart)
+            .descendantElements
+            .firstWhere((XmlElement e) => e.name.local == 'blip');
+        final XmlAttribute embed = blip.attributes.firstWhere((XmlAttribute a) => a.name.local == 'embed');
+        if (!isNamed) {
+          blip.attributes.remove(embed);
+        } else {
+          final XmlElement svg = blip.descendantElements.firstWhere((XmlElement e) => e.name.local == 'svgBlip');
+          embed.value = svg.attributes.firstWhere((XmlAttribute a) => a.name.local == 'embed').value;
+        }
+        expect(first(d).part, first(d).svgPart);
+        history.apply(WoReplacePicture(d.paragraphs.first, 0, image()));
+        final WoDocument saved = WoDocument.read(d.save());
+        check(saved, file, (1440, 720));
+        expect(first(saved).part, endsWith('.png'));
+      }
     });
 
     test('copying keeps the drawing, also alone', () {

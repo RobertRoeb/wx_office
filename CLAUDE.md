@@ -38,7 +38,7 @@ wxDart itself, in all three ports.
   The app registers the programs in `woAppKinds` of wo_shell (start page; the writer's New page
   offers the other programs, except in the single-window model)
 - `packages/wo_draw/` — the drawing program (wxDart): `WxDrawFrame` (window, backstage, files,
-  `WoDrawingSession`), `WxDrawView` (selects, moves, resizes, turns and draws with the mouse), `WxDrawingPainter`
+  `WoDrawingSession`; also the editor of a drawing in a document, `woEditDrawing` of wo_shell), `WxDrawView` (selects, moves, resizes, turns and draws with the mouse), `WxDrawingPainter`
   (draws the items of a `WoDrawing`, measures its texts), `WxGradientDialog`, `woExportDrawingPdf` (`pdf_export.dart`), commands and ribbon (`draw_commands.dart`), `WoDrawState`
 - `apps/office/` — the one program (`lib/main.dart`, `WxOfficeApp`) with the platform folders;
   `lib/assets/` (bundled fonts with licences; `hyphen` is a copy of `packages/wo_hyphen/data`,

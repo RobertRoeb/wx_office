@@ -7,7 +7,9 @@ part of '../../wo_docx.dart';
 /// image. The picture keeps its size, its place, and how it is turned,
 /// mirrored and cropped. An image with another number of pixels (a part was cut
 /// off) makes it smaller or larger to the same degree. An SVG drawing of it is
-/// left out: it would not show the new image. Other pictures with the same image keep theirs.
+/// replaced by that of [image] ([WoImageData.svg]), and left out if there is none: it would not
+/// show the new image. Between two drawings their size counts, not the pixels of the images beside
+/// them. Other pictures with the same image keep theirs.
 /// Refused ([WoDocxException]) if there is no picture.
 ///
 /// ```dart
@@ -75,21 +77,35 @@ extension WoPictures on WoDocument {
     }
   }
 
+  // Width and height of the image in [part], or [asDrawing] those of the drawing in [svgPart] if
+  // there is one; null if it cannot be read.
+  (double, double)? _sizeOf(String part, String? svgPart, {required bool asDrawing}) {
+    final Uint8List? svg = svgPart == null ? null : package.bytesOf(svgPart);
+    final WoSvgImage? drawing = svg != null && (asDrawing || svgPart == part) ? WoSvgImage.read(svg) : null;
+    if (drawing != null) return (drawing.width, drawing.height);
+    final Uint8List? bytes = package.bytesOf(part);
+    final WoImageData? image = bytes == null ? null : WoImageData.read(bytes);
+    if (image == null) return null;
+    final double scale = asDrawing ? 96 / image.dpi : 1;
+    return (image.width * scale, image.height * scale);
+  }
+
   WoChange _replacePicture(WoReplacePicture edit) {
     final XmlElement p = edit.paragraph._element;
     final WoPicture? picture = pictureAt(edit.paragraph, edit.offset);
     if (picture == null) throw const WoDocxException('there is no picture');
     final String part = _partOf(p);
-    final String id = _imageRelationship(part, edit.image);
+    final XmlElement blipNow = XmlDocument.parse(_blip(part, edit.image)).rootElement;
+    final String id = _attribute(blipNow, 'embed', woNsR)!.value;
     // the ids of the image shown until now
     final Set<String> old = <String>{
       for (final WoRelationship r in package.relationshipsOf(part))
-        if (!r.isExternal && r.targetPart == picture.part) r.id,
+        if (!r.isExternal && (r.targetPart == picture.part || r.targetPart == picture.svgPart)) r.id,
     };
-    final Uint8List? bytes = package.bytesOf(picture.part);
-    final WoImageData? before = bytes == null ? null : WoImageData.read(bytes);
-    final double wider = before == null ? 1 : edit.image.width / before.width;
-    final double higher = before == null ? 1 : edit.image.height / before.height;
+    final (double, double)? before = _sizeOf(picture.part, picture.svgPart, asDrawing: edit.image.svg != null);
+    final WoSvgImage? drawing = edit.image.svg == null ? null : WoSvgImage.read(edit.image.svg!);
+    final double wider = before == null ? 1 : (drawing?.width ?? edit.image.width) / before.$1;
+    final double higher = before == null ? 1 : (drawing?.height ?? edit.image.height) / before.$2;
     return _record(edit, p, p, (List<XmlElement> working) {
       final XmlElement object = _objectAt(working.first, edit.offset)!;
       if (wider != 1 || higher != 1) _scale(object, wider, higher);
@@ -97,13 +113,29 @@ extension WoPictures on WoDocument {
         final bool blip = e.name.local == 'blip' && e.name.namespaceUri == _woNsA;
         if (!blip && !(e.name.local == 'imagedata' && e.name.namespaceUri == _nsVml)) continue;
         final XmlAttribute? shown = _attribute(e, blip ? 'embed' : 'id', woNsR);
-        if (shown == null || !old.contains(shown.value)) continue;
-        shown.value = id;
+        if (shown == null) {
+          // (a drawing without an image beside it)
+          final bool isDrawing = blip &&
+              e.descendantElements.any((XmlElement s) =>
+                  s.name.local == 'svgBlip' && old.contains(_attribute(s, 'embed', woNsR)?.value));
+          if (!isDrawing) continue;
+          e.attributes.add(_attribute(blipNow, 'embed', woNsR)!.copy());
+        } else {
+          if (!old.contains(shown.value)) continue;
+          shown.value = id;
+        }
         if (!blip) continue;
         // the same image in other forms, which Word would show instead: the
         // file it is linked to, an SVG image, the original of an effect
         e.attributes.removeWhere((XmlAttribute a) => a.name.local == 'link' && a.name.namespaceUri == woNsR);
         e.children.removeWhere((XmlNode n) => n is XmlElement && n.name.local == 'extLst');
+        // (the prefix r of [blipNow], whatever the document calls it)
+        if ((shown == null || edit.image.svg != null) && e.getAttribute('xmlns:r') == null) {
+          e.attributes.add(blipNow.getAttributeNode('xmlns:r')!.copy());
+        }
+        for (final XmlElement drawing in blipNow.childElements) {
+          e.children.add(drawing.copy());
+        }
       }
       return (working, (0, edit.offset), (0, edit.offset + 1));
     });

@@ -62,6 +62,7 @@ class WxOfficeApp extends WxApp {
         openFile: (WxFileStoreFile file) => _withDraw(() => woOpenDrawFile(file)),
         openRecovered: (WoRecovered document) => _withDraw(() => woOpenRecoveredDraw(document))));
     woEditImage = (WoEmbeddedImage image) => _withPaint(() => woOpenEmbeddedImage(image));
+    woEditDrawing = (WoEmbeddedImage drawing) => _withDraw(() => woOpenEmbeddedDrawing(drawing));
     if (woAgentLink.isPossible) {
       woAgentGate = woAgentLink;
       woAgentLink

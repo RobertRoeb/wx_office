@@ -37,7 +37,7 @@ class _Image implements WoEmbeddedImage {
   @override
   String get name => 'Picture';
   @override
-  void replace(Uint8List file) => replaced = file;
+  void replace(Uint8List file, {Future<Uint8List> Function()? picture}) => replaced = file;
   @override
   void editorClosed() => closed++;
 }

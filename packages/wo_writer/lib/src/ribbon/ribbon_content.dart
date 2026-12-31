@@ -305,6 +305,7 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
                     ('file', woTrMark('From file')),
                     ('url', woTrMark('From URL')),
                   ])),
+              const WoRibbonButton('insert.drawing'),
               const WoRibbonButton('picture.edit'),
               WoRibbonButton('insert.shape',
                   menu: _stringMenu('insert.shape', 'kind', <(String, String)>[
