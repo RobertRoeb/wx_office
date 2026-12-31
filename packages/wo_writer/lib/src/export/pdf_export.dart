@@ -1,5 +1,6 @@
 // Writes laid out pages as PDF.
 
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -30,7 +31,7 @@ import '../view/pictures.dart';
 /// nothing has been written then.
 ///
 /// The pages must not change while the export runs. Pictures are embedded,
-/// JPEG images as they are; other drawings are shown as
+/// JPEG images as they are, SVG drawings as images with 300 pixels per inch; other drawings are shown as
 /// placeholders, as in the view; characters the fonts lack (e.g. Chinese)
 /// as boxes.
 Future<bool> woExportPdf(
@@ -80,15 +81,29 @@ Future<Map<String, WxPDFTrueTypeFont>> _loadFonts(List<WoPage> pages) async {
 Future<Map<String, WxPDFGraphicsBitmap>> _loadImages(List<WoPage> pages) async {
   final Map<String, WxPDFGraphicsBitmap> images = <String, WxPDFGraphicsBitmap>{};
   final Set<String> seen = <String>{};
+  // the drawings, by part, with the largest size in twips they are shown in
+  final Map<String, (WoSvgImage, double, double)> svgs = <String, (WoSvgImage, double, double)>{};
   for (final WoPage page in pages) {
-    final Iterable<(WoParagraph, WoPicture?)> pictures = page.contents.expand((WoPlacedContent c) => <(WoParagraph, WoPicture?)>[
-          for (final WoPlacedLine placed in c.lines)
-            for (final WoLayoutBox box in placed.line.boxes) (placed.paragraph, box.object?.picture),
-          for (final WoPlacedFloat f in c.floats) (f.paragraph, f.object.picture),
-        ]);
-    for (final (WoParagraph paragraph, WoPicture? picture) in pictures) {
-      final String? part = picture?.part;
-      if (part == null || !seen.add(part)) continue;
+    final Iterable<(WoParagraph, WoPicture?, int, int)> pictures =
+        page.contents.expand((WoPlacedContent c) => <(WoParagraph, WoPicture?, int, int)>[
+              for (final WoPlacedLine placed in c.lines)
+                for (final WoLayoutBox box in placed.line.boxes)
+                  (placed.paragraph, box.object?.picture, box.width, box.objectHeight),
+              for (final WoPlacedFloat f in c.floats) (f.paragraph, f.object.picture, f.width, f.height),
+            ]);
+    for (final (WoParagraph paragraph, WoPicture? picture, int width, int height) in pictures) {
+      if (picture == null) continue;
+      final String part = picture.part;
+      final String? svgPart = picture.svgPart;
+      if (svgPart != null) {
+        final (WoSvgImage, double, double)? before = svgs[svgPart];
+        final WoSvgImage? svg = before?.$1 ?? woSvgOf(picture, paragraph.document.package);
+        if (svg != null) {
+          final (width: double w, height: double h) = picture.wholeSize(width.toDouble(), height.toDouble());
+          svgs[svgPart] = (svg, max(before?.$2 ?? 0, w), max(before?.$3 ?? 0, h));
+        }
+      }
+      if (!seen.add(part)) continue;
       final Uint8List? bytes = paragraph.document.package.bytesOf(part);
       final WoImageData? image = bytes == null ? null : WoImageData.read(bytes);
       if (image == null) continue;
@@ -100,13 +115,19 @@ Future<Map<String, WxPDFGraphicsBitmap>> _loadImages(List<WoPage> pages) async {
       if (bitmap != null) images[part] = WxPDFGraphicsBitmap.fromBitmap(bitmap);
     }
   }
+  for (final MapEntry<String, (WoSvgImage, double, double)> e in svgs.entries) {
+    final (WoSvgImage svg, double width, double height) = e.value;
+    const double pixels = 300 / 1440; // in a twip
+    final WxBitmap? bitmap = await woDrawSvg(svg, woSvgPixels(width * pixels, height * pixels));
+    if (bitmap != null) images[e.key] = WxPDFGraphicsBitmap.fromBitmap(bitmap);
+  }
   return images;
 }
 
 /// Draws pages into a PDF whose unit is a twip, see [woExportPdf].
 class WoPdfPagePainter extends WxPagePainter {
   /// [_fonts] are the fonts to embed by their file ([WxBundledResources.fontFile]),
-  /// [_images] the images by their part ([WoPicture.part]).
+  /// [_images] the images by their part ([WoPicture.part], [WoPicture.svgPart]).
   WoPdfPagePainter(this._pdf, this._fonts, [this._images = const <String, WxPDFGraphicsBitmap>{}])
       : super(_pdf, unitsPerTwip: 1, minThickness: 5, wholePixels: false);
 
@@ -115,7 +136,8 @@ class WoPdfPagePainter extends WxPagePainter {
   final Map<String, WxPDFGraphicsBitmap> _images;
 
   @override
-  WxGraphicsBitmap? imageOf(WoPicture picture) => _images[picture.part];
+  WxGraphicsBitmap? imageOf(WoPicture picture, double width, double height) =>
+      _images[picture.svgPart] ?? _images[picture.part];
 
   @override
   void drawText(WoLayoutBox box, double x, double baseline) {

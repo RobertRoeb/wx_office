@@ -2700,10 +2700,12 @@ class _ScreenPainter extends WxPagePainter {
   final bool plain;
 
   @override
-  WxGraphicsBitmap? imageOf(WoPicture picture) {
-    if (!plain) return _view._pictures?.graphicsBitmapOf(picture.part, gc);
+  WxGraphicsBitmap? imageOf(WoPicture picture, double width, double height) {
+    final double scale = plain ? 1 : _view.getContentScaleFactor();
+    final WxSize size = WxSize((width * scale).ceil(), (height * scale).ceil());
+    if (!plain) return _view._pictures?.graphicsBitmapFor(picture, size, gc);
     // (not kept: it belongs to the graphics context of this picture)
-    final WxBitmap? bitmap = _view._pictures?.bitmapOf(picture.part);
+    final WxBitmap? bitmap = _view._pictures?.bitmapFor(picture, size);
     return bitmap == null ? null : gc.createBitmap(bitmap);
   }
 

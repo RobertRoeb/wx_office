@@ -1,6 +1,7 @@
 // The decoded images of a document, for drawing.
 
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:wo_docx/wo_docx.dart';
@@ -12,6 +13,8 @@ import 'package:wx_dart/wx_dart.dart';
 /// ```dart
 /// final WxBitmap? bitmap = pictures.bitmapOf(picture.part);   // null: not yet, or not at all
 /// ```
+///
+/// SVG drawings are drawn for the size that they are shown in ([bitmapFor]).
 class WoPictureCache {
   /// [onLoaded] is called when an image asked for has been decoded.
   WoPictureCache(this._document, this._onLoaded);
@@ -47,16 +50,81 @@ class WoPictureCache {
       return bitmap;
     }
     _bitmaps[part] = null;
-    final Future<void> load = _load(part);
-    _loading.add(load);
-    unawaited(load.whenComplete(() => _loading.remove(load)));
+    _keepLoading(_load(part));
     return null;
   }
 
-  /// The image in [part] for [gc], see [bitmapOf].
-  WxGraphicsBitmap? graphicsBitmapOf(String part, WxGraphicsContext gc) {
-    final WxBitmap? bitmap = bitmapOf(part);
-    return bitmap == null ? null : _drawn[part] ??= gc.createBitmap(bitmap);
+  // The SVG drawings by part, null for those that are not drawn as such.
+  final Map<String, WoSvgImage?> _svgs = <String, WoSvgImage?>{};
+  // the key in [_bitmaps] last drawn of each
+  final Map<String, String> _svgShown = <String, String>{};
+
+  /// The image of [picture] to be shown in [size] pixels: its SVG drawing, if
+  /// it has one that looks alike in all ports, made for this size, else as
+  /// [bitmapOf]. While it is made for another size than before, the one from
+  /// before.
+  WxBitmap? bitmapFor(WoPicture picture, WxSize size) => _bitmaps[_keyFor(picture, size)];
+
+  /// The image of [picture] for [gc], see [bitmapFor].
+  WxGraphicsBitmap? graphicsBitmapFor(WoPicture picture, WxSize size, WxGraphicsContext gc) {
+    final String key = _keyFor(picture, size);
+    final WxBitmap? bitmap = _bitmaps[key];
+    return bitmap == null ? null : _drawn[key] ??= gc.createBitmap(bitmap);
+  }
+
+  // The key in [_bitmaps] of what is to be drawn for [picture], which is asked for.
+  String _keyFor(WoPicture picture, WxSize size) {
+    final String? part = picture.svgPart;
+    final WoSvgImage? svg =
+        part == null ? null : _svgs.putIfAbsent(part, () => woSvgOf(picture, _document.package));
+    if (svg == null) {
+      bitmapOf(picture.part);
+      return picture.part;
+    }
+    final WxSize pixels = woSvgPixels(size.x.toDouble(), size.y.toDouble());
+    final String key = '$part ${pixels.x}x${pixels.y}';
+    if (_bitmaps.containsKey(key)) {
+      _bitmaps[key] = _bitmaps.remove(key); // the one used last
+    } else {
+      _bitmaps[key] = null;
+      _keepLoading(_loadSvg(picture, svg, key, pixels));
+    }
+    if (_bitmaps[key] != null) _svgShown[part!] = key;
+    final String shown = _svgShown[part] ?? key;
+    _painted
+      ..add(key)
+      ..add(shown);
+    return shown;
+  }
+
+  Future<void> _loadSvg(WoPicture picture, WoSvgImage svg, String key, WxSize size) async {
+    final WxBitmap? bitmap = await woDrawSvg(svg, size);
+    if (bitmap == null) {
+      // the image beside it
+      _bitmaps.remove(key);
+      _svgs[picture.svgPart!] = null;
+      if (picture.part != picture.svgPart) await _load(picture.part);
+      return;
+    }
+    // other sizes that are not on the screen are not needed any more
+    for (final String other in _bitmaps.keys.toList()) {
+      if (other.startsWith('${picture.svgPart} ') && _bitmaps[other] != null && !_painted.contains(other)) _drop(other);
+    }
+    _bitmaps[key] = bitmap;
+    _dropOld();
+    _onLoaded();
+  }
+
+  void _drop(String key) {
+    final WxBitmap? bitmap = _bitmaps.remove(key);
+    _drawn.remove(key);
+    _svgShown.removeWhere((String part, String shown) => shown == key);
+    if (key.contains(' ')) bitmap?.dispose(); // (nobody else has a drawing)
+  }
+
+  void _keepLoading(Future<void> load) {
+    _loading.add(load);
+    unawaited(load.whenComplete(() => _loading.remove(load)));
   }
 
   Future<void> _load(String part) async {
@@ -74,11 +142,41 @@ class WoPictureCache {
       if (bitmap == null) continue;
       pixels += bitmap.getWidth() * bitmap.getHeight();
       if (pixels > _maxPixels && !_painted.contains(part)) {
-        _bitmaps.remove(part);
-        _drawn.remove(part);
+        _drop(part);
       }
     }
   }
+}
+
+/// The SVG drawing of [picture] if it is to be drawn: always without an image
+/// beside it, else only if it looks alike in all ports (`WoSvgImage.isPortable`).
+WoSvgImage? woSvgOf(WoPicture picture, WoDocxPackage package) {
+  final String? part = picture.svgPart;
+  final Uint8List? bytes = part == null ? null : package.bytesOf(part);
+  final WoSvgImage? svg = bytes == null ? null : WoSvgImage.read(bytes);
+  return svg != null && (svg.isPortable || part == picture.part) ? svg : null;
+}
+
+/// The size in which an SVG drawing is made to be shown in [width] x [height]
+/// pixels: the same, but smaller if that is very large.
+WxSize woSvgPixels(double width, double height) {
+  const double most = 16000000;
+  final double scale = width * height > most ? sqrt(most / (width * height)) : 1;
+  return WxSize((width * scale).ceil().clamp(1, 16000), (height * scale).ceil().clamp(1, 16000));
+}
+
+/// Draws [svg] as a bitmap of [size] pixels with a transparent background; null
+/// if that fails.
+Future<WxBitmap?> woDrawSvg(WoSvgImage svg, WxSize size) async {
+  final WxBitmapBundle bundle = WxBitmapBundle.fromSVG(svg.markup(size.x, size.y), size);
+  final WxBitmap drawing = bundle.getBitmap(wxDefaultSize);
+  if (!await drawing.waitUntilOk(maxMillis: 10000)) return null;
+  if (!wxIsWeb()) return drawing;
+  // in a browser this is the drawing itself, drawn anew each time: its pixels
+  final WxBitmap bitmap = bundle.getBitmap(size);
+  final bool isOk = await bitmap.waitUntilOk();
+  drawing.dispose();
+  return isOk ? bitmap : null;
 }
 
 /// Decodes an image file of a document, not turned (see

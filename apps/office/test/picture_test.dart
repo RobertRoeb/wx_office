@@ -58,12 +58,74 @@ void main() {
     expect(cache.bitmapOf('word/media/none.png'), isNull);
   });
 
+  // A document with an SVG drawing beside the image [png].
+  WoDocument withSvg(String content) {
+    final WoDocument d = withPicture(png);
+    final WoDocxPackage p = d.package;
+    p.addPart('word/media/image2.svg',
+        utf8.encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1">$content</svg>'), contentType: 'image/svg+xml');
+    final String id = p.addRelationship(d.mainPart, woRelImage, 'word/media/image2.svg');
+    p.setBytes(
+        d.mainPart,
+        utf8.encode(p.xmlOf(d.mainPart).toXmlString().replaceFirstMapped(
+            RegExp('<a:blip ([^>]*?)/>'),
+            (Match m) => '<a:blip ${m[1]}><a:extLst><a:ext uri="u"><asvg:svgBlip r:embed="$id" '
+                'xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main"/></a:ext></a:extLst></a:blip>')));
+    return WoDocument.read(p.save());
+  }
+
+  test('SVG drawings', () async {
+    const String halves = '<style>.r{fill:#f00}</style><rect class="r" width="1" height="1"/>';
+    final WoDocument d = withSvg(halves);
+    final WoPicture picture = d.pictureAt(d.paragraphs.first, 0)!;
+    int loaded = 0;
+    final WoPictureCache cache = WoPictureCache(d, () => loaded++)..beginPaint();
+    expect(cache.bitmapFor(picture, const WxSize(20, 10)), isNull);
+    await cache.loaded();
+    final WxBitmap small = cache.bitmapFor(picture, const WxSize(20, 10))!;
+    expect((loaded, small.getWidth(), small.getHeight()), (1, 20, 10));
+    final Uint8List pixels = (await small.convertToImage())!.getRGBA();
+    expect(pixels.sublist(0, 4), <int>[255, 0, 0, 255]);
+    expect(pixels[19 * 4 + 3], 0); // transparent
+    // larger: the one before until it is made, then only that
+    cache.beginPaint();
+    expect(cache.bitmapFor(picture, const WxSize(40, 20)), same(small));
+    await cache.loaded();
+    expect(cache.bitmapFor(picture, const WxSize(40, 20))!.getWidth(), 40);
+    // what is not alike in all ports: the image beside it
+    final WoDocument text = withSvg('<text>a</text>');
+    final WoPictureCache other = WoPictureCache(text, () {});
+    final WoPicture shown = text.pictureAt(text.paragraphs.first, 0)!;
+    expect(other.bitmapFor(shown, const WxSize(20, 10)), isNull);
+    await other.loaded();
+    expect(other.bitmapFor(shown, const WxSize(20, 10))!.getWidth(), 4);
+    // not larger than what is sensible
+    final WxSize most = woSvgPixels(20000, 10000);
+    expect(most.x * most.y, lessThan(16100000));
+  });
+
+  test('an SVG drawing that cannot be drawn', () async {
+    final WoDocument d = withSvg('<path d="M0 0h2v1z" fill="nocolour"/>');
+    final WoPicture picture = d.pictureAt(d.paragraphs.first, 0)!;
+    final WoPictureCache cache = WoPictureCache(d, () {});
+    cache.bitmapFor(picture, const WxSize(20, 10));
+    await cache.loaded();
+    expect(cache.bitmapFor(picture, const WxSize(20, 10)), isNotNull);
+  });
+
   Future<String> pdf(WoDocument d) async {
     final WxPDFUint8ListOutput output = WxPDFUint8ListOutput();
     expect(await woExportPdf(woLayoutDocument(d).pages, output), isTrue);
     final Uint8List bytes = await output.result;
     return latin1.decode(bytes);
   }
+
+  test('an SVG drawing in a PDF', () async {
+    final WoDocument d = withSvg('<rect width="1" height="1"/>');
+    final WoObject o = d.paragraphs.first.runs.expand((WoRun r) => r.objects).single;
+    final int width = (o.width! * 300 / 1440).ceil();
+    expect(await pdf(d), contains('/Subtype /Image /Width $width '));
+  });
 
   test('in a PDF', () async {
     expect(await pdf(withPicture(png)), contains('/Subtype /Image /Width 4 /Height 3 /ColorSpace /DeviceRGB'));

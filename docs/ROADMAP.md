@@ -15,7 +15,7 @@ database (Base). Real-time collaboration (CRDT, M10) comes after 1.0.
 Order of the work:
 
 1. ☑ M14.3: record tracked changes (done, 2026-12-31)
-2. M15: show and insert SVG drawings in Write
+2. ◐ M15: show (done, 2026-12-31) and insert SVG drawings in Write
 3. M16: curves and gradient fills in wxDart; also required for wxDart 1.0
 4. M17: `wo_drawing` and WxOffice Draw
 5. M18: show the shapes and text boxes of Word
@@ -3137,8 +3137,8 @@ Split into steps on 2026-12-23; the order may change.
       Checked in Chrome (open, select, copy, paste), in Native on macOS
       (paste TIFF and JPEG, copy), the saved file in Word and LibreOffice.
       Not tested: Windows, Linux, pasting pictures from and into Word.
-    - Limits: EMF, WMF, TIFF and SVG stay placeholders (floating pictures:
-      M9b); no resizing with the mouse; not from a URL; effects are lost
+    - Limits: EMF, WMF and TIFF stay placeholders, SVG until M15.1 (floating
+      pictures: M9b); no resizing with the mouse; not from a URL; effects are lost
       when copying; the line height ignores `wp:effectExtent`, which Word
       adds; a copied picture goes to graphics programs as a bitmap only if it
       is neither turned nor cropped, and not from Web.
@@ -3736,12 +3736,33 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
 - ☐ M14.4 Agents: their changes as suggestions, if the user wants that. Until then
   they are recorded under the name of the user while recording is on.
 
-## M15 — SVG drawings in documents ☐
+## M15 — SVG drawings in documents ◐
 Wanted by the user (2026-12-29); in the order of version 1.0 since 2026-12-31.
-- ☐ M15.1 Show them in the writer, on the screen and in the PDF. Word keeps a PNG
-  beside the SVG (`asvg:svgBlip` in the `extLst` of `a:blip`). Until now they
-  are placeholders (see the limits of M9.5). In the PDF as vectors only with M16
-  and M17; until then as a picture.
+- ☑ M15.1 Show them in the writer, on the screen and in the PDF (2026-12-31)
+  - Word keeps a PNG beside the SVG (`asvg:svgBlip` in the `extLst` of `a:blip`).
+    That PNG was shown until now, blurred when enlarged; only pictures without one
+    were placeholders. `WoPicture.svgPart` is the drawing, `WoPicture.part` the
+    PNG, or the drawing if there is none.
+  - `WoSvgImage` (wo_docx) reads the size and brings the drawing into the form that
+    all ports know: style sheets with simple selectors, which Word writes and
+    flutter_svg ignores, become `style` attributes; scripts and references to other files
+    are left out. The document itself is not changed.
+  - Drawings with text, filters, masks, patterns, markers, nested `svg` or anything
+    unknown (`isPortable` is false) are shown as the PNG beside them; without
+    one the SVG is drawn as well as the port can.
+  - `WoPictureCache` makes a bitmap for the size on the screen and a new one
+    after zooming; until it is there, the one before is enlarged. In the PDF it is
+    an image with 300 pixels per inch, at most 16 million pixels; as vectors
+    only with M16 and M17. wxDart was not changed.
+  - The three renderers compared with a style sheet, gradients, `clipPath`, `use`,
+    opacity and dashes: flutter_svg and Chromium differ in 0.6 % of the pixels
+    at most (the ends of the dashes); LunaSVG (Native on Windows) by eye.
+  - Tests: `svg_image_test.dart` (also in Chrome), `picture_test.dart` of the app.
+    Looked at in Web and Native on Windows at 100 % and 300 %, and in the PDF.
+    Not tried: files written by Word itself, Safari, macOS, Linux.
+  - Limits: copying takes the PNG only, and nothing if there is none; Paint edits
+    the PNG and the SVG is dropped then. In Native a turned picture has jagged
+    edges.
 - ☐ M15.2 Insert them, from a file and by agents through MCP
   (`doc_insert_picture` with an SVG file or its text); SVG and PNG are both
   written.
@@ -3773,8 +3794,8 @@ as it opens Paint for a picture (M9.7).
 
 What Draw writes is what LunaSVG (wxDart Native), flutter_svg and the browsers
 have in common. Looked up on 2026-12-31 in the sources of LunaSVG 3.5.0 and
-vector_graphics_compiler 1.3.10; support in browsers is assumed; no pictures
-were compared yet:
+vector_graphics_compiler 1.3.10; pictures were compared for a part of the first
+row (see M15.1):
 
 | | |
 | - | - |

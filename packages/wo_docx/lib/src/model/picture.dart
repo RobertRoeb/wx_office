@@ -257,7 +257,8 @@ final class WoImageData {
 /// shown in the box of the object.
 final class WoPicture {
   const WoPicture._(this.part,
-      {this.rotation = 0,
+      {this.svgPart,
+      this.rotation = 0,
       this.flipHorizontal = false,
       this.flipVertical = false,
       this.crop = (left: 0, top: 0, right: 0, bottom: 0)});
@@ -265,6 +266,11 @@ final class WoPicture {
   /// The part with the image file ([WoDocxPackage.bytesOf]). Its contents do
   /// not change while the document is open.
   final String part;
+
+  /// The part with the picture as an SVG drawing ([WoSvgImage]), null if there is
+  /// none. Word keeps a PNG image of it beside it, which is [part]; without one
+  /// [part] is the drawing.
+  final String? svgPart;
 
   /// The rotation in degrees, clockwise (after flipping).
   final double rotation;
@@ -290,6 +296,13 @@ final class WoPicture {
   /// as the picture is high.
   bool get isSideways => _isSideways(rotation);
 
+  /// The size of the whole image, before it is cropped and turned, if the box
+  /// of the object is [width] x [height] (in any unit).
+  ({double width, double height}) wholeSize(double width, double height) => (
+        width: (isSideways ? height : width) / (1 - crop.left - crop.right),
+        height: (isSideways ? width : height) / (1 - crop.top - crop.bottom),
+      );
+
   static bool _isSideways(double rotation) {
     final double r = rotation % 180;
     return r >= 45 && r < 135;
@@ -299,13 +312,14 @@ final class WoPicture {
   bool operator ==(Object other) =>
       other is WoPicture &&
       other.part == part &&
+      other.svgPart == svgPart &&
       other.rotation == rotation &&
       other.flipHorizontal == flipHorizontal &&
       other.flipVertical == flipVertical &&
       other.crop == crop;
 
   @override
-  int get hashCode => Object.hash(part, rotation, flipHorizontal, flipVertical, crop);
+  int get hashCode => Object.hash(part, svgPart, rotation, flipHorizontal, flipVertical, crop);
 }
 
 // A child element, whatever its prefix.
@@ -336,14 +350,22 @@ extension on WoDocument {
   WoPicture? _pictureIn(XmlElement inline) {
     final XmlElement? pic = _picOf(inline);
     final XmlElement? fill = _childNs(pic, _nsPicture, 'blipFill');
-    final String? part = _imagePart(inline, _attribute(_childNs(fill, _woNsA, 'blip') ?? inline, 'embed', woNsR)?.value);
+    final XmlElement? blip = _childNs(fill, _woNsA, 'blip');
+    String? svg;
+    for (final XmlElement e in _childNs(blip, _woNsA, 'extLst')?.descendantElements ?? const <XmlElement>[]) {
+      if (e.name.local != 'svgBlip' || e.name.namespaceUri != _nsSvgBlip) continue;
+      svg = _imagePart(inline, _attribute(e, 'embed', woNsR)?.value);
+    }
+    final String? part = _imagePart(inline, _attribute(blip ?? inline, 'embed', woNsR)?.value) ?? svg;
     if (part == null) return null;
+    if (package.contentTypeOf(part) == 'image/svg+xml' || part.toLowerCase().endsWith('.svg')) svg ??= part;
     final XmlElement? xfrm = _childNs(_childNs(pic, _nsPicture, 'spPr'), _woNsA, 'xfrm');
     final XmlElement? rect = _childNs(fill, _woNsA, 'srcRect');
     bool flag(String name) => const <String>{'1', 'true'}.contains(xfrm?.getAttribute(name));
     double cut(String name) => (_int(rect?.getAttribute(name)) ?? 0) / 100000;
     final double left = cut('l'), top = cut('t'), right = cut('r'), bottom = cut('b');
     return WoPicture._(part,
+        svgPart: svg,
         rotation: ((_int(xfrm?.getAttribute('rot')) ?? 0) / 60000) % 360,
         flipHorizontal: flag('flipH'),
         flipVertical: flag('flipV'),

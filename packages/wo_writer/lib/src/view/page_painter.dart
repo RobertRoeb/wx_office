@@ -79,9 +79,9 @@ abstract class WxPagePainter {
   /// Draws the text of [box] with its left end at [x].
   void drawText(WoLayoutBox box, double x, double baseline);
 
-  /// The image of [picture], null if there is none (yet): a placeholder is
-  /// drawn instead.
-  WxGraphicsBitmap? imageOf(WoPicture picture) => null;
+  /// The image of [picture], which will be [width] x [height] units large as a
+  /// whole; null if there is none (yet): a placeholder is drawn instead.
+  WxGraphicsBitmap? imageOf(WoPicture picture, double width, double height) => null;
 
   /// Called for the spaces between words; draws nothing.
   void drawSpace(WoLayoutBox box, double x, double baseline) {}
@@ -619,8 +619,7 @@ abstract class WxPagePainter {
       top = -h / 2;
     }
     if (cropped) gc.clip(left, top, w, h);
-    final double wholeWidth = w / (1 - crop.left - crop.right);
-    final double wholeHeight = h / (1 - crop.top - crop.bottom);
+    final (width: double wholeWidth, height: double wholeHeight) = picture.wholeSize(width, height);
     gc.drawBitmap(image, left - crop.left * wholeWidth, top - crop.top * wholeHeight, wholeWidth, wholeHeight);
     if (turned || cropped) gc.popState();
     if (_pale) {
@@ -654,7 +653,8 @@ abstract class WxPagePainter {
 
   void _drawPictureBox(WoPicture? picture, double x, double y, double width, double height, {required bool cross}) {
     if (width < 1 || height < 1) return;
-    final WxGraphicsBitmap? image = picture == null ? null : imageOf(picture);
+    final ({double width, double height})? whole = picture?.wholeSize(width, height);
+    final WxGraphicsBitmap? image = picture == null ? null : imageOf(picture, whole!.width, whole.height);
     if (image != null) {
       _drawPicture(picture!, image, x, y, width, height);
       return;
