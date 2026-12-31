@@ -668,6 +668,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final int top = getViewStartPixels().y;
     final int index = _pageAt(top);
     final double offset = index < 0 ? 0 : (top - _pageTops[index]) / _zoom;
+    // Not painted before it is at its new place: Native paints while scrolling,
+    // so the page would be seen enlarged at the old place first, and jump.
+    freeze();
     _zoom = zoom;
     _fonts.clear();
     _updatePositions(0);
@@ -677,6 +680,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final int y = index < 0 ? 0 : (_pageTops[index] + offset * _zoom).round();
     scroll(x > 0 ? (x / _scrollStep).round() : 0, (y / _scrollStep).round());
     _updateCurrentPage();
+    thaw();
     refresh();
   }
 

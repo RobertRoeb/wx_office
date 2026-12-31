@@ -24,6 +24,13 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2026-12-31) Flicker when the zoom changes in wxDart Native (Windows; seen
+  by the user). `wxScrollHelper::DoScroll` paints before it scrolls, so the page
+  was seen enlarged at the old place, then half moved, then right.
+  `WxDocumentView.setZoom` now freezes the view until it is at its new place.
+  Measured with captures of the screen, page 2 of `samples/lake_study.docx`:
+  2 to 4 pictures for each step before, 2 now (the first differs only in the
+  scroll bar). Not tried on macOS and Linux.
 - ☑ (2026-12-27) Drawing: wxDart Flutter compared with wxDart Native, and faster.
   Windows at 125 %, page 1 of `samples/lake_study.docx`, window 1500 x 1000,
   release builds, median per repaint / per step of scrolling:
