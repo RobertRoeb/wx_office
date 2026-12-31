@@ -17,7 +17,7 @@ Order of the work:
 1. ☑ M14.3: record tracked changes (done, 2026-12-31)
 2. ☑ M15: show and insert SVG drawings in Write (done, 2026-12-31)
 3. ☑ M16: curves and gradient fills in wxDart (2026-12-31); also required for wxDart 1.0
-4. M17: `wo_drawing` and WxOffice Draw
+4. ◐ M17: `wo_drawing` (done, 2026-12-31) and WxOffice Draw
 5. M18: show the shapes and text boxes of Word
 6. M19: WxOffice Present, on top of `wo_drawing`
 
@@ -3823,13 +3823,33 @@ PR, Native through `NATIVE_CHANGES.md`.
   only rectangles), dashes of any length (now fixed patterns) and a transformation
   of gradients (`gradientTransform` of SVG, elliptical radial gradients).
 
-## M17 — WxOffice Draw ☐
+## M17 — WxOffice Draw ◐
 An editor for SVG drawings, as Paint is for PNG; before Present (2026-12-31, by
 the user). One program: Write gets no drawing editor of its own, it opens Draw
 as it opens Paint for a picture (M9.7).
-- ☐ M17.1 `packages/wo_drawing` (pure Dart, no UI): model, reading and writing
+- ☑ M17.1 `packages/wo_drawing` (pure Dart, no UI): model, reading and writing
   SVG, edits with undo, hit testing. Elements of foreign files that it does not
-  know are kept.
+  know are kept (2026-12-31).
+  - `WoDrawing` is the tree of the SVG file; an edit changes only the attributes it
+    has to. Undo keeps the former state of the changed elements, which stay the
+    same objects, so that a selection survives it.
+  - `WoDrawing.items`: what is painted, from the back to the front, with matrix,
+    computed style and clip paths; `use`, `symbol`, nested `svg` and `switch`
+    resolved. The view (M17.2) and the PDF (M17.3) draw from it.
+  - Moving and resizing changes the numbers of the shapes where possible, so
+    that lines keep their width; turning, and resizing of texts and pictures, go into
+    `transform`.
+  - Colours and other properties are set where they count: in `style` if the element
+    has them there or a style sheet sets them, otherwise as attributes.
+  - Tests in the VM and in Chrome. `tool/check_files.dart` with 129 files (those of
+    flutter_svg, wxWidgets and our icons): each came back unchanged, was moved,
+    resized, turned, coloured, and undone. Outline, matrix, fill, stroke of their
+    1001 shapes, and 45840 points inside or outside, are the same as in Chrome.
+  - Limits: style sheets only with selectors for elements, classes and ids;
+    masks, filters, patterns and markers are kept but not in `items`; clip paths
+    do not contain texts; texts are measured roughly until the view sets
+    `WoDrawing.measureText`; `textPath` is kept but not shown. An element that
+    a `use` shows takes its copies along when it is moved.
 - ☐ M17.2 `packages/wo_draw`: window, ribbon and view as in `wo_paint`; select,
   move, resize, turn; lines, rectangles, ellipses, paths, text; fill and stroke
 - ☐ M17.3 Order, groups, align and distribute, gradients; PDF; commands for agents

@@ -1,0 +1,16 @@
+name: wo_drawing
+description: "Platform independent model of the drawing program of wxoffice: SVG drawings, edits with undo, hit testing (pure Dart, no UI)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  wo_image:
+    path: ../wo_image
+  xml: ^7.0.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

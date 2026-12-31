@@ -23,6 +23,7 @@ wxDart itself, in all three ports.
 - `packages/wo_hyphen/` — hyphenation (Liang) and the pattern files of hyph-utf8 in `data/` (pure Dart)
 - `packages/wo_layout/` — deterministic layout engine in twips (pure Dart, no UI)
 - `packages/wo_image/` — model of the paint program: `WoImage` (RGBA pixels, PNG via package:image), edits (`WoDrawLine`, `WoDrawPolygon`, `WoEditGroup`, …), filters (`WoImageFilter`), selections of any shape (`WoImageMask`) and `WoImageHistory` (undo, modified) (pure Dart, no UI)
+- `packages/wo_drawing/` — model of the drawing program: `WoDrawing` (the tree of an SVG file; unknown elements are kept), what is painted (`WoDrawingItem`), hit testing, edits (`WoTransformElements`, `WoSetStyle`, …) and `WoDrawingHistory` (undo, preview, modified) (pure Dart, no UI)
 - `packages/wo_shell/` — the user interface shared by the apps (wxDart): ribbon as data
   (`ribbon_spec.dart`) built by `WxMainRibbon`, icon access (`art/art.dart`; `icons.g.dart`
   is generated from `art/` by `dart run tool/gen_icons.dart` in this package),
@@ -55,7 +56,7 @@ they share private members, otherwise exported).
 ## Commands
 
 ```sh
-cd packages/wo_core && dart test && dart analyze      # likewise wo_automation, wo_docx, wo_fonts, wo_hyphen, wo_layout, wo_image
+cd packages/wo_core && dart test && dart analyze      # likewise wo_automation, wo_docx, wo_fonts, wo_hyphen, wo_layout, wo_image, wo_drawing
 cd packages/wo_core && dart test -p chrome            # the same compiled to JavaScript (53 bit integers)
 cd packages/wo_fonts && dart run tool/extract_metrics.dart [FONT_DIR]   # regenerate lib/src/metrics.g.dart (default: LibreOffice's fonts)
 cd packages/wo_hyphen && dart run tool/build_patterns.dart DIR   # data/*.woh from the files of hyph-utf8 in DIR (see data/README.md); then copy them: cp data/* ../../apps/office/lib/assets/hyphen/
@@ -64,6 +65,7 @@ cd packages/wo_layout && dart run tool/word_compare.dart make /tmp/c.docx   # te
 #   swift tool/pdf_lines.swift c.pdf > c.txt && dart run tool/word_compare.dart compare /tmp/c.docx c.txt
 cd packages/wo_docx && dart run wo_docx:roundtrip --out /tmp/rt ../../test/corpus   # round trip check (modes copy, xml, edit, type)
 cd packages/wo_layout && dart run tool/batch.dart --with word DIR   # batch test: every .docx in DIR saved, laid out and compared with Word (close all documents in Word first) or --with libreoffice; build/batch/report.md
+cd packages/wo_drawing && dart run tool/check_files.dart DIR   # every .svg in DIR read, written, edited and undone; --dump x.html: a page that compares it with the browser
 cd packages/wo_shell && dart analyze   # likewise wo_writer, wo_paint and apps/office
 
 # choose the port: sources in ../wx_dart if there, otherwise (or with --pub) pub.dev
