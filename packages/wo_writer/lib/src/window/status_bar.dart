@@ -250,6 +250,19 @@ class WxOfficeStatusBar extends WxPanel {
 
   /// Shows [text] until the next message.
   void showMessage(String text) {
-    _message.setLabel(text);
+    _text = text;
+    _showText();
   }
+
+  /// Shows [text] about the place of the caret while there is no message.
+  void showPlace(String text) {
+    if (text == _place) return;
+    _place = text;
+    _showText();
+  }
+
+  String _text = '';
+  String _place = '';
+
+  void _showText() => _message.setLabel(_text.isEmpty && !_touch ? _place : _text);
 }

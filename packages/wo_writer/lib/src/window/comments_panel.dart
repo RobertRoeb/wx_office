@@ -9,6 +9,7 @@ import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import '../commands/text_edits.dart';
+import '../commands/change_edits.dart';
 import '../view/document_view.dart';
 import 'text_lines.dart';
 
@@ -466,7 +467,7 @@ class _CommentList extends WxScrolledWindow {
         final int left = c == t.comment ? _pad : _pad + _indent;
         final List<String> lines = _wrap(c.text.replaceAll(RegExp('$woObjectCharacter ?'), ''), width - left - _pad);
         final int height = (lines.length + 2) * line + 2 * _pad;
-        cards.add(_Card(c.id, c.author, _date(c.date) + (c == t.comment && t.isResolved ? ' · ${woTr('Resolved')}' : ''),
+        cards.add(_Card(c.id, c.author, woDateText(c.date) + (c == t.comment && t.isResolved ? ' · ${woTr('Resolved')}' : ''),
             lines, left, y, height, line,
             isFirst: c == t.comment, isResolved: t.isResolved));
         y += height;
@@ -475,12 +476,6 @@ class _CommentList extends WxScrolledWindow {
     _cards = cards;
     setVirtualSize(WxSize(width, y));
     refresh();
-  }
-
-  static String _date(DateTime? d) {
-    if (d == null) return '';
-    String two(int n) => '$n'.padLeft(2, '0');
-    return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
   }
 
   List<String> _wrap(String text, int width) => woWrapText(text, width, (String s) => getTextExtent(s).x);

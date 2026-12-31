@@ -154,6 +154,13 @@ abstract interface class WoMainCommandHost {
   /// Shows or hides the pane with the comments.
   void toggleComments();
 
+  /// Selects the next or the previous tracked change.
+  void nextChange({bool back = false});
+
+  /// Accepts or rejects the tracked change at the caret and goes to the next
+  /// one, those of the selected text, or [all] of the document.
+  void resolveChanges({required bool accept, bool all = false});
+
   /// Shows or hides the pane with the chat with an agent.
   void toggleAgentPanel();
 
@@ -1257,6 +1264,30 @@ class _MainCommandFactory {
         toggle('review.show_changes', woTrMark('Show changes'), () => state.trackedChanges,
             (bool v) => state.trackedChanges = v,
             icon: 'review.show_changes', applyView: true),
+        WoSimpleCommand(
+            id: 'review.previous_change',
+            label: woTrMark('Previous change'),
+            icon: 'review.previous_change',
+            execute: () => host.nextChange(back: true),
+            isEnabled: () => state.hasChanges),
+        WoSimpleCommand(
+            id: 'review.next_change',
+            label: woTrMark('Next change'),
+            icon: 'review.next_change',
+            execute: host.nextChange,
+            isEnabled: () => state.hasChanges),
+        for (final (String id, String label, bool accept, bool all) in <(String, String, bool, bool)>[
+          ('accept_change', woTrMark('Accept change'), true, false),
+          ('reject_change', woTrMark('Reject change'), false, false),
+          ('accept_all_changes', woTrMark('Accept all changes'), true, true),
+          ('reject_all_changes', woTrMark('Reject all changes'), false, true),
+        ])
+          WoSimpleCommand(
+              id: 'review.$id',
+              label: label,
+              icon: 'review.$id',
+              execute: () => host.resolveChanges(accept: accept, all: all),
+              isEnabled: () => all ? state.hasChanges : state.changeSelected),
 
         // ---- Header and footer ----
         WoSimpleCommand(

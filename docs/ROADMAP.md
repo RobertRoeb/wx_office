@@ -14,7 +14,7 @@ database (Base). Real-time collaboration (CRDT, M10) comes after 1.0.
 
 Order of the work:
 
-1. M14.2, then M14.3: accept, reject and record tracked changes
+1. M14.3: record tracked changes (accepting and rejecting, M14.2, is done)
 2. M15: show and insert SVG drawings in Write
 3. M16: curves and gradient fills in wxDart; also required for wxDart 1.0
 4. M17: `wo_drawing` and WxOffice Draw
@@ -3673,14 +3673,31 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
     text as if all changes had been accepted.
   - Limits: paragraphs with a deleted mark are not joined when the changes are
     hidden; deleted note references and floating pictures are not shown; who
-    changed something and when is not shown yet (with M14.2); where a
+    changed something and when is shown since M14.2; where a
     paragraph goes on in a column of another width, deleted text right at the
     break is left out. Editing in a document with changes is not recorded
     (M14.3).
-- ☐ M14.2 Accept and reject, with undo: one change, those of the selection, all
-  - Previous and next change; who changed something and when
-  - Also paragraph marks (the paragraphs are joined), table rows, moved text
-    and changed formatting
+- ☑ M14.2 Accept and reject, with undo: one change, those of the selection, all
+  (2026-12-31)
+  - `wo_docx/lib/src/model/revision_edit.dart`: `document.trackedChanges`, the
+    changes as a user sees them (`WoTrackedChange`: runs, paragraph marks and
+    table rows of the same kind and author that follow each other are one),
+    and the edit `WoResolveChanges(changes, place, accept: …)` or
+    `WoResolveChanges.all`. Paragraphs are joined where a mark goes, table rows
+    go as a whole, both halves of moved text are always done together, and
+    comments and notes go with their references.
+  - Review > Previous change, Next change, Accept change, Reject change, Accept
+    all changes, Reject all changes (`review.…`;
+    `wo_writer/lib/src/commands/change_edits.dart`). After accepting or
+    rejecting one, the next one is selected. With selected text, all changes in
+    it are accepted or rejected in one step.
+  - Who changed something and when: in the status bar while the caret is in a
+    change, and in the context menu above Accept and Reject.
+  - Limits: changes in text boxes and comments only with "all"; single
+    inserted, deleted or merged cells, the numbering of a paragraph and marks
+    in formulas are left as they are; a selected deletion is not highlighted
+    (it has no length), only the caret stands there; in touch mode who and
+    when is shown only in the context menu.
 - ☐ M14.3 Record while editing
   - Track changes on and off, kept in the document (`w:trackRevisions`). Until
     now the setting is not evaluated: a document that asks for tracking is

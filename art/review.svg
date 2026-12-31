@@ -27,4 +27,32 @@
     <path d="M10 18.500h8M10 21.500h8" stroke="#2e8b57"/>
     <path d="M10 25.500h12"/>
   </symbol>
+  <symbol id="previous_change" viewBox="0 0 32 32">
+    <path d="M6.500 3.500h14l5 5v20h-19zM20.500 3.500v5h5"/>
+    <path d="M21 18.500h-10M15 14.500l-4 4l4 4" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="next_change" viewBox="0 0 32 32">
+    <path d="M6.500 3.500h14l5 5v20h-19zM20.500 3.500v5h5"/>
+    <path d="M11 18.500h10M17 14.500l4 4l-4 4" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
+  <symbol id="accept_change" viewBox="0 0 32 32">
+    <path d="M17 28.500h-10.500v-25h14l5 5v7M20.500 3.500v5h5"/>
+    <path d="M10 12.500h11M10 16.500h8"/>
+    <path d="M18 24l4 4l7-8" stroke="#2e8b57" stroke-width="2"/>
+  </symbol>
+  <symbol id="reject_change" viewBox="0 0 32 32">
+    <path d="M17 28.500h-10.500v-25h14l5 5v7M20.500 3.500v5h5"/>
+    <path d="M10 12.500h11M10 16.500h8"/>
+    <path d="M20 20l8 8M28 20l-8 8" stroke="#c0392b" stroke-width="2"/>
+  </symbol>
+  <symbol id="accept_all_changes" viewBox="0 0 32 32">
+    <path d="M7.500 5.500v-2h12l5 5v7M19.500 3.500v5h5"/>
+    <path d="M15 28.500h-11.500v-20h10l5 5v3M13.500 8.500v5h5"/>
+    <path d="M18 24l4 4l7-8" stroke="#2e8b57" stroke-width="2"/>
+  </symbol>
+  <symbol id="reject_all_changes" viewBox="0 0 32 32">
+    <path d="M7.500 5.500v-2h12l5 5v7M19.500 3.500v5h5"/>
+    <path d="M15 28.500h-11.500v-20h10l5 5v3M13.500 8.500v5h5"/>
+    <path d="M20 20l8 8M28 20l-8 8" stroke="#c0392b" stroke-width="2"/>
+  </symbol>
 </svg>

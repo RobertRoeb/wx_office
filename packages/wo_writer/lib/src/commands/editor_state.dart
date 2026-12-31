@@ -161,6 +161,13 @@ class WoEditorState {
   bool commentSelected = false;
   bool commentResolved = false;
 
+  // ---- Tracked changes ----
+
+  /// The document has tracked changes; there is one at the caret or in the
+  /// selection.
+  bool hasChanges = false;
+  bool changeSelected = false;
+
   // ---- Header and footer ----
 
   /// The caret is in a header or footer.

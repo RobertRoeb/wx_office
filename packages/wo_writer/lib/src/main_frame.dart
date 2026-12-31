@@ -12,6 +12,7 @@ import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import 'agents/agent_link.dart';
+import 'commands/change_edits.dart';
 import 'commands/editor_state.dart';
 import 'commands/header_edits.dart';
 import 'commands/link_edits.dart';
@@ -256,6 +257,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     }
     _statusBar.setWordCount(statistics.words);
     _showTitle();
+    _readChanges();
   }
 
   // ---- Editing ----
@@ -278,6 +280,13 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
       menu.bindMenuEvent((_) => commands.executeById(commandId), item);
     }
 
+    final WoTrackedChange? change = _changesHere().firstOrNull;
+    if (change != null) {
+      menu.appendItem(id++, woDescribeChange(change)).enable(false);
+      add('review.accept_change');
+      add('review.reject_change');
+      menu.appendSeparator();
+    }
     add('edit.cut');
     add('edit.copy');
     add('edit.paste');
@@ -359,12 +368,14 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   void undo() {
     final WoTextSelection? selection = _session.history.undo();
     if (selection != null) _showChange(selection);
+    _readChanges(); // (at once: accepted changes may be back)
   }
 
   @override
   void redo() {
     final WoTextSelection? selection = _session.history.redo();
     if (selection != null) _showChange(selection);
+    _readChanges(); // (at once: accepted changes may be back)
   }
 
   @override
@@ -974,6 +985,91 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   @override
   void toggleComments() => state.rightPanel ? _comments?.closePanel() : _comments?.openPanel();
 
+  // ---- Tracked changes ----
+
+  // The changes of the document as last read: a moment after an edit they are
+  // read again. (Commands read them themselves.)
+  List<WoTrackedChange> _changes = const <WoTrackedChange>[];
+  // the change that was gone to, and the selection it was given
+  (WoTrackedChange, WoTextSelection)? _changeGoneTo;
+
+  void _readChanges() {
+    _changes = _session.document.trackedChanges;
+    // (those in comments and text boxes can only be accepted with all others)
+    final bool any = _changes.isNotEmpty || _session.document.hasTrackedChanges;
+    final bool here = state.changeSelected;
+    final bool same = any == state.hasChanges;
+    state.hasChanges = any;
+    _showChangeState();
+    if (!same || here != state.changeSelected) commands.notifyStateChanged();
+  }
+
+  // The change that was gone to, while its text is still selected: there may be
+  // several at the same place.
+  WoTrackedChange? get _currentChange {
+    final (WoTrackedChange, WoTextSelection)? last = _changeGoneTo;
+    return last != null && _document.place == last.$2 && _changes.contains(last.$1) ? last.$1 : null;
+  }
+
+  // The changes at the caret or in the selected text.
+  List<WoTrackedChange> _changesHere() {
+    if (_changes.isEmpty) return _changes;
+    final WoTrackedChange? current = _currentChange;
+    if (current != null) return <WoTrackedChange>[current];
+    final WoViewSelection? selection = _document.selection;
+    return selection == null ? const <WoTrackedChange>[] : woChangesAt(_changes, selection);
+  }
+
+  void _showChangeState() {
+    final List<WoTrackedChange> here = _changesHere();
+    state.changeSelected = here.isNotEmpty;
+    _statusBar.showPlace(here.length == 1 ? woDescribeChange(here.single) : '');
+  }
+
+  void _goToChange(WoTrackedChange change) {
+    final WoTextSelection selection = (anchor: change.start, caret: change.end);
+    _changeGoneTo = (change, selection);
+    final WoTextSelection? now = _document.place;
+    final WoDocument document = _session.document;
+    if (now != null && document.partOf(now.caret.paragraph) == document.partOf(change.end.paragraph)) {
+      _document.select(selection);
+    } else {
+      _document.showChange(selection); // into a header, footer or note, or out of it
+    }
+    _showChangeState();
+    commands.notifyStateChanged();
+  }
+
+  @override
+  void nextChange({bool back = false}) {
+    if (!state.trackedChanges) {
+      state.trackedChanges = true;
+      applyView();
+    }
+    _readChanges();
+    final WoViewSelection? selection = _document.selection;
+    final WoTrackedChange? next =
+        selection == null ? null : woNextChange(_changes, selection, current: _currentChange, back: back);
+    if (next == null) return _refuse(woTr('There is no tracked change in the text.'));
+    showMessage('');
+    _goToChange(next);
+  }
+
+  @override
+  void resolveChanges({required bool accept, bool all = false}) {
+    _readChanges();
+    final List<WoTrackedChange> here = all ? const <WoTrackedChange>[] : _changesHere();
+    if (all ? !state.hasChanges : here.isEmpty) return _refuse(woTr('There is no tracked change here.'));
+    _edit((WoHistory history, WoViewSelection selection) =>
+        woResolveChanges(history, selection, here, accept: accept, all: all));
+    _readChanges();
+    // on to the next one
+    final WoViewSelection? selection = _document.selection;
+    if (here.length != 1 || selection == null) return;
+    final WoTrackedChange? next = woNextChange(_changes, selection, here: true);
+    if (next != null) _goToChange(next);
+  }
+
   @override
   void insertNote(WoNoteKind kind) {
     _edit((WoHistory history, WoViewSelection selection) => woInsertNote(history, selection, kind));
@@ -1291,6 +1387,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   // next) in the ribbon.
   void _updateFormatState() {
     _showCommentState();
+    _showChangeState();
     final WoViewSelection? selection = _document.selection;
     if (selection == null) return;
     WoCharacterFormat format = woFormatOf(_session.document, selection);
@@ -1385,6 +1482,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
 
   Object _formatShown() => (
         hasSelection, // Cut and Copy
+        state.changeSelected,
         isPictureSelected,
         (state.pictureWrap, state.pictureAttached, state.pictureAlign),
         state.bullets,
@@ -2353,7 +2451,8 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   // and the arrow keys go on there. (Not after the others: they may open
   // a dialog or the backstage, which keep the focus.)
   void _onRibbonClicked(String command) {
-    final bool editing = command.startsWith('header.') || command.startsWith('edit.') || command.startsWith('format.') || command.startsWith('para.');
+    final bool editing = command.startsWith('header.') || command.startsWith('edit.') || command.startsWith('format.') || command.startsWith('para.') ||
+        command.startsWith('review.') && (command.endsWith('_change') || command.endsWith('_all_changes'));
     if (editing && !command.startsWith('edit.find') && command != 'edit.replace') _document.setFocus();
   }
 

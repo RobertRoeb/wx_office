@@ -530,7 +530,16 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
               WoRibbonButton('review.pane'),
             ])),
         WoRibbonGroup(
-            woTrMark('Changes'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('review.show_changes')])),
+            woTrMark('Changes'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('review.show_changes'),
+              WoRibbonButton('review.previous_change'),
+              WoRibbonButton('review.next_change'),
+              WoRibbonButton('review.accept_change'),
+              WoRibbonButton('review.reject_change'),
+              WoRibbonButton('review.accept_all_changes'),
+              WoRibbonButton('review.reject_all_changes'),
+            ])),
       ]),
 
       // ---------------------------------------------------------------- View

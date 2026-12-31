@@ -45,6 +45,7 @@ typedef WoTextPoint = ({WoParagraph paragraph, int offset});
 /// | [WoUpdateTableOfContents] | makes the entries of a table of contents anew |
 /// | [WoUpdateTocPageNumbers] | sets the page numbers of a table of contents |
 /// | [WoRemoveTableOfContents] | removes a table of contents |
+/// | [WoResolveChanges] | accepts or rejects tracked changes |
 ///
 /// Edits change only the runs and paragraphs they concern: text (`w:t`),
 /// runs (`w:r`) and paragraphs (`w:p`). Drawings, bookmarks, fields and
@@ -292,6 +293,7 @@ extension on WoDocument {
         WoUpdateTableOfContents() => _updateToc(edit),
         WoUpdateTocPageNumbers() => _updateTocPageNumbers(edit),
         WoRemoveTableOfContents() => _removeToc(edit),
+        WoResolveChanges() => _resolveChanges(edit),
       };
 
   // Lets [change] edit copies of the sibling nodes from [first] to [last]

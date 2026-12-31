@@ -215,8 +215,10 @@ extension on WoDocument {
   // Takes out the notes whose references [change] has deleted: they would
   // stay in the file unseen.
   void _dropNotes(WoChange change) {
-    if (!identical(_rootOf(change._parent), _root)) return;
-    final Set<(WoNoteKind, String)> gone = _referencesIn(change._before);
+    final Set<(WoNoteKind, String)> gone = <(WoNoteKind, String)>{};
+    for (final WoChange c in <WoChange>[change, ...change._also]) {
+      if (identical(_rootOf(c._parent), _root)) gone.addAll(_referencesIn(c._before));
+    }
     if (gone.isEmpty) return;
     gone.removeAll(_referencesIn(change._after));
     if (gone.isEmpty) return;
