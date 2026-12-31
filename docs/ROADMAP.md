@@ -16,7 +16,7 @@ Order of the work:
 
 1. ☑ M14.3: record tracked changes (done, 2026-12-31)
 2. ☑ M15: show and insert SVG drawings in Write (done, 2026-12-31)
-3. ◐ M16: curves (done, 2026-12-31) and gradient fills in wxDart; also required for wxDart 1.0
+3. ☑ M16: curves and gradient fills in wxDart (2026-12-31); also required for wxDart 1.0
 4. M17: `wo_drawing` and WxOffice Draw
 5. M18: show the shapes and text boxes of Word
 6. M19: WxOffice Present, on top of `wo_drawing`
@@ -3782,7 +3782,7 @@ Wanted by the user (2026-12-29); in the order of version 1.0 since 2026-12-31.
   - Limits: SVG on the clipboard of other programs and in pasted HTML is not taken;
     `.svgz` is not read.
 
-## M16 — Curves and gradient fills in wxDart ◐
+## M16 — Curves and gradient fills in wxDart ☑
 Required for wxDart 1.0 and WxOffice 1.0 (2026-12-31, by the user). In all three
 ports with the names of wxWidgets, and in `WxPDFGraphicsContext`; for a wxDart
 PR, Native through `NATIVE_CHANGES.md`.
@@ -3803,11 +3803,25 @@ PR, Native through `NATIVE_CHANGES.md`.
   - Open: with `setPen` corners are round in Native, as in wxWidgets, and pointed in
     Web, Flutter and PDF. `setPenWithConstantColour` has the same default in all
     three ports; Draw should use it and name the join.
-- ☐ M16.2 Linear and radial gradients as brushes, with several colour stops. Until
-  now there are gradients only for pens, with two colours; the PDF takes one
-  colour instead and needs shading patterns.
+- ☑ M16.2 Linear and radial gradients as brushes, with several colour stops
+  (2026-12-31): `setBrushWithLinearGradient`, `setBrushWithRadialGradient` and
+  `WxGraphicsGradientStops` in all three ports and in the PDF.
+  - PDF: shading patterns, for pens too (until then one colour); colours of
+    different opacity through a soft mask.
+  - A radial gradient may begin beside the centre (`fx`, `fy` of SVG). Direct2D of
+    wxWidgets takes the wrong centre for that; the bridge makes up for it,
+    wxWidgets was not changed. A gradient without length or radius is the last
+    colour, as in SVG.
+  - Tests: `gradient_brush_test.dart` of the app. The same drawing in Web, Flutter,
+    Native (Windows) and as PDF compared: the same except for the edges, which are
+    half a pixel apart in Native.
+  - The bridge has to be built again on macOS and Linux, as for M16.1. Not looked at
+    there, nor in Safari.
+  - Found, open: the *pen* with a radial gradient has its two colours exchanged in
+    Native (generated code, see `NATIVE_CHANGES.md` of wxDart).
 - To be decided with M17, not required for 1.0 so far: clipping with a path (now
-  only rectangles) and dashes of any length (now fixed patterns).
+  only rectangles), dashes of any length (now fixed patterns) and a transformation
+  of gradients (`gradientTransform` of SVG, elliptical radial gradients).
 
 ## M17 — WxOffice Draw ☐
 An editor for SVG drawings, as Paint is for PNG; before Present (2026-12-31, by
