@@ -33,7 +33,9 @@ class WxWelcomePanel extends WxScrolledWindow {
     _sizer.add(_picture, flag: wxALIGN_CENTER_HORIZONTAL| wxLEFT | wxRIGHT | wxTOP, border: _border);
     _addText('WxOffice (project Dartagnan)', heading: true);
     _addText(woTr('WxOffice Writer is a word processor that creates, reads, edits and saves MS Office files (*.docx) '
-                  'without loss of data. More apps to come.'));
+                  'without loss of data.'));
+    _addText(woTr('WxOffice Paint edits images (*.png), WxOffice Draw edits drawings (*.svg). Both also open the '
+                  'pictures and drawings in a document.'));
     _addText(woTr('This project showcases the capabilities of wxDart as a cross-platform toolkit. '
                   'The online and desktop versions are written from the same source code.'));
     if (wxIsWeb() && !wxTheApp.isTouch()) {
@@ -53,7 +55,7 @@ class WxWelcomePanel extends WxScrolledWindow {
       'the desktop version of WxOffice (also free and open source).'));
     }
     _addText(woTr('Work in progress: keep a copy of your data. '
-        'Upcoming features are change tracking and peer-to-peer collaboration (using Conflict-free '
+        'Upcoming features are presentations and peer-to-peer collaboration (using Conflict-free '
         'Replicated Data Type, CRDT).'));
     _addText(woTr('This is free software, feel free to contribute. Robert Roebling'));
     final WxBoxSizer links = WxBoxSizer(wxHORIZONTAL);
