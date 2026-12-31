@@ -6,6 +6,23 @@ what was done, what is open, decisions taken (with a short reason).
 M0 to M3 together form the proof of concept: open, show and save real Word
 documents without losing anything, with identical layout in all three ports.
 
+## Version 1.0
+
+Decided by the user on 2026-12-31. WxOffice 1.0 consists of four programs:
+Write, Paint, Draw and Present. Not in it: a spreadsheet (Calc) and a
+database (Base). Real-time collaboration (CRDT, M10) comes after 1.0.
+
+Order of the work:
+
+1. M14.2, then M14.3: accept, reject and record tracked changes
+2. M15: show and insert SVG drawings in Write
+3. M16: curves and gradient fills in wxDart; also required for wxDart 1.0
+4. M17: `wo_drawing` and WxOffice Draw
+5. M18: show the shapes and text boxes of Word
+6. M19: WxOffice Present, on top of `wo_drawing`
+
+Where M14.4 and the open steps of the other milestones go is not decided.
+
 # IMMEDIATE TODOs or bugs to fix:
 - ☑ (2026-12-27) Drawing: wxDart Flutter compared with wxDart Native, and faster.
   Windows at 125 %, page 1 of `samples/lake_study.docx`, window 1500 x 1000,
@@ -3176,7 +3193,7 @@ Split into steps on 2026-12-23; the order may change.
     - Limits: a cropped picture is shown whole; one turned by another angle
       than 90° is edited upright; EMF, WMF, SVG and TIFF cannot be edited; the paint
       program still has only lines and rectangles, and no zoom.
-- ☐ Later the same for inserted drawings (vector graphics).
+- ☐ Later the same for inserted drawings (vector graphics): M17.4.
 
 ## M9b — Floating pictures ☑
 Goal: "Evaluate free floating images, how to attach image to either page or
@@ -3290,7 +3307,8 @@ or character (it moves with the text). So "attached to the page" is
       objects in table cells of headers as before. Not measured: columns that
       are balanced, right-to-left text, objects in nested tables.
 
-## M10 — Collaboration ☐
+## M10 — Collaboration ☐ (after version 1.0)
+Put off until after version 1.0 (2026-12-31, by the user).
 - Comments from different contributors - how are they identified in MSO 365?
 - Evaluate a pure Dart CRDT, map the model operations onto it
 - Serverless sync (LAN sockets / WebRTC / shared folder), cursors of others (awareness)
@@ -3659,9 +3677,80 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
     paragraph goes on in a column of another width, deleted text right at the
     break is left out. Editing in a document with changes is not recorded
     (M14.3).
-- ☐ M14.2 Accept and reject, one or all, with undo
-- ☐ M14.3 Record while editing: typing, deleting, pasting, formatting
+- ☐ M14.2 Accept and reject, with undo: one change, those of the selection, all
+  - Previous and next change; who changed something and when
+  - Also paragraph marks (the paragraphs are joined), table rows, moved text
+    and changed formatting
+- ☐ M14.3 Record while editing
+  - Track changes on and off, kept in the document (`w:trackRevisions`). Until
+    now the setting is not evaluated: a document that asks for tracking is
+    edited without it.
+  - First the text: typing, deleting, Enter, pasting, replacing as `w:ins` and
+    `w:del`, with `woUserName` and the date; what one has inserted oneself is
+    really removed when deleted. Then formatting (`w:rPrChange`,
+    `w:pPrChange`), tables and pictures.
+  - To be checked: according to the code, text typed into an insertion of
+    somebody else goes into their `w:ins`, so under their name (seen in
+    `_insertInto` on 2026-12-31, not tried).
 - ☐ M14.4 Agents: their changes as suggestions, if the user wants that
+
+## M15 — SVG drawings in documents ☐
+Wanted by the user (2026-12-29); in the order of version 1.0 since 2026-12-31.
+- ☐ M15.1 Show them in the writer, on the screen and in the PDF. Word keeps a PNG
+  beside the SVG (`asvg:svgBlip` in the `extLst` of `a:blip`). Until now they
+  are placeholders (see the limits of M9.5). In the PDF as vectors only with M16
+  and M17; until then as a picture.
+- ☐ M15.2 Insert them, from a file and by agents through MCP
+  (`doc_insert_picture` with an SVG file or its text); SVG and PNG are both
+  written.
+
+## M16 — Curves and gradient fills in wxDart ☐
+Required for wxDart 1.0 and WxOffice 1.0 (2026-12-31, by the user). In all three
+ports with the names of wxWidgets, and in `WxPDFGraphicsContext`; for a wxDart
+PR, Native through `NATIVE_CHANGES.md`.
+- ☐ M16.1 Bézier curves in `WxGraphicsPath` (`addCurveToPoint`,
+  `addQuadCurveToPoint`). Until now only `WxPDFGraphicsPath` has them.
+- ☐ M16.2 Linear and radial gradients as brushes, with several colour stops. Until
+  now there are gradients only for pens, with two colours; the PDF takes one
+  colour instead and needs shading patterns.
+- To be decided with M17, not required for 1.0 so far: clipping with a path (now
+  only rectangles) and dashes of any length (now fixed patterns).
+
+## M17 — WxOffice Draw ☐
+An editor for SVG drawings, as Paint is for PNG; before Present (2026-12-31, by
+the user). One program: Write gets no drawing editor of its own, it opens Draw
+as it opens Paint for a picture (M9.7).
+- ☐ M17.1 `packages/wo_drawing` (pure Dart, no UI): model, reading and writing
+  SVG, edits with undo, hit testing. Elements of foreign files that it does not
+  know are kept.
+- ☐ M17.2 `packages/wo_draw`: window, ribbon and view as in `wo_paint`; select,
+  move, resize, turn; lines, rectangles, ellipses, paths, text; fill and stroke
+- ☐ M17.3 Order, groups, align and distribute, gradients; PDF; commands for agents
+- ☐ M17.4 From Write: Insert > Drawing, and a double click on a drawing; saving
+  writes SVG and PNG into the document, as one step that can be undone
+
+What Draw writes is what LunaSVG (wxDart Native), flutter_svg and the browsers
+have in common. Looked up on 2026-12-31 in the sources of LunaSVG 3.5.0 and
+vector_graphics_compiler 1.3.10; support in browsers is assumed; no pictures
+were compared yet:
+
+| | |
+| - | - |
+| Used | paths and basic shapes, groups, `use`, `symbol`, transformations, fill and stroke with dashes, opacity, linear and radial gradients, `clipPath`, embedded images, simple text (`text`, `tspan`) |
+| With care | masks, patterns; filters (Flutter: only blur, offset and merge) |
+| Not written | `<style>` (attributes instead), `marker` (arrow heads as paths), `textPath`, `foreignObject`, blend modes, animation |
+
+Text is the weakest point: each renderer finds fonts in its own way.
+
+## M18 — Shapes and text boxes of Word ☐
+DrawingML (`wps`, `wpg`) and VML; until now placeholders.
+- ☐ M18.1 Show them, on the screen and in the PDF, drawn with `wo_drawing`
+- ☐ M18.2 Edit the text in text boxes: it is text of the document
+- They are not turned into SVG: in Word they would no longer be shapes.
+
+## M19 — WxOffice Present ☐
+Presentations (.pptx), after Draw (2026-12-31, by the user): slides need the same
+shapes, handles and alignment as Draw. To be split into steps when it begins.
 
 ## Later
 - RTF on the clipboard (was M9.4; `WxCustomDataObject`: `public.rtf`, `Rich
@@ -3731,16 +3820,6 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
   (or run in steps like the layout)
 - Test the viewer (M3) on Windows and Linux in wxDart Flutter and Native
   (only macOS so far): fonts, ascent and leading, kerning, decorations
-- SVG drawings in documents (2026-12-29, by the user):
-  - Show them in the writer, on the screen and in the PDF. Word keeps a PNG
-    beside the SVG (`asvg:svgBlip` in the `extLst` of `a:blip`); both have to be
-    written. Until now they are placeholders (see the limits of M9.5).
-  - Insert them, from a file and by agents through MCP (`doc_insert_picture` with
-    an SVG file or its text).
-- Further applications (order by the user, 2026-12-29): 1. WxOffice Write,
-  2. WxOffice Paint (both there), 3. WxOffice Present (presentations), and even
-  later 4. WxOffice Draw: an editor for SVG drawings, also for those in a
-  document, as Paint edits its pictures (M9.7).
 - Modified state in the window (noted 2026-12-20): `WxTopLevelWindow
   .osxSetModified(bool)` / `osxIsModified()` in wxDart as in wxWidgets
   (`OSXSetModified`), all three ports: Native through the bridge (the
@@ -3763,6 +3842,10 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
   of wxWidgets; Web: to be decided, e.g. an element of its own above the canvas.
 
 ## Decisions
+- Version 1.0 (2026-12-31, by the user): Write, Paint, Draw and Present, no Calc
+  and no Base; Draw before Present (before: Present first); CRDT after 1.0;
+  curves and gradient fills are required for wxDart 1.0 and WxOffice 1.0. See
+  "Version 1.0" at the top.
 - No floating or draggable toolbars and palettes: all functions are in the ribbon.
   Normal dialogs (paragraph, font, page setup, …) are fine; on mobile they get
   a compact or a separate layout.
@@ -3844,5 +3927,5 @@ with M9 (M9.6, then M9.7, both done), decided by the user.
   (2026-12-24, by the user): see M11.
 
 ## Open questions
-- Which CRDT package [yjs_dart](https://pub.dev/packages/yjs_dart)?
+- After version 1.0: which CRDT package, [yjs_dart](https://pub.dev/packages/yjs_dart)?
 - Rust for heavy computation: only where Dart is measurably too slow

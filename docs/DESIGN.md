@@ -90,6 +90,8 @@ Adhere strictly to the following core principles and requirements:
 
 ## 4. Decentralised real-time collaboration (CRDT, serverless)
 
+Planned for after version 1.0 (decided 2026-12-31), see M10 in the roadmap.
+
 - **Collaboration model:** Several users can work on a document at the same
   time.
 - **Technology:** Use a pure Dart CRDT package (e.g. `yjs_dart`) to merge
