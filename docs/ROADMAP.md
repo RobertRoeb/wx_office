@@ -16,7 +16,7 @@ Order of the work:
 
 1. ☑ M14.3: record tracked changes (done, 2026-12-31)
 2. ☑ M15: show and insert SVG drawings in Write (done, 2026-12-31)
-3. M16: curves and gradient fills in wxDart; also required for wxDart 1.0
+3. ◐ M16: curves (done, 2026-12-31) and gradient fills in wxDart; also required for wxDart 1.0
 4. M17: `wo_drawing` and WxOffice Draw
 5. M18: show the shapes and text boxes of Word
 6. M19: WxOffice Present, on top of `wo_drawing`
@@ -3782,12 +3782,27 @@ Wanted by the user (2026-12-29); in the order of version 1.0 since 2026-12-31.
   - Limits: SVG on the clipboard of other programs and in pasted HTML is not taken;
     `.svgz` is not read.
 
-## M16 — Curves and gradient fills in wxDart ☐
+## M16 — Curves and gradient fills in wxDart ◐
 Required for wxDart 1.0 and WxOffice 1.0 (2026-12-31, by the user). In all three
 ports with the names of wxWidgets, and in `WxPDFGraphicsContext`; for a wxDart
 PR, Native through `NATIVE_CHANGES.md`.
-- ☐ M16.1 Bézier curves in `WxGraphicsPath` (`addCurveToPoint`,
-  `addQuadCurveToPoint`). Until now only `WxPDFGraphicsPath` has them.
+- ☑ M16.1 Bézier curves in `WxGraphicsPath` (2026-12-31): `addCurveToPoint`,
+  `addQuadCurveToPoint` in all three ports; until then only `WxPDFGraphicsPath`
+  had them.
+  - Native: exported by the hand-written `utils.cpp`, an extension in `utils.dart`
+    (`WxGraphicsPathCurves`), nothing generated was changed; it passes calls on to
+    the path of a PDF. Needs a new bridge library: built for Windows, **still to
+    be built on macOS and Linux**, where wxDart Native does not start without it.
+  - Found and fixed: Flutter and the PDF ignored the `fillStyle` of `fillPath` and
+    `drawPath` (Flutter always filled by the winding rule, the PDF by odd-even). In
+    Flutter a line or curve without a current position began at 0,0; now at its
+    first point, as in wxWidgets.
+  - Tests: `graphics_path_test.dart` of the app. The same drawing in Web, Flutter,
+    Native (Windows) and as PDF compared: Flutter differs from Web in 0.04 % of the
+    pixels, Native in 1 %, along the edges (half a pixel).
+  - Open: with `setPen` corners are round in Native, as in wxWidgets, and pointed in
+    Web, Flutter and PDF. `setPenWithConstantColour` has the same default in all
+    three ports; Draw should use it and name the join.
 - ☐ M16.2 Linear and radial gradients as brushes, with several colour stops. Until
   now there are gradients only for pens, with two colours; the PDF takes one
   colour instead and needs shading patterns.
