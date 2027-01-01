@@ -2,6 +2,7 @@
 // as its first page.
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
@@ -50,6 +51,12 @@ import 'window_model.dart';
 class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
   WxStartFrame._() : super(null, -1, 'WxOffice', size: const WxSize(980, 700)) {
     woSetAppIcon(this);
+    // as large with a scaled display, but not larger than it
+    final int screenWidth = wxGetSystemSettings().getMetric(wxSYS_SCREEN_X);
+    final int screenHeight = wxGetSystemSettings().getMetric(wxSYS_SCREEN_Y);
+    if (fromDIP(100) != 100 && screenWidth > 0 && screenHeight > 0) {
+      setSize(WxSize(min(fromDIP(980), screenWidth * 9 ~/ 10), min(fromDIP(700), screenHeight * 8 ~/ 10)));
+    }
     // the app bar with the button of the drawer, in touch mode (wxDart
     // Native would show it as a tool bar on the desktop)
     if (wxIsWeb() || wxUsesFlutter()) {

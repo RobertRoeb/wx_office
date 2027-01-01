@@ -67,6 +67,23 @@ class WxWelcomePanel extends WxScrolledWindow {
     }
     _sizer.addSizer(links, flag: wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, border: _border);
     setSizer(_sizer);
+    bindSizeEvent((WxSizeEvent event) {
+      _fitPicture();
+      event.skip();
+    });
+  }
+
+  // Makes the picture as wide as there is room for, at most [_width]: the text is
+  // laid out as wide as the widest part of the page, and would be cut off with it.
+  void _fitPicture() {
+    final int room = getClientSize().width * 100 ~/ fromDIP(100) - 2 * _border;
+    final int width = room.clamp(100, _width);
+    if (width == _pictureWidth) return;
+    _pictureWidth = width;
+    _picture.setBitmap(wxWelcomePicture(width));
+    _picture.setMinSize(WxSize(fromDIP(width), -1));
+    layout();
+    fitInside();
   }
 
   /// The widest the text gets.
@@ -74,6 +91,7 @@ class WxWelcomePanel extends WxScrolledWindow {
 
   final int _width = wxTheApp.isTouch() ? 300 : 500;
   late final WxStaticBitmap _picture;
+  late int _pictureWidth = _width;
   final List<(WxStaticText, String)> _texts = <(WxStaticText, String)>[];
   final WxBoxSizer _sizer = WxBoxSizer(wxVERTICAL);
 

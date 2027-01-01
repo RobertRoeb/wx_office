@@ -201,6 +201,10 @@ Where M14.4 and the open steps of the other milestones go is not decided.
   - (2027-01-01) In a browser the text also says that saving downloads the
     document to the Downloads folder; it wraps, and the sidebar is wider
     (300 instead of 240, on all systems; looked at only in wxDart Web).
+  - ☑ (2027-01-01) With Windows at 125 % the welcome text was cut off on the right
+    (seen by the user in Native): the picture was wider than the page, and the
+    text as wide as the picture. The picture now takes the room there is, and
+    the window is scaled with the display. Looked at in Native (Windows) and Web.
   - Tried in Web with simulated drops (.docx, a file of another kind, dark
     mode, drawer). Native only analyzed, Flutter in a browser not tried.
 - ☑ (2026-12-24) Two thin grey lines at the four corners of the text area
