@@ -25,6 +25,10 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2027-01-01, by the user) Native: an image pasted in Paint, or made from the clipboard, came many seconds late. What
+  follows an `await` ran only with the next event of Dart (27 s measured, until the next click). Solved in wxDart for all
+  handlers (`FilterEvent` in the bridge, `core.dart`; for a PR, not committed by Claude): 0.2 s. The bridge has to be built
+  again on macOS and Linux, and tried there.
 - ☑ (2027-01-01, by the user) "New from clipboard" on the New page of the start page, below Paint (`newFromClipboard` of
   `WoAppKind`). It is greyed if the clipboard has no picture, as is "From clipboard" in Paint (`woClipboardMayHavePicture`);
   browsers do not tell beforehand, there a message comes after the click. New in wxDart (for a PR, not committed by Claude):
@@ -147,8 +151,8 @@ Where M14.4 and the open steps of the other milestones go is not decided.
   - Found and fixed: Paint did not start from the start window in wxDart
     Native on Windows, and the program then ended with an error. What follows
     an `await` or `then` runs there only with the next Dart event (e.g. a
-    timer), and there was none. ☐ To be solved in wxDart: run the microtasks
-    after every event handler.
+    timer), and there was none. ☑ Solved in wxDart (2027-01-01, see
+    IMMEDIATE TODOs).
   - Tried on Windows (Native): all of the above, but the agent rows only
     without `wxoffice-mcp`. (It does not need Dart 3.14, as noted here before:
     with `sdk: ^3.13.0` it builds on Windows with Dart 3.13.5 and passes
