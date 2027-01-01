@@ -932,6 +932,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     final ({int page, bool footer, String part})? story = _document.story;
     state.inHeaderFooter = story != null;
     state.inNote = _document.isInNote;
+    state.inTextBox = _document.isInTextBox;
     if (story == null) return;
     final WoHeaderPlace place = _headerPlace(footer: story.footer);
     final WoSectionProperties section = woPageSetupOf(_session.document, selection);
@@ -1556,6 +1557,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
         (state.tableStyle, state.tableLook, state.repeatHeader),
         state.inHeaderFooter,
         state.inNote,
+        state.inTextBox,
         state.titlePage,
         state.evenPages,
         state.hasPreviousSection,

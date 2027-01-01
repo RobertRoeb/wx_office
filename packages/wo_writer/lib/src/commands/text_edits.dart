@@ -524,10 +524,10 @@ WoCharacterFormat woFormatOf(WoDocument document, WoViewSelection selection) {
 }
 
 // The paragraphs of [cells], or all of the text [map] is of: the body, a
-// header or a footer, the notes.
+// header or a footer, the notes, a text box.
 List<WoParagraph> _allParagraphs(WoDocument document, WoTextMap map, WoCellRange? cells) {
   if (cells != null) return <WoParagraph>[for (final WoTableCell cell in cells.cells) ...cell.paragraphs];
-  if (map.notes != null) return map.paragraphs;
+  if (map.notes != null || map.box != null) return map.paragraphs;
   final String? part = map.story?.part;
   return (part == null ? document.body : document.headerFooter(part) ?? document.body).paragraphs.toList();
 }

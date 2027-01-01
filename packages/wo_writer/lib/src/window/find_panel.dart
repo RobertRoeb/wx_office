@@ -261,7 +261,8 @@ class WxFindPanel extends WxPanel {
       result = _result = WoSearchResult(document, WoSearch(text, matchCase: _matchCase, wholeWords: _wholeWords),
           view.isInNote
               ? view.noteParagraphs
-              : part == null ? document.paragraphs : document.headerFooter(part)?.paragraphs ?? const <WoParagraph>[]);
+              : document.withTextBoxes(
+                  part == null ? document.paragraphs : document.headerFooter(part)?.paragraphs ?? const <WoParagraph>[]));
       _resultFor = now;
     }
     // with the panel closed (F3) nothing is marked

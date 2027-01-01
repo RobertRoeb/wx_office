@@ -14,10 +14,10 @@ const WoParamSpec _versionSpec = WoParamSpec('version', WoParamType.integer,
     required: false,
     description: 'The version the offsets were read from; the edit is refused if the document has changed since');
 
-const List<String> _parts = <String>['body', 'headers', 'notes'];
+const List<String> _parts = <String>['body', 'headers', 'notes', 'textBoxes'];
 
 // The paragraphs of [part] of [document] in reading order: body, headers (with
-// footers) or notes.
+// footers), notes or the text boxes in the body and the headers.
 Iterable<WoParagraph> _partParagraphs(WoDocument document, String part) sync* {
   switch (part) {
     case 'headers':
@@ -34,6 +34,12 @@ Iterable<WoParagraph> _partParagraphs(WoDocument document, String part) sync* {
       final Set<(WoNoteKind, String)> seen = <(WoNoteKind, String)>{};
       for (final WoNoteReference r in document.noteReferences) {
         if (seen.add((r.kind, r.id))) yield* document.note(r.kind, r.id)?.paragraphs ?? const <WoParagraph>[];
+      }
+    case 'textBoxes':
+      for (final String around in const <String>['body', 'headers']) {
+        yield* document
+            .withTextBoxes(_partParagraphs(document, around))
+            .where((WoParagraph p) => document.textBoxOf(p) != null);
       }
     default:
       yield* document.paragraphs;

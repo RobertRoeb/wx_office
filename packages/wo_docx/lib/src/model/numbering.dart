@@ -170,6 +170,20 @@ extension on WoDocument {
     return labels;
   }
 
+  // The labels in the text box with the text [content], counted for itself.
+  Map<XmlElement, WoListLabel> _boxLabels(XmlElement content) {
+    if (_boxLabelsAt != _changes) {
+      _boxLabelsOf.clear();
+      _boxLabelsAt = _changes;
+    }
+    return _boxLabelsOf.putIfAbsent(content, () {
+      final Map<XmlElement, WoListLabel> labels = <XmlElement, WoListLabel>{};
+      final _WoNumbering numbering = _numbering;
+      if (numbering.nums.isNotEmpty) _addLabels(labels, numbering, WoTextBox._(this, content).paragraphs);
+      return labels;
+    });
+  }
+
   // Adds the labels of [paragraphs], counted from the start.
   void _addLabels(Map<XmlElement, WoListLabel> labels, _WoNumbering numbering, Iterable<WoParagraph> paragraphs) {
     // the numbers of the levels of each abstract numbering: lists that

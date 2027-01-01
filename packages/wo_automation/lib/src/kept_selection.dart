@@ -44,7 +44,8 @@ class WoKeptSelection {
     };
     final WoTextPoint caret = _find(_caret, now) ?? (paragraph: document.paragraphs.first, offset: 0);
     final WoTextPoint anchor = _find(_anchor, now) ?? caret;
-    final bool together = document.partOf(anchor.paragraph) == document.partOf(caret.paragraph);
+    final bool together = document.partOf(anchor.paragraph) == document.partOf(caret.paragraph) &&
+        document.textBoxOf(anchor.paragraph) == document.textBoxOf(caret.paragraph);
     return (anchor: together ? anchor : caret, caret: caret);
   }
 

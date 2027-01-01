@@ -63,7 +63,20 @@ class WoPlacedFloat {
   // The same object with its box in another layout of the text.
   WoPlacedFloat _withBox(WoLayoutBox box) => WoPlacedFloat._(paragraph, box, x, y, width, height);
 
-  WoPlacedFloat _moved(int dy) => WoPlacedFloat._(paragraph, box, x, y + dy, width, height);
+  WoPlacedFloat _moved(int dy, {int dx = 0}) => WoPlacedFloat._(paragraph, box, x + dx, y + dy, width, height);
+}
+
+/// The floating objects of [content] that are behind the text, or those in
+/// front of it, in the order in which they are drawn.
+List<WoPlacedFloat> woFloatsInOrder(WoPlacedContent content, {required bool behindText}) {
+  final List<(int, WoPlacedFloat)> result = <(int, WoPlacedFloat)>[
+    for (int i = 0; i < content.floats.length; i++)
+      if (content.floats[i].floating.behindText == behindText) (i, content.floats[i]),
+  ]..sort(((int, WoPlacedFloat) a, (int, WoPlacedFloat) b) {
+      final int z = a.$2.floating.zOrder.compareTo(b.$2.floating.zOrder);
+      return z != 0 ? z : a.$1 - b.$1;
+    });
+  return <WoPlacedFloat>[for (final (int _, WoPlacedFloat f) in result) f];
 }
 
 // An obstacle in twips from the top left corner of the page.

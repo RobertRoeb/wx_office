@@ -72,6 +72,12 @@ class WoHistory {
   final List<WoTransaction> _redo = <WoTransaction>[];
   final List<void Function()> _listeners = <void Function()>[];
   WoTransaction? _open;
+
+  /// Gives the edit that is to follow a transaction, as part of it, or null
+  /// for none; it gets the caret after the transaction. (A text box becomes
+  /// as high as its text: only the layout knows how high that is.)
+  WoEdit? Function(WoTextPoint caret)? followUp;
+
   int _nextId = 1;
   int _savedVersion = 0;
 
@@ -132,6 +138,10 @@ class WoHistory {
     final T result;
     try {
       result = body();
+      if (transaction._changes.isNotEmpty) {
+        final WoEdit? next = followUp?.call(transaction._changes.last.caret);
+        if (next != null) apply(next);
+      }
     } on Object {
       _open = null;
       for (final WoChange change in transaction._changes.reversed) {

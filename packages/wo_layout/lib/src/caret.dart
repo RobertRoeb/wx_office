@@ -78,12 +78,16 @@ typedef WoSelectionRect = ({int x, int y, int width, int height});
 /// [WoTextMap.story] is the map of a header or footer, as one page shows it,
 /// [WoTextMap.notes] that of the footnotes or endnotes of all pages.
 ///
+/// [WoTextMap.textBox] is that of the text in a text box. Its places are those on
+/// the page before the text is turned ([WoPlacedTextBox.toText]).
+///
 /// Page number fields count as one character for the caret: it goes over
 /// them and is never inside.
 class WoTextMap {
   /// Creates the map of the body text of [pages].
   WoTextMap(this.pages)
       : story = null,
+        box = null,
         notes = null,
         storyPage = -1 {
     update();
@@ -93,20 +97,36 @@ class WoTextMap {
   /// the order in which they stand there.
   WoTextMap.notes(this.pages, WoNoteKind this.notes)
       : story = null,
+        box = null,
         storyPage = -1 {
     update();
   }
 
   /// Creates the map of [story], the header or footer of the page with the
   /// index [storyPage]. There is no text on other pages then.
-  WoTextMap.story(this.pages, this.storyPage, WoPlacedContent this.story) : notes = null {
+  WoTextMap.story(this.pages, this.storyPage, WoPlacedContent this.story)
+      : notes = null,
+        box = null {
     _addLines(story!.lines, storyPage, 0);
   }
+
+  /// Creates the map of the text in [box], on the page with the index
+  /// [storyPage].
+  WoTextMap.textBox(this.pages, this.storyPage, WoPlacedTextBox this.box)
+      : notes = null,
+        story = box.content {
+    _addLines(story!.lines, storyPage, 0);
+  }
+
+  /// The text box whose text it knows ([story] is its text then), null for other
+  /// text.
+  final WoPlacedTextBox? box;
 
   /// The notes whose text it knows, null for other text.
   final WoNoteKind? notes;
 
-  /// The header or footer whose text it knows, null for other text.
+  /// The header or footer, or the text of a text box, whose text it knows, null
+  /// for other text.
   final WoPlacedContent? story;
 
   /// The index of the page with [story].

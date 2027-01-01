@@ -129,6 +129,12 @@ final class WoShapeText extends WoBlockContainer {
   /// The colour of text without one of its own (`RRGGBB`), from the style of the
   /// shape; null for black or white, whatever can be read.
   final String? color;
+
+  /// Whether this is the text [box].
+  bool isTextOf(WoTextBox box) => identical(box._container, _container);
+
+  /// The text, for [WoTextBoxes].
+  WoTextBox get box => WoTextBox._(document, _container);
 }
 
 // Where a part is: its middle, and how it is turned and mirrored.

@@ -151,8 +151,11 @@ class WoEditorState {
   /// The caret is in a footnote or endnote.
   bool inNote = false;
 
+  /// The caret is in a text box.
+  bool inTextBox = false;
+
   /// The caret is in the body text.
-  bool get inBody => !inHeaderFooter && !inNote;
+  bool get inBody => !inHeaderFooter && !inNote && !inTextBox;
 
   // ---- Comments ----
 
@@ -231,6 +234,7 @@ class WoEditorState {
     repeatHeader = d.repeatHeader;
     tableStyleSamples = d.tableStyleSamples;
     inNote = d.inNote;
+    inTextBox = d.inTextBox;
     inHeaderFooter = d.inHeaderFooter;
     formatPainter = d.formatPainter;
   }

@@ -209,12 +209,19 @@ class WoDocument {
 
   /// The label of [paragraph] if it is in a list (a numbered paragraph of
   /// the body, a header or a footer), else null. Every header and footer is
-  /// counted for itself. The numbers are counted over the whole body in
+  /// counted for itself, and every text box. The numbers are counted over the whole body in
   /// reading order, as Word does: lists that share an abstract numbering
   /// continue each other's numbers, a list with a start override starts
   /// again where it is first used, and a level starts again after a higher
   /// level (see [WoListLevel.restart]).
-  WoListLabel? listLabel(WoParagraph paragraph) => _listLabels()[paragraph._element];
+  WoListLabel? listLabel(WoParagraph paragraph) {
+    final XmlElement? box = _textBoxAround(paragraph._element.parent);
+    return (box == null ? _listLabels() : _boxLabels(box))[paragraph._element];
+  }
+
+  // The labels in text boxes, and for which state of the document.
+  final Map<XmlElement, Map<XmlElement, WoListLabel>> _boxLabelsOf = Map<XmlElement, Map<XmlElement, WoListLabel>>.identity();
+  int _boxLabelsAt = -1;
 
   /// The text of the body: paragraphs separated by `\n` (see
   /// [WoParagraph.text]).
@@ -325,6 +332,7 @@ class WoDocument {
     }
     _dropNotes(change);
     _dropComments(change);
+    _updateFallback(change);
     return change;
   }
 
@@ -348,10 +356,16 @@ class WoDocument {
   void _changed(XmlNode node) {
     _changes++;
     _modified = true;
+    // (a paragraph stays the same one when text in its shapes is edited)
+    for (XmlNode? n = node; n is XmlElement; n = n.parent) {
+      if (_isW(n, 'p')) _contentVersions[n] = (_contentVersions[n] ?? 0) + 1;
+    }
     final String part = _partOf(node);
     package.markXmlChanged(part);
     if (part == package.settingsPart) _formats = null;
   }
+
+  final Expando<int> _contentVersions = Expando<int>();
 
   // The part whose tree [node] is in; the main part if it is in none.
   String _partOf(XmlNode node) {

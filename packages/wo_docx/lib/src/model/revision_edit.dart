@@ -331,6 +331,16 @@ class _ChangeReader {
       kinds.add(WoTrackedChangeKind.formatting);
     }
     _passed(kinds);
+    // the text of its text boxes, whose changes do not go on outside
+    final Map<WoTrackedChangeKind, WoTrackedChange> open = Map<WoTrackedChangeKind, WoTrackedChange>.of(_open);
+    for (final XmlElement box in _textBoxesIn(p)) {
+      _open.clear();
+      _blocks(box, null);
+      _last = p;
+      _open
+        ..clear()
+        ..addAll(open);
+    }
   }
 
   // The runs and wrappers in [parent], which are parts of the changes [inside].
@@ -383,6 +393,16 @@ extension on WoDocument {
     for (final WoTrackedChange change in changes) {
       result.addAll(change._elements);
       moves.addAll(change._moves);
+    }
+    // the same ones in the copy of a text box for older programs
+    for (final XmlElement e in result.toList()) {
+      final XmlElement? box = _textBoxAround(e);
+      final XmlElement? other = box == null ? null : _otherTextBox(box);
+      if (box == null || other == null) continue;
+      final List<XmlElement> here = box.descendantElements.toList();
+      final List<XmlElement> there = other.descendantElements.toList();
+      final int index = here.indexWhere((XmlElement n) => identical(n, e));
+      if (here.length == there.length && there[index].name == e.name) result.add(there[index]);
     }
     if (moves.isEmpty) return result;
     for (final WoTrackedChange change in trackedChanges) {
@@ -525,6 +545,7 @@ extension on WoDocument {
         match(e, inCopy.current);
       }
     }
+    final XmlElement? box = _textBoxAround(paragraph);
     parent.children.removeRange(start, end);
     parent.children.insertAll(start, working);
     try {
@@ -545,6 +566,10 @@ extension on WoDocument {
       if (around != null) return (paragraph: WoParagraph._(this, around), offset: _offsetIn(around, run) + length);
     }
     if (_rootOf(paragraph!) != null) return (paragraph: WoParagraph._(this, paragraph!), offset: 0);
+    if (box != null && _rootOf(box) != null) {
+      final WoParagraph? first = WoTextBox._(this, box).paragraphs.firstOrNull;
+      if (first != null) return (paragraph: first, offset: 0);
+    }
     // the paragraph is gone: the next one, or the end of the one before
     bool isShown(XmlElement e) => _isW(e, 'p') && !e.ancestors.any((XmlNode a) => _isW(a, 'txbxContent'));
     Iterable<XmlElement> paragraphsOf(XmlNode n) =>

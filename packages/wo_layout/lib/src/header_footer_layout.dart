@@ -191,6 +191,7 @@ class _HeaderFooterLayouter {
       final WoParagraph? next = _neighbours[paragraph]?.next;
       final WoParagraphLayout? old = _reuse?[field];
       return fieldLayouts[field] ??= old != null &&
+              old.contentVersion == paragraph.contentVersion &&
               old.frame == WoParagraphFrame.of(document, paragraph, old.format, width, previous: previous, next: next)
           ? old
           : woLayoutDocumentParagraph(document, paragraph, width,

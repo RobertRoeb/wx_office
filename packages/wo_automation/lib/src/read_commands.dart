@@ -21,7 +21,8 @@ class _ReadCommands extends _DocumentCommands {
   static const WoParamSpec _partSpec = WoParamSpec('part', WoParamType.string,
       required: false,
       values: _parts,
-      description: 'The text itself (body, if left out), the headers and footers, or the footnotes and endnotes');
+      description: 'The text itself (body, if left out), the headers and footers, the footnotes and endnotes, or the text '
+          'in text boxes and other shapes');
 
   List<WoCommand<Object>> create() => <WoCommand<Object>>[
         _read('doc.info', 'Name, size, page and state of the document', const <WoParamSpec>[], _info),

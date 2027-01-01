@@ -122,7 +122,8 @@ WoTextSelection? woReplaceAll(
       before = match.paragraph;
       now = after.paragraph;
     }
-    return caret;
+    // (the caret was in a text box, whose shape is in a paragraph with another match)
+    return history.document.hasParagraph(caret.paragraph) || now == null ? caret : (paragraph: now, offset: 0);
   }, selection: selection);
   return (anchor: caret, caret: caret);
 }

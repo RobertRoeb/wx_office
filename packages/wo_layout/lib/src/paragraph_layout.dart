@@ -280,6 +280,10 @@ class WoParagraphLayout {
         if (box.kind == WoBoxKind.object && !box.isDeleted && (box.object?.isFloating ?? false)) box,
   ];
 
+  /// [WoParagraph.contentVersion] when it was laid out.
+  int get contentVersion => _contentVersion;
+  int _contentVersion = 0;
+
   /// The lines, top to bottom.
   final List<WoLayoutLine> lines;
 
@@ -517,6 +521,7 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
   if (showRevisions) _showParagraphChanges(document, paragraph, layout);
   if (fields.isNotEmpty) _placeInParagraph(layout, fields, shownAt);
   layout._frame = frame;
+  layout._contentVersion = paragraph.contentVersion;
   if (frame != null && layout.lines.isNotEmpty) _makeSpace(layout, from == 0 ? frame.above : 0, frame.below);
   return layout;
 }

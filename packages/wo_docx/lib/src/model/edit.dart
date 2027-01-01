@@ -300,6 +300,7 @@ extension on WoDocument {
         WoRemoveTableOfContents() => _removeToc(edit),
         WoResolveChanges() => _resolveChanges(edit),
         WoSetTracking() => _setTracking(edit),
+        WoFitTextBox() => _fitTextBox(edit),
       };
 
   // Lets [change] edit copies of the sibling nodes from [first] to [last]

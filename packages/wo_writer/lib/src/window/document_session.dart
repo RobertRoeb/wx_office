@@ -2,6 +2,7 @@
 
 import 'package:wo_core/wo_core.dart';
 import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_layout/wo_layout.dart';
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
@@ -27,6 +28,7 @@ class WoDocumentSession {
       : this._(null, document, null, recoveredName: recoveredName);
 
   WoDocumentSession._(this.number, this.document, this.file, {this.recoveredName}) : history = WoHistory(document) {
+    history.followUp = (WoTextPoint caret) => woFitTextBox(document, caret);
     // (no state of the history is saved)
     if (recoveredName != null) history.markSaved(-1);
   }

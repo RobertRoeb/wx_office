@@ -9,19 +9,6 @@ import 'package:wo_layout/wo_layout.dart';
 import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
-/// The floating objects of [content] that are behind the text, or those in
-/// front of it, in the order in which they are drawn.
-List<WoPlacedFloat> woFloatsInOrder(WoPlacedContent content, {required bool behindText}) {
-  final List<(int, WoPlacedFloat)> result = <(int, WoPlacedFloat)>[
-    for (int i = 0; i < content.floats.length; i++)
-      if (content.floats[i].floating.behindText == behindText) (i, content.floats[i]),
-  ]..sort(((int, WoPlacedFloat) a, (int, WoPlacedFloat) b) {
-      final int z = a.$2.floating.zOrder.compareTo(b.$2.floating.zOrder);
-      return z != 0 ? z : a.$1 - b.$1;
-    });
-  return <WoPlacedFloat>[for (final (int _, WoPlacedFloat f) in result) f];
-}
-
 /// Draws what the layout engine placed on a page: shading, highlights, text
 /// decorations, tab leaders, objects and the borders of table cells. The
 /// document view and the PDF export both use it, so that they look alike;
@@ -99,8 +86,15 @@ abstract class WxPagePainter {
   /// the header and the footer (see [paleHeaders]), then the body text
   /// and the notes (see [paleBody]);
   /// [drawBehindText] is called after the backgrounds of the body text, or of
-  /// [edited], a header or footer or the notes (for the selection).
-  void drawPage(WoPage page, double left, double top, {void Function()? drawBehindText, WoPlacedContent? edited}) {
+  /// [edited], a header or footer or the notes (for the selection), or of the
+  /// text box [editedBox], which is drawn with the text that does not fit. It
+  /// gets the place of the corner of the page, which is another one while text that is
+  /// turned is drawn.
+  void drawPage(WoPage page, double left, double top,
+      {void Function(double left, double top)? drawBehindText, WoPlacedContent? edited, WoPlacedTextBox? editedBox}) {
+    _editedBox = editedBox;
+    _drawBehindBox = editedBox == null ? null : drawBehindText;
+    if (editedBox != null) edited = WoPlacedContent.empty;
     _pale = paleHeaders;
     for (final WoPlacedContent content in <WoPlacedContent>[?page.header, ?page.footer]) {
       _drawContent(content, left, top, drawBehindText: identical(content, edited) ? drawBehindText : null);
@@ -116,6 +110,10 @@ abstract class WxPagePainter {
     _pale = false;
   }
 
+  // The text box that is edited, and what is drawn behind its text.
+  WoPlacedTextBox? _editedBox;
+  void Function(double left, double top)? _drawBehindBox;
+
   // The line between two columns of text, 0.75 points thick.
   void _drawColumnLine(WoColumnLine line, double left, double top) {
     final double width = max(minThickness, _pixels(15));
@@ -123,7 +121,7 @@ abstract class WxPagePainter {
     _fill(_shown(0, 0, 0), left + _pixels(line.x) - width / 2, top + _pixels(line.top), width, _pixels(line.bottom - line.top));
   }
 
-  void _drawContent(WoPlacedContent page, double left, double top, {void Function()? drawBehindText}) {
+  void _drawContent(WoPlacedContent page, double left, double top, {void Function(double left, double top)? drawBehindText}) {
     gc.setPen(wxTRANSPARENT_PEN);
     _drawFloats(page, left, top, behindText: true);
     // backgrounds: table cells, paragraphs, text
@@ -153,7 +151,7 @@ abstract class WxPagePainter {
     for (final WoPlacedLine placed in page.lines) {
       if (!placed.clipped) _drawTextBackgrounds(placed, left, top);
     }
-    drawBehindText?.call();
+    drawBehindText?.call(left, top);
     for (final WoPlacedLine placed in page.lines) {
       if (placed.clipped) continue;
       _behindText = placed.layout.format.shading ?? placed.cellShading;
@@ -717,7 +715,14 @@ abstract class WxPagePainter {
         final String? before = _shapeColour;
         final String? behind = _behindText;
         _shapeColour = text!.text.color;
-        _drawContent(text.content, left, top);
+        final WoPlacedTextBox? edited = _editedBox;
+        if (edited != null && identical(edited.text, text)) {
+          // (its places count from the corner of the page)
+          _drawContent(edited.content, left - (edited.x - part.width / 2) * unitsPerTwip,
+              top - (edited.y - part.height / 2) * unitsPerTwip, drawBehindText: _drawBehindBox);
+        } else {
+          _drawContent(text.content, left, top);
+        }
         _shapeColour = before;
         _behindText = behind;
       }

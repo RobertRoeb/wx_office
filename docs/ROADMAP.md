@@ -3973,7 +3973,31 @@ DrawingML (`wps`, `wpg`) and VML; until M18.1 placeholders.
     Flutter: a bitmap tells a closed window that it is decoded). `agent_link_test.dart` failed where
     `wxoffice-mcp` is not built: a `Socket` is a `Stream<Uint8List>`, which `utf8.decoder` does not
     take without `cast`; repaired (2027-01-01), it passes with and without the program.
-- ☐ M18.2 Edit the text in text boxes: it is text of the document
+- ☑ M18.2 Edit the text in text boxes: it is text of the document (2027-01-01). wxDart was not changed.
+  - A click into the text of a shape edits it, also in headers, footers and groups, and turned; a
+    click beside it or Esc goes back to the text around it. Typing, formats, lists, tables, tracked
+    changes and undo work as elsewhere; Select all takes the text of the box. What does not fit is shown
+    while it is edited.
+  - wo_docx (`text_box.dart`): `textBoxOf`, `shapeOf`, `withTextBoxes`. The second copy that Word keeps
+    for older programs (`mc:Fallback`) is made the same with every edit. Lists count in each text box for
+    itself (not measured in Word). `trackedChanges` has the changes in text boxes, too.
+  - Shapes that are as high as their text (`a:spAutoFit`) grow and shrink with it, in the same undo step
+    (`WoHistory.followUp`, `WoFitTextBox`): Word keeps the height of the file until the text is edited there.
+    Measured in Word: the width of the line counts; rectangles agree within 0.1 pt, but for one box
+    with a line of text less in Word.
+  - wo_layout: `WoTextMap.textBox`, `WoPlacedTextBox`; a paragraph is laid out again when only the text in its
+    shape has changed (`WoParagraph.contentVersion`).
+  - Find and replace looks into the text boxes; programs read them as `part: textBoxes`, and
+    `doc.replace_all` changes them.
+  - Tests: `text_box_test.dart` in wo_docx, wo_layout (VM and Chrome), wo_automation and the app.
+    Looked at in Web (Chromium). Word opens an edited document without repair.
+  - Limits: no notes, comments, breaks and tables of contents in text boxes. Text boxes in text boxes are only
+    shown. Shapes in groups, on their side or in VML keep their height; ellipses and callouts get another one
+    than in Word, which goes there in steps from the height before. Text does not run on from box to
+    box (`linkedTxbx`). Inserting, moving and resizing shapes is not part of it.
+  - Not looked at: Native, Flutter on the screen, macOS, Linux, Safari, a phone.
+  - Under load `file_locked_test.dart`, `recovery_test.dart` (30 s are not enough then) and
+    `agent_frame_test.dart` failed now and then; alone they pass.
 - ☐ M18.3 Captions (decided by the user on 2026-12-31): References > Caption, numbered
   ("Figure 1", field `SEQ`), style Caption, and a tool for agents
   - A picture in the line gets a paragraph below it, as in Word.

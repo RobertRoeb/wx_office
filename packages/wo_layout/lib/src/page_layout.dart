@@ -159,15 +159,15 @@ class WoPlacedContent {
     floats.addAll(other.floats);
   }
 
-  // A copy, [dy] further down.
-  WoPlacedContent _moved(int dy) {
+  // A copy, [dy] further down and [dx] to the right.
+  WoPlacedContent _moved(int dy, {int dx = 0}) {
     final WoPlacedContent result = WoPlacedContent._()
       .._height = _height
       .._part = _part;
     for (final WoPlacedCell c in cells) {
       result.cells.add((
         cell: c.cell,
-        x: c.x,
+        x: c.x + dx,
         y: c.y + dy,
         width: c.width,
         height: c.height,
@@ -176,11 +176,11 @@ class WoPlacedContent {
       ));
     }
     for (final WoPlacedLine l in lines) {
-      result.lines.add(WoPlacedLine._(l.paragraph, l.layout, l.line, l.x, l.y + dy,
+      result.lines.add(WoPlacedLine._(l.paragraph, l.layout, l.line, l.x + dx, l.y + dy,
           cellShading: l.cellShading, clipped: l.clipped, order: l.order, repeated: l.repeated));
     }
     for (final WoPlacedFloat f in floats) {
-      result.floats.add(f._moved(dy));
+      result.floats.add(f._moved(dy, dx: dx));
     }
     return result;
   }
@@ -707,6 +707,7 @@ class _Paginator {
     // or removed) is laid out again
     return _layouts[key] ??= old != null &&
             old.label == document.listLabel(paragraph)?.text &&
+            old.contentVersion == paragraph.contentVersion &&
             _sameMarks(old.noteMarks, noteMarks) &&
             old.frame == _frameOf(paragraph, old) &&
             // (beside the objects of other paragraphs in the cell)

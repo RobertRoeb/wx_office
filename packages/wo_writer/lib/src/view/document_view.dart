@@ -87,6 +87,10 @@ typedef WoCommentMark = ({WoTextPoint start, WoTextPoint end, bool isSelected});
 /// double click on a reference goes to its note, one on the number of the note
 /// to the reference; Esc goes there, too.
 ///
+/// Text boxes: a click into the text of a shape edits it, one beside it or Esc
+/// goes back to the text around it, in the body, a header or a footer. Text that
+/// does not fit into the shape is shown while it is edited.
+///
 /// Tables: Tab and Shift+Tab go to the next and the previous cell (after the
 /// last one a row is added), Ctrl+Tab types a tab. A selection from one cell
 /// to another one selects the block of cells between them. Dragging the
@@ -272,6 +276,10 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   int _storyPage = 0;
   // the kind of notes whose text is edited, null in other text
   WoNoteKind? _noteKind;
+  // whether the text of a text box is edited (one in the body text, or with
+  // [_storyPart] in that header or footer), and on which page
+  bool _inBox = false;
+  int _boxPage = 0;
   // the selection in the body text meanwhile
   (WoTextPosition, WoTextPosition)? _bodySelection;
   // where the user has asked for a header or footer with the mouse
@@ -281,9 +289,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// it is; null while the body text is edited.
   ({int page, bool footer, String part})? get story {
     final WoTextMap? map = _map;
-    final WoPlacedContent? content = map?.story;
-    if (map == null || content == null || map.storyPage >= pages.length) return null;
-    return (page: map.storyPage, footer: !identical(content, pages[map.storyPage].header), part: content.part!);
+    final String? part = _storyPart;
+    if (map == null || part == null || map.story == null || map.storyPage >= pages.length) return null;
+    return (page: map.storyPage, footer: pages[map.storyPage].header?.part != part, part: part);
   }
 
   /// The index of the page whose header or footer the commands take: that
@@ -308,6 +316,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoPlacedContent? content = footer ? pages[page].footer : pages[page].header;
     if (content == null) return;
     _keepBodySelection();
+    _inBox = false;
     _noteKind = null;
     _storyPart = content.part;
     _storyPage = page;
@@ -319,10 +328,94 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _caretMoved();
   }
 
+  /// Whether the caret is in the text of a text box.
+  bool get isInTextBox => _inBox;
+
+  /// Back from a text box to the text around it: the caret goes behind the
+  /// shape. Nothing happens in other text.
+  void leaveTextBox() {
+    if (!_inBox) return;
+    _inBox = false;
+    _map = null;
+    final WoTextPosition? behind = _behindBox();
+    _caret = behind ?? _bodySelection?.$1;
+    _anchor = behind ?? _bodySelection?.$2;
+    if (_storyPart == null) _bodySelection = null;
+    _goalX = null;
+    final WoLayoutJob? job = _job;
+    if (job != null) _updateMap(job);
+    _caretMoved(scroll: false);
+  }
+
+  // The place behind the shape of the text box with the caret.
+  WoTextPosition? _behindBox() {
+    final WoDocument? document = _document;
+    final WoTextPosition? caret = _caret;
+    final WoTextBox? box = document == null || caret == null ? null : document.textBoxOf(caret.paragraph);
+    final WoTextPoint? shape = box == null ? null : document!.shapeOf(box);
+    return shape == null ? null : WoTextPosition(shape.paragraph, shape.offset + 1);
+  }
+
+  // What the text around the text boxes is on page [index]: the body text, or
+  // the header or footer that is edited.
+  Iterable<WoPlacedContent> _aroundBoxes(int index) => <WoPlacedContent>[
+        if (index >= 0 && index < pages.length)
+          if (_storyPart == null)
+            pages[index]
+          else
+            for (final WoPlacedContent? c in <WoPlacedContent?>[pages[index].header, pages[index].footer])
+              if (c?.part == _storyPart) c!,
+      ];
+
+  // The text box at [point], the uppermost one. The text that is in front of one
+  // wins.
+  ({int page, WoPlacedTextBox box})? _boxAt(WxPoint point) {
+    final (int index, int x, int y)? at = _pagePoint(point);
+    if (at == null) return null;
+    WoPlacedTextBox? found;
+    for (final WoPlacedContent content in _aroundBoxes(at.$1)) {
+      for (final WoPlacedTextBox box in content.textBoxes()) {
+        if (!box.contains(at.$2, at.$3)) continue;
+        if (box.shape.behindText && !(identical(_map?.box, box)) && _isLineAt(content, at.$2, at.$3)) continue;
+        found = box;
+      }
+    }
+    return found == null ? null : (page: at.$1, box: found);
+  }
+
+  // A click at [point] edits the text of the text box there, or goes back to the
+  // text around it. Whether there is one.
+  bool _enterBoxAt(WxPoint point) {
+    final ({int page, WoPlacedTextBox box})? at = _boxAt(point);
+    if (at == null) {
+      leaveTextBox();
+      return false;
+    }
+    final WoTextMap? now = _map;
+    if (_inBox && now != null && now.storyPage == at.page && identical(now.box?.text, at.box.text)) return true;
+    final WoTextMap map = WoTextMap.textBox(pages, at.page, at.box);
+    if (map.start == null) return false;
+    _keepBodySelection();
+    _noteKind = null;
+    _inBox = true;
+    _boxPage = at.page;
+    _map = map;
+    _caret = map.start;
+    _anchor = _caret;
+    _goalX = null;
+    return true;
+  }
+
   /// Back from a header or footer to the body text, where the selection was,
-  /// from a note behind its reference, or to [at].
+  /// from a note behind its reference, from a text box behind its shape, or to
+  /// [at].
   void editBody({WoTextPosition? at}) {
-    if (_storyPart == null && _noteKind == null) return;
+    if (_inBox && _storyPart == null && at == null) {
+      leaveTextBox();
+      return;
+    }
+    if (_storyPart == null && _noteKind == null && !_inBox) return;
+    _inBox = false;
     if (_noteKind != null && at == null) {
       final WoTextPosition? caret = _caret;
       final WoNote? note = caret == null ? null : _document?.noteOf(caret.paragraph);
@@ -398,7 +491,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   // Whether the character at [offset] of [paragraph] is drawn at [point].
   bool _isCharacterAt(WoParagraph paragraph, int offset, WxPoint point) {
-    final (int index, int x, int y)? at = _pagePoint(point);
+    final (int index, int x, int y)? at = _textPoint(point);
     final WoCaretRect? a = _map?.caretRect(WoTextPosition(paragraph, offset));
     final WoCaretRect? b = _map?.caretRect(WoTextPosition(paragraph, offset + 1, upstream: true));
     if (at == null || a == null || b == null || a.page != at.$1 || a.page != b.page) return false;
@@ -452,7 +545,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   List<WoParagraph> get noteParagraphs => _noteKind == null ? const <WoParagraph>[] : _map?.paragraphs ?? const <WoParagraph>[];
 
   void _keepBodySelection() {
-    if (_storyPart != null || _noteKind != null) return;
+    if (_storyPart != null || _noteKind != null || _inBox) return;
     final WoTextPosition? caret = _caret;
     final WoTextPosition? anchor = _anchor;
     _bodySelection = caret == null || anchor == null ? null : (caret, anchor);
@@ -461,7 +554,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // What is edited on page [index]: the body text, the notes, or the header or
   // footer; null on pages without that.
   WoPlacedContent? _editedOn(int index) {
-    if (_storyPart == null && _noteKind == null) return pages[index];
+    if (_storyPart == null && _noteKind == null && !_inBox) return pages[index];
     return _map?.contentOn(index);
   }
 
@@ -515,8 +608,19 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// Selects [selection] and scrolls the caret into view.
   void select(WoTextSelection selection) {
     if (_noteKind != null && _document?.noteOf(selection.caret.paragraph) == null) editBody();
+    final bool inBox = _document?.textBoxOf(selection.caret.paragraph) != null;
+    final bool isOther = (inBox || _inBox) && !(_map?.contains(selection.caret.paragraph) ?? false);
+    if (isOther && !_inBox) _keepBodySelection();
     _anchor = WoTextPosition(selection.anchor.paragraph, selection.anchor.offset);
     _caret = WoTextPosition(selection.caret.paragraph, selection.caret.offset);
+    if (isOther) {
+      // into a text box, or out of it
+      _inBox = inBox;
+      if (!inBox && _storyPart == null) _bodySelection = null;
+      _map = null;
+      final WoLayoutJob? job = _job;
+      if (job != null) _updateMap(job);
+    }
     _goalX = null;
     // text not laid out yet is shown when it is
     _scrollWhenLaidOut = !(_map?.contains(selection.caret.paragraph) ?? false);
@@ -616,6 +720,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoDocument? document = _document;
     final String? part = document?.partOf(selection.caret.paragraph);
     final WoNoteKind? kind = document?.noteOf(selection.caret.paragraph)?.kind;
+    final int? shown = _map == null || _caret == null ? null : _map!.caretRect(_caret!)?.page;
+    final bool inBox = document?.textBoxOf(selection.caret.paragraph) != null;
+    if (inBox && !_inBox) _boxPage = page ?? shown ?? _boxPage;
     if (kind != null) {
       _keepBodySelection();
       _storyPart = null;
@@ -630,6 +737,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       _noteKind = null;
       _bodySelection = null;
     }
+    _inBox = inBox;
     _caret = WoTextPosition(selection.caret.paragraph, selection.caret.offset);
     _anchor = WoTextPosition(selection.anchor.paragraph, selection.anchor.offset);
     _goalX = null;
@@ -649,6 +757,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _pictures = pictures;
     _storyPart = null;
     _noteKind = null;
+    _inBox = false;
     _bodySelection = null;
     _caret = null;
     _anchor = null;
@@ -944,6 +1053,16 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // the document when its first text is there, and stays where it was
   // when the document is laid out again.
   void _updateMap(WoLayoutJob job) {
+    if (_inBox) {
+      if (_updateBoxMap(job)) return;
+      // it is not shown any more
+      final WoTextPosition? behind = _behindBox();
+      _inBox = false;
+      _map = null;
+      _caret = behind ?? (_storyPart == null ? _bodySelection?.$1 : null);
+      _anchor = behind ?? (_storyPart == null ? _bodySelection?.$2 : null);
+      if (_storyPart == null) _bodySelection = null;
+    }
     if (_storyPart != null || _noteKind != null) {
       if (_noteKind != null ? _updateNotesMap(job) : _updateStoryMap(job)) return;
       // no page shows it any more
@@ -977,6 +1096,44 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       _caret = start;
       _anchor = start;
     }
+  }
+
+  // The map of the text box with the caret, on its page or the nearest one that
+  // shows it. False if there is none in the text.
+  bool _updateBoxMap(WoLayoutJob job) {
+    final WoDocument? document = _document;
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    final WoTextBox? box = document == null || caret == null ? null : document.textBoxOf(caret.paragraph);
+    final WoTextPoint? shape = box == null ? null : document!.shapeOf(box);
+    if (box == null || shape == null || caret == null || anchor == null) return false;
+    WoTextMap? map = _map;
+    if (map?.box == null ||
+        !identical(map!.pages, job.pages) ||
+        map.storyPage >= job.pages.length ||
+        job.pages[map.storyPage].isChanging ||
+        !map.contains(caret.paragraph)) {
+      map = _map = null;
+      // the nearest pages first
+      for (int by = 0; map == null && by < job.pages.length + _boxPage + 1; by++) {
+        for (final int page in <int>{_boxPage - by, _boxPage + by}) {
+          if (map != null || page < 0 || page >= job.pages.length || job.pages[page].isChanging) continue;
+          for (final WoPlacedContent content in _aroundBoxes(page)) {
+            for (final WoPlacedTextBox placed in content.textBoxes(of: shape.paragraph)) {
+              if (!placed.text.text.isTextOf(box)) continue;
+              map = _map = WoTextMap.textBox(job.pages, page, placed);
+              _boxPage = page;
+            }
+          }
+        }
+      }
+      // (it may come)
+      if (map == null) return !job.isDone;
+    }
+    if (!map.contains(caret.paragraph)) return false;
+    _caret = map.clamp(caret);
+    _anchor = map.contains(anchor.paragraph) ? map.clamp(anchor) : _caret;
+    return true;
   }
 
   // The map of the notes that are edited. False if the one with the caret is
@@ -1103,11 +1260,22 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final WoCaretRect? rect = map.caretRect(caret);
     if (rect == null || rect.page >= _pageTops.length) return null;
     final WoPage page = pages[rect.page];
+    final ({int x, int y, int height}) shown = _shownCaret(map, rect);
     return (
-      _pageLeft(page) + _pixels(rect.x),
-      _pageTops[rect.page] + _pixels(rect.y),
-      _pixels(rect.height),
+      _pageLeft(page) + _pixels(shown.x),
+      _pageTops[rect.page] + _pixels(shown.y),
+      _pixels(shown.height),
     );
+  }
+
+  // Where the caret is seen on the page: in text that is turned, the room that it
+  // takes from top to bottom.
+  static ({int x, int y, int height}) _shownCaret(WoTextMap map, WoCaretRect rect) {
+    final WoPlacedTextBox? box = map.box;
+    if (box == null || box.rotation == 0) return (x: rect.x, y: rect.y, height: rect.height);
+    final ({int x, int y}) a = box.toPage(rect.x, rect.y);
+    final ({int x, int y}) b = box.toPage(rect.x, rect.y + rect.height);
+    return (x: min(a.x, b.x), y: min(a.y, b.y), height: max((a.y - b.y).abs(), 1));
   }
 
   // Scrolls so that the caret is in view, with a little room around it.
@@ -1135,8 +1303,18 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // The text position at [point] (pixels in the window), null without
   // text.
   WoTextPosition? _positionAt(WxPoint point) {
-    final (int index, int x, int y)? at = _pagePoint(point);
+    final (int index, int x, int y)? at = _textPoint(point);
     return at == null ? null : _map?.positionAt(at.$1, at.$2, at.$3);
+  }
+
+  // The same as [_pagePoint], but in a text box that is turned the place in its
+  // text as it is before that.
+  (int, int, int)? _textPoint(WxPoint point) {
+    final (int index, int x, int y)? at = _pagePoint(point);
+    final WoPlacedTextBox? box = _map?.box;
+    if (at == null || box == null) return at;
+    final ({int x, int y}) inText = box.toText(at.$2, at.$3);
+    return (at.$1, inText.x, inText.y);
   }
 
   // The page at [point] (pixels in the window), or the nearest one, and the
@@ -1171,7 +1349,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   // The cell whose right border is at [point].
   ({int page, WoPlacedCell cell, int x})? _borderAt(WxPoint point) {
-    final (int index, int x, int y)? at = _pagePoint(point);
+    final (int index, int x, int y)? at = _textPoint(point);
     if (at == null) return null;
     final int near = (3 * _twipsPerPixel / _zoom).round();
     for (final WoPlacedCell cell in _editedOn(at.$1)?.cells.reversed ?? const <WoPlacedCell>[]) {
@@ -1224,7 +1402,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       _endColumnDrag();
       return;
     }
-    final (int, int, int)? at = _pagePoint(event.getPosition());
+    final (int, int, int)? at = _textPoint(event.getPosition());
     if (at == null) return;
     final int column = drag.range.lastColumn;
     final int by = _draggedWidths(drag, at.$2 - _columnDragFrom)[column] - drag.range.columnWidths[column];
@@ -1291,11 +1469,14 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       event.skip();
       return;
     }
-    if (_storyPart != null && !_goToHeaderAt(event.getPosition())) {
-      event.skip();
-      return;
+    final bool inBox = event.shiftDown() ? _inBox : _enterBoxAt(event.getPosition());
+    if (!inBox) {
+      if (_storyPart != null && !_goToHeaderAt(event.getPosition())) {
+        event.skip();
+        return;
+      }
+      if (!event.shiftDown()) _enterAt(event.getPosition());
     }
-    if (!event.shiftDown()) _enterAt(event.getPosition());
     final WoTextPosition? hit = _positionAt(event.getPosition());
     if (hit != null && event.cmdDown() && !event.shiftDown() && _openLink(hit)) {
       event.skip();
@@ -1590,7 +1771,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// on goes around it. Null if it is to stay where it is, or cannot be on that page
   /// (from a table cell, header or note).
   WoTextPoint? anchorFor(WoTextPosition picture, int page, int x, int y) {
-    if (_storyPart != null || _noteKind != null || _document?.cellOf(picture.paragraph) != null) return null;
+    if (_storyPart != null || _noteKind != null || _inBox || _document?.cellOf(picture.paragraph) != null) return null;
     if (page >= pages.length) return null;
     final List<WoPlacedLine> lines = <WoPlacedLine>[
       for (final WoPlacedLine l in pages[page].lines)
@@ -1806,13 +1987,16 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   void _onLeftDClick(WxMouseEvent event) {
     final ({int page, bool footer})? zone = _headerAt(event.getPosition());
-    if (zone != null) {
+    if (_inBox && _boxAt(event.getPosition()) != null) {
+      // (the first click has gone into it)
+    } else if (zone != null) {
       final ({int page, bool footer, String part})? now = story;
       if (now == null || now.page != zone.page || now.footer != zone.footer) {
         _endDrag();
         _headerAsked = zone;
         onCommand?.call('insert.header_footer', <String, Object?>{'part': zone.footer ? 'footer' : 'header'});
         _headerAsked = null;
+        if (story != null) _enterBoxAt(event.getPosition());
         final WoTextPosition? hit = story == null ? null : _positionAt(event.getPosition());
         if (hit != null) {
           _caret = hit;
@@ -1862,8 +2046,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // click places the caret, as in Word; a long press selects the word, so
   // that there is something to copy.
   void _onRightUp(WxMouseEvent event) {
-    _enterAt(event.getPosition());
-    final bool inText = _storyPart == null || _goToHeaderAt(event.getPosition());
+    final bool inBox = _enterBoxAt(event.getPosition());
+    if (!inBox) _enterAt(event.getPosition());
+    final bool inText = inBox || _storyPart == null || _goToHeaderAt(event.getPosition());
     final WoTextMap? map = _map;
     final WoTextPosition? hit = inText ? _positionAt(event.getPosition()) : null;
     final bool touch = wxTheApp.isTouch();
@@ -1951,10 +2136,13 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       case WXK_ESCAPE when _pictureDrag != null:
         _endPictureDrag();
         return;
+      case WXK_ESCAPE when _inBox:
+        leaveTextBox();
+        return;
       case WXK_ESCAPE when _storyPart != null || _noteKind != null:
         editBody();
         return;
-      case WXK_PAGEUP || WXK_PAGEDOWN when _storyPart != null || _noteKind != null:
+      case WXK_PAGEUP || WXK_PAGEDOWN when _storyPart != null || _noteKind != null || _inBox:
         _scrollKeys(event);
         return;
       case WXK_PAGEUP || WXK_PAGEDOWN:
@@ -2123,16 +2311,39 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     final double viewTop = getViewStartPixels().y.toDouble();
     final (double, double) visible = (viewTop - 8, viewTop + getClientSize().y + 8);
     _ScreenPainter(this, dc, gc, visible: visible).drawPage(page, left, top,
-        edited: _editedOn(index) ?? WoPlacedContent.empty, drawBehindText: () => _drawSelection(gc, index, left, top));
-    _drawSelectedPictures(gc, index, left, top);
-    if (_pictureDrag != null) _drawPictureDrag(gc, index, left, top);
+        edited: _editedOn(index) ?? WoPlacedContent.empty,
+        editedBox: _inBox && _map?.storyPage == index ? _map?.box : null,
+        drawBehindText: (double left, double top) => _drawSelection(gc, index, left, top));
+    _drawTurned(gc, index, left, top, () {
+      _drawSelectedPictures(gc, index, left, top);
+      if (_pictureDrag != null) _drawPictureDrag(gc, index, left, top);
+    });
     if (_storyPart != null) _drawHeaderMarks(dc, gc, page, left, top);
-    _drawCaret(gc, index, left, top);
-    _drawComposition(dc, gc, index, left, top);
+    _drawTurned(gc, index, left, top, () {
+      _drawCaret(gc, index, left, top);
+      _drawComposition(dc, gc, index, left, top);
+    });
     final ({int page, WoCellRange range, WoTextPoint at, int x})? drag = _columnDrag;
     if (drag != null && drag.page == index) {
       _fill(gc, WxColour(0x60, 0x60, 0x60), (left + _pixels(_columnDragX)).roundToDouble(), top, 1, height);
     }
+  }
+
+  // Calls [draw], turned as the text of the text box that is edited on page
+  // [index].
+  void _drawTurned(WxGraphicsContext gc, int index, double left, double top, void Function() draw) {
+    final WoPlacedTextBox? box = _map?.storyPage == index ? _map?.box : null;
+    if (box == null || box.rotation == 0) {
+      draw();
+      return;
+    }
+    final double x = left + box.x * _zoom / _twipsPerPixel, y = top + box.y * _zoom / _twipsPerPixel;
+    gc.pushState();
+    gc.translate(x, y);
+    gc.rotate(box.rotation * pi / 180);
+    gc.translate(-x, -y);
+    draw();
+    gc.popState();
   }
 
   /// Shows or hides the marks at the corners of the text area (shown at
@@ -2222,7 +2433,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   void _drawComments(WxGraphicsContext gc, int index, double left, double top) {
     final List<WoCommentMark>? comments = _comments;
     final WoTextMap? map = _map;
-    if (comments == null || map == null || _noteKind != null || _storyPart != null) return;
+    if (comments == null || map == null || _noteKind != null || _storyPart != null || _inBox) return;
     for (final bool selected in <bool>[false, true]) {
       for (final WoCommentMark mark in comments) {
         if (mark.isSelected != selected || !map.contains(mark.start.paragraph) || !map.contains(mark.end.paragraph)) continue;
@@ -2397,7 +2608,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   // The place in the text of the picture at [point], null if there is none.
   WoTextPosition? _pictureAt(WxPoint point) {
-    final (int index, int x, int y)? at = _pagePoint(point);
+    final (int index, int x, int y)? at = _textPoint(point);
     if (at == null) return null;
     // the one on top
     WoTextPosition? found;
@@ -2411,10 +2622,13 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   // Whether there is a line of text at a point of page [index]: a click
   // there does not mean the picture behind it.
-  bool _isOnLine(int index, int x, int y) =>
-      _editedOn(index)?.lines.any((WoPlacedLine l) =>
-          y >= l.y && y < l.y + l.line.height && x >= l.x && x < l.x + l.layout.width) ??
-      false;
+  bool _isOnLine(int index, int x, int y) {
+    final WoPlacedContent? content = _editedOn(index);
+    return content != null && _isLineAt(content, x, y);
+  }
+
+  static bool _isLineAt(WoPlacedContent content, int x, int y) => content.lines
+      .any((WoPlacedLine l) => y >= l.y && y < l.y + l.line.height && x >= l.x && x < l.x + l.layout.width);
 
   void _fillRects(WxGraphicsContext gc, WxColour colour, Iterable<WoSelectionRect> rects, double left, double top) {
     for (final WoSelectionRect r in rects) {
@@ -2559,8 +2773,9 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         : null;
     final WoPage page = pages[from.page];
     final WxPoint view = getViewStartPixels();
-    final double x = _pageLeft(page) + _pixels(from.x) - view.x;
-    final double y = _pageTops[from.page] + _pixels(from.y) - view.y;
+    final ({int x, int y, int height}) shown = _shownCaret(map, from);
+    final double x = _pageLeft(page) + _pixels(shown.x) - view.x;
+    final double y = _pageTops[from.page] + _pixels(shown.y) - view.y;
     // the width up to the end on the same line, else the caret alone
     final double width = to != null && to.page == from.page && to.y == from.y ? _pixels(to.x - from.x) : 1;
     return WxRect(x.floor(), y.floor(), max(1, width.ceil()), max(1, _pixels(from.height).ceil()));

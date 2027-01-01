@@ -98,7 +98,7 @@ class _EditCommands extends _DocumentCommands {
         _edit(
             'doc.replace_all',
             woTrMark('Replace all'),
-            'Replaces a text wherever it is found in the body. Returns how often',
+            'Replaces a text wherever it is found in the body and its text boxes. Returns how often',
             const <WoParamSpec>[
               WoParamSpec('text', WoParamType.string, description: 'The text to look for'),
               WoParamSpec('replacement', WoParamType.string, description: 'What replaces it; may be empty'),
@@ -450,7 +450,7 @@ class _EditCommands extends _DocumentCommands {
     if (text.isEmpty) throw const WoCommandException('doc.replace_all: the text is empty');
     final WoSearch search = WoSearch(text,
         matchCase: p.optionalBoolean('matchCase') ?? false, wholeWords: p.optionalBoolean('wholeWords') ?? false);
-    final List<WoTextMatch> found = document.find(search);
+    final List<WoTextMatch> found = document.find(search, paragraphs: document.withTextBoxes(document.paragraphs));
     final String replacement = p.string('replacement');
     WoParagraph? before;
     WoParagraph? now;

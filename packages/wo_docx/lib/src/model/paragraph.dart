@@ -15,6 +15,10 @@ final class WoParagraph extends WoBlock {
   /// has none.
   String? get paraId => _attribute(_element, 'paraId', woNsW14)?.value;
 
+  /// A number that changes when something in the paragraph is changed while it
+  /// stays the same paragraph: the text in its shapes, or their size.
+  int get contentVersion => document._contentVersions[_element] ?? 0;
+
   /// The paragraph directly before it in the same container (the body, a table
   /// cell), null if there is a table or nothing.
   WoParagraph? get previous {
