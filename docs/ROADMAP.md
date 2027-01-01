@@ -33,6 +33,10 @@ Where M14.4 and the open steps of the other milestones go is not decided.
   collector, in any order, and the context ends drawing in the DC. Its `dispose()` frees them in order now. Checked
   with a build that opens and closes a drawing again and again while memory is used up: before it crashed in each of
   three runs, now in none of 15 rounds. Other code that makes a `WxMemoryDC` must free it likewise.
+- ☑ (2027-01-01, by the user) A file that is open already is not opened a second time: its window comes to the front (Open,
+  Open recent, the start page, files dropped; `woShowOpenFile` of `wo_shell`), from the task bar, too. Not
+  in a browser for files of the computer, of which only the name is known, nor across browser tabs.
+  `open_twice_test.dart`.
 - ☑ (2026-12-31) A document could not be saved under its own name on Windows, "used by
   another process" (seen by the user in a folder of Dropbox, after work with an agent).
   `WxLocalFileStore.write` of wxDart renames a new file `name.wxtmp` to the document, which

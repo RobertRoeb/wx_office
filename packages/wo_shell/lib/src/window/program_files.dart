@@ -6,6 +6,7 @@ import 'package:wo_core/wo_core.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import 'real_path.dart';
+import 'recovery_place.dart';
 
 /// The file [path] in [place]: `computer` (an absolute path; not in a
 /// browser), `browser` (the storage of the browser) or the name of a
@@ -70,6 +71,24 @@ bool woIsAllowed(WoGrant grant, String path, {String? place}) {
 /// Whether both are the same file.
 bool woIsSameFile(WxFileStoreFile a, WxFileStoreFile b) =>
     a.path == b.path && a.store.runtimeType == b.store.runtimeType && a.store.getName() == b.store.getName();
+
+/// Whether both are one file, also if their paths are written differently (symbolic links, on
+/// Windows capital letters). Never for files that were given to a browser: only their names are known.
+bool woIsOneFile(WxFileStoreFile a, WxFileStoreFile b) {
+  final String? one = woLocalPath(a), other = woLocalPath(b);
+  if (one != null && other != null) {
+    String real(String path) {
+      final String found = woRealPath(path);
+      return wxIsMSW() ? found.replaceAll('/', r'\').toLowerCase() : found;
+    }
+
+    return real(one) == real(other);
+  }
+  // (the stores that keep their files; that of a file given to a browser is another one each time)
+  final bool isPlace = a.store is WxBrowserFileStore ||
+      WxFileStore.getRegistered().any((WxFileStore s) => s.runtimeType == a.store.runtimeType);
+  return isPlace && woIsSameFile(a, b);
+}
 
 /// The command `file.folders`: the folders of the [WoGrant] of the program.
 WoCommand<Object> woFoldersCommand() => WoDataCommand(

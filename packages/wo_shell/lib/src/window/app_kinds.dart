@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:wx_dart/wx_dart.dart';
 
+import 'program_files.dart';
 import 'recovery.dart';
 import 'start_frame.dart';
 
@@ -126,6 +127,10 @@ final List<WoStartPage> woStartPages = <WoStartPage>[];
 // The windows showing a document.
 final List<WxTopLevelWindow> _documentWindows = <WxTopLevelWindow>[];
 
+// What gives the file that such a window shows.
+final Map<WxTopLevelWindow, WxFileStoreFile? Function()> _filesShown =
+    <WxTopLevelWindow, WxFileStoreFile? Function()>{};
+
 /// Set when the session ends (Quit, the browser tab is left): the start
 /// page does not come back then.
 bool woSessionEnding = false;
@@ -167,8 +172,36 @@ bool woIsQuitting() {
   return true;
 }
 
-/// A window showing a document has been created.
-void woDocumentWindowOpened(WxTopLevelWindow window) => _documentWindows.add(window);
+/// A window showing a document has been created; [file] gives the file it shows, null for a
+/// document that has none (see [woShowOpenFile]).
+void woDocumentWindowOpened(WxTopLevelWindow window, {WxFileStoreFile? Function()? file}) {
+  _documentWindows.add(window);
+  if (file != null) _filesShown[window] = file;
+}
+
+/// If a window shows [file] already, brings it to the front and completes with true: a document is
+/// not opened twice, as the changes in one window would be lost when the other one is saved.
+///
+/// In a browser always false for files of the computer: of these only the name is known.
+///
+/// ```dart
+/// if (await woShowOpenFile(file)) return;
+/// ```
+Future<bool> woShowOpenFile(WxFileStoreFile file) async {
+  // (after the dialog in which the file was chosen: its end activates the window behind it)
+  await Future<void>.delayed(Duration.zero);
+  for (final WxTopLevelWindow window in _documentWindows) {
+    final WxFileStoreFile? shown = _filesShown[window]?.call();
+    if (shown == null || !woIsOneFile(shown, file)) continue;
+    // Back from the task bar of Windows, which raise() does not do. wxDart Native does not tell whether a
+    // window is there, but Windows keeps it far outside of the screen; restore() would make one that fills
+    // the screen smaller.
+    if (wxUsesNative() && wxIsMSW() && window.clientToScreen(WxPoint(0, 0)).x < -20000) window.restore();
+    window.raise();
+    return true;
+  }
+  return false;
+}
 
 /// A window showing a document is about to be destroyed: call this before
 /// destroying it. When it was the last one, the start page is shown
@@ -176,6 +209,7 @@ void woDocumentWindowOpened(WxTopLevelWindow window) => _documentWindows.add(win
 /// does not end).
 void woDocumentWindowClosed(WxTopLevelWindow window) {
   _documentWindows.remove(window);
+  _filesShown.remove(window);
   if (_documentWindows.isNotEmpty || woSessionEnding) return;
   if (woQuitPending) {
     // the quit goes on: the last window

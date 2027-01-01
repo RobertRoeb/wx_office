@@ -128,7 +128,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
     _showDocumentInfo();
     bindCharHookEvent(_onCharHook);
     _openFrames.add(this);
-    woDocumentWindowOpened(this);
+    woDocumentWindowOpened(this, file: () => _session.file);
     bindCloseWindowEvent(_onClose);
     woAgentLink.addListener(_showAgentState);
     _showAgentState();
@@ -2272,6 +2272,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   /// Reads the document [file] and shows it in a new window (for the start
   /// page); completes with an error if it cannot be read.
   static Future<void> openFile(WxFileStoreFile file) async {
+    if (await woShowOpenFile(file)) return;
     final WoDocument document = WoDocument.read(await file.read());
     WxMainFrame.withDocument(WoDocumentSession.opened(document, file)).show();
     unawaited(woRecentFiles.add(file));
@@ -2326,6 +2327,7 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   void openInNewTab() => woOffersTabs ? WxStartFrame.openInNewTab() : openDocument();
 
   Future<void> _readDocument(WxFileStoreFile file) async {
+    if (await woShowOpenFile(file) || isBeingDeleted()) return;
     showMessage(woTr('Opening {name} ...', args: <String, String>{'name': file.name}));
     final WoDocument document;
     try {
@@ -2335,6 +2337,13 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
       _showError(woTr('{name} could not be opened.', args: <String, String>{'name': file.name}), e);
       return;
     }
+    if (isBeingDeleted()) return;
+    if (await woShowOpenFile(file)) {
+      // (chosen twice, quickly)
+      if (!isBeingDeleted()) showMessage('');
+      return;
+    }
+    if (isBeingDeleted()) return;
     _showOpened(WoDocumentSession.opened(document, file));
     unawaited(woRecentFiles.add(file));
     showMessage(woTr('Opened {name}', args: <String, String>{'name': file.name}));

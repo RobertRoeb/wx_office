@@ -145,7 +145,7 @@ class WxDrawFrame extends WxFrame
     _showSession();
     bindCharHookEvent(_onCharHook);
     _openFrames.add(this);
-    woDocumentWindowOpened(this);
+    woDocumentWindowOpened(this, file: () => _session.file);
     bindCloseWindowEvent(_onClose);
     woAgentGate?.addListener(_showAgentState);
     _showAgentState();
@@ -834,6 +834,7 @@ class WxDrawFrame extends WxFrame
   void openInNewTab() => woOffersTabs ? WxStartFrame.openInNewTab() : openDrawing();
 
   Future<void> _readDrawing(WxFileStoreFile file) async {
+    if (await woShowOpenFile(file) || isBeingDeleted()) return;
     showMessage(woTr('Opening {name} ...', args: <String, String>{'name': file.name}));
     final WoDrawing drawing;
     try {
@@ -843,6 +844,13 @@ class WxDrawFrame extends WxFrame
       _showError(woTr('{name} could not be opened.', args: <String, String>{'name': file.name}), e);
       return;
     }
+    if (isBeingDeleted()) return;
+    if (await woShowOpenFile(file)) {
+      // (chosen twice, quickly)
+      if (!isBeingDeleted()) showMessage('');
+      return;
+    }
+    if (isBeingDeleted()) return;
     _showOpened(WoDrawingSession.opened(drawing, file));
     unawaited(woRecentFiles.add(file));
     showMessage(woTr('Opened {name}', args: <String, String>{'name': file.name}));
@@ -851,6 +859,7 @@ class WxDrawFrame extends WxFrame
   /// Reads the SVG drawing [file] and shows it in a new window (for the start
   /// page); completes with an error if it cannot be read.
   static Future<void> openFile(WxFileStoreFile file) async {
+    if (await woShowOpenFile(file)) return;
     final WoDrawing drawing = await _read(file);
     WxDrawFrame.withSession(WoDrawingSession.opened(drawing, file)).show();
     unawaited(woRecentFiles.add(file));

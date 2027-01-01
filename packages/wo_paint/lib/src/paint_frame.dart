@@ -157,7 +157,7 @@ class WxPaintFrame extends WxFrame
     _showSession();
     bindCharHookEvent(_onCharHook);
     _openFrames.add(this);
-    woDocumentWindowOpened(this);
+    woDocumentWindowOpened(this, file: () => _session.file);
     bindCloseWindowEvent(_onClose);
     woAgentGate?.addListener(_showAgentState);
     _showAgentState();
@@ -668,6 +668,7 @@ class WxPaintFrame extends WxFrame
   void openInNewTab() => woOffersTabs ? WxStartFrame.openInNewTab() : openImage();
 
   Future<void> _readImage(WxFileStoreFile file) async {
+    if (await woShowOpenFile(file) || isBeingDeleted()) return;
     showMessage(woTr('Opening {name} ...', args: <String, String>{'name': file.name}));
     final WoImage image;
     try {
@@ -677,6 +678,13 @@ class WxPaintFrame extends WxFrame
       _showError(woTr('{name} could not be opened.', args: <String, String>{'name': file.name}), e);
       return;
     }
+    if (isBeingDeleted()) return;
+    if (await woShowOpenFile(file)) {
+      // (chosen twice, quickly)
+      if (!isBeingDeleted()) showMessage('');
+      return;
+    }
+    if (isBeingDeleted()) return;
     _showOpened(WoImageSession.opened(image, file));
     unawaited(woRecentFiles.add(file));
     showMessage(woTr('Opened {name}', args: <String, String>{'name': file.name}));
@@ -685,6 +693,7 @@ class WxPaintFrame extends WxFrame
   /// Reads the PNG image [file] and shows it in a new window (for the start
   /// page); completes with an error if it cannot be read.
   static Future<void> openFile(WxFileStoreFile file) async {
+    if (await woShowOpenFile(file)) return;
     final WoImage image = WoImage.readPng(await file.read());
     WxPaintFrame.withSession(WoImageSession.opened(image, file)).show();
     unawaited(woRecentFiles.add(file));
