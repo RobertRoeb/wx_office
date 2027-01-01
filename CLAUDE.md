@@ -18,7 +18,7 @@ wxDart itself, in all three ports.
 - `packages/wo_automation/` — the commands for programs (MCP server, scripts): read and change a document by paragraph ids and offsets, `woDocumentCommands`; `WoAgent`, `WoAgentChat` and the stand-in `WoDemoAgent` of the chat (`WoAgentSession`, `WxAgentPanel` and on phones `WxAgentFrame` of `wo_writer`) (pure Dart, no UI). `lib/image.dart`, `lib/drawing.dart`: the same for images (`image.…`) and drawings (`drawing.…`). The commands on files are in `wo_writer` (`commands/program_commands.dart`) and `wo_paint`, `wo_draw` (`program_commands.dart`), what they share in `wo_shell` (`window/program_files.dart`)
 - `helper_mcp/` — `wxoffice-mcp` (pure Dart), which AI agents start as their MCP server; it connects to the `WoAgentLink` of `wo_writer` (`agents/`), whose tools are `WoMcpTools` of `wo_automation`. Build and test: `helper_mcp/README.md`
 - `helper/` — the same program in C++ with wxWidgets, not used any more; it stays until the Dart one has run on Windows and Linux. The tests in it (`test_helper.py`, `test_setup.py`) and the description of the behaviour (`README.md`) are those of the Dart program
-- `packages/wo_docx/` — document model, DOCX reading/writing (pure Dart, no UI)
+- `packages/wo_docx/` — document model, DOCX reading/writing (pure Dart, no UI); shapes of Word as SVG (`WoShape`)
 - `packages/wo_fonts/` — shared font metrics and the tool that extracts them
 - `packages/wo_hyphen/` — hyphenation (Liang) and the pattern files of hyph-utf8 in `data/` (pure Dart)
 - `packages/wo_layout/` — deterministic layout engine in twips (pure Dart, no UI)
@@ -28,7 +28,8 @@ wxDart itself, in all three ports.
   (`ribbon_spec.dart`) built by `WxMainRibbon`, icon access (`art/art.dart`; `icons.g.dart`
   is generated from `art/` by `dart run tool/gen_icons.dart` in this package),
   `WoWindowModel`, `WxColourDialog` (`colour/`, to be moved into wxDart), the start page (`WxStartFrame`, `WxWelcomePanel`, `WxFileDropField`) with the programs
-  registered in `woAppKinds` and the pages added in `woStartPages`, `WxBundledResources` (fonts and patterns loaded on demand)
+  registered in `woAppKinds` and the pages added in `woStartPages`, `WxBundledResources` (fonts and patterns loaded on demand),
+  `WxPathPainter` (draws the shapes of a `WoDrawing`, for `wo_writer` and `wo_draw`)
 - `packages/wo_writer/` — the word processor (wxDart, no document logic): `WxMainFrame`
   (`main_frame.dart`, one document at a time), `commands/` (all commands of the main window,
   `WoEditorState`, the edits of the UI in `text_edits.dart`), `ribbon/ribbon_content.dart`

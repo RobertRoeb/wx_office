@@ -25,7 +25,7 @@ Map<String, List<int>> corpusFiles() {
       .toList()
     ..sort((File a, File b) => a.path.compareTo(b.path));
   return <String, List<int>>{
-    for (final File f in files) f.path.substring(corpus.length + 1): f.readAsBytesSync(),
+    for (final File f in files) f.path.substring(corpus.length + 1).replaceAll(r'\', '/'): f.readAsBytesSync(),
   };
 }
 

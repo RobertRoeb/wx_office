@@ -45,6 +45,15 @@ void main() {
     }
   });
 
+  test('shapes stay shapes, and the text in them is text', () async {
+    final WxPDFUint8ListOutput output = WxPDFUint8ListOutput();
+    expect(await woExportPdf(layout('../../test/corpus/word/shapes.docx'), output), isTrue);
+    final String s = latin1.decode(await output.result);
+    expect(s, isNot(contains('/Subtype /Image')));
+    // the bold font is used only in a text box
+    expect(s, contains('Bold'));
+  });
+
   test('can be cancelled', () async {
     final List<WoPage> pages = layout('../../test/corpus/Doc_03.docx');
     final WxPDFUint8ListOutput output = WxPDFUint8ListOutput();

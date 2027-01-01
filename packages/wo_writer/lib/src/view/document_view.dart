@@ -97,9 +97,9 @@ typedef WoCommentMark = ({WoTextPoint start, WoTextPoint end, bool isSelected});
 /// strikethrough, highlight and shading of text, shading and borders of
 /// paragraphs, tab leaders, table cell backgrounds and borders.
 ///
-/// Pictures in the line are shown; other drawings, and images of formats the
-/// ports do not know (EMF, WMF, TIFF), appear as grey placeholders of their
-/// size. A click on a picture selects it.
+/// Pictures, shapes and text boxes are shown; other drawings (charts,
+/// SmartArt), and images of formats the ports do not know (EMF, WMF, TIFF),
+/// appear as grey placeholders of their size. A click on a picture selects it.
 ///
 class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   /// Creates the view, empty until [setDocument]. [onPagesChanged] is
@@ -846,7 +846,8 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     _fontsChecked = complete > from ? complete : from;
     for (int i = from; i < pages.length; i++) {
       final WoPage page = pages[i];
-      for (final WoPlacedLine placed in page.contents.expand((WoPlacedContent c) => c.lines)) {
+      for (final WoPlacedLine placed
+          in page.contents.expand((WoPlacedContent c) => c.withShapeTexts).expand((WoPlacedContent c) => c.lines)) {
         for (final WoLayoutBox box in <WoLayoutBox>[...placed.line.boxes, ?placed.line.trackedMark]) {
           if (box.kind != WoBoxKind.text && box.kind != WoBoxKind.hyphen) continue;
           final String? file = WxBundledResources.fontFile(box.metrics.family,

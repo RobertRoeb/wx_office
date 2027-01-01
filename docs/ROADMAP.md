@@ -3943,9 +3943,33 @@ row (see M15.1):
 
 Text is the weakest point: each renderer finds fonts in its own way.
 
-## M18 — Shapes and text boxes of Word ☐
-DrawingML (`wps`, `wpg`) and VML; until now placeholders.
-- ☐ M18.1 Show them, on the screen and in the PDF, drawn with `wo_drawing`
+## M18 — Shapes and text boxes of Word ◐
+DrawingML (`wps`, `wpg`) and VML; until M18.1 placeholders.
+- ☑ M18.1 Show them, on the screen and in the PDF, drawn with `wo_drawing` (2027-01-01).
+  wxDart was not changed.
+  - `WoObject.shape` of wo_docx (`shape.dart`): a `WoShape` whose `parts` are outlines (as SVG, in
+    twips), pictures and texts, each in a box that may be turned and mirrored; groups are
+    resolved. Only read: the file stays as it is. `shape_geometry.dart`: about 160 of the 187
+    presets of DrawingML and outlines of their own (`custGeom`) with their formulas.
+  - Fills (also gradients and the styles of the theme), transparency, dashes, arrow heads.
+  - wo_layout: `WoLayoutBox.shapeTexts`, laid out when it is first asked for, with tables,
+    floating objects and page numbers in the text. Text that does not fit is not shown, as in Word.
+  - `WxPathPainter`, the part of `WxDrawingPainter` that needs no window, is in wo_shell now.
+  - Measured in Word (its PDF beside ours, all presets and two documents): gradients are mixed in
+    linear RGB; text in a shape mirrored top to bottom is turned by 180°; a shape on its side in a
+    stretched group is stretched as it is seen; text in turned VML shapes stays level.
+  - Tests: `shape_test.dart`, `shape_layout_test.dart` (VM and Chrome), `pdf_export_test.dart`, and
+    `test/corpus/word/shapes.docx`, made by Word. Looked at: the PDF, and Web (Chromium).
+  - Limits: ribbons, scrolls, curved and circular arrows, gears, action buttons, tabs, funnel,
+    swoosh and ≠ are rectangles. Not shown: shadows and other effects, WordArt, pictures cut to the
+    outline of a shape, patterns (one colour), sizes relative to the page; gradients along a rectangle
+    are round. VML with an outline of its own, charts and SmartArt stay placeholders.
+  - Not looked at: Native, Flutter on the screen, macOS, Linux, Safari, a phone.
+  - Golden files and the tests of the corpus work on Windows now (paths with a backslash).
+  - Seen on the way, not from here: `agent_link_test.dart` fails where `wxoffice-mcp` is not built
+    (a `Socket` is a `Stream<Uint8List>`, which `utf8.decoder` does not take without `cast`), and
+    `paint_wand_test.dart` now and then under load (wxDart Flutter: a bitmap tells a closed window
+    that it is decoded).
 - ☐ M18.2 Edit the text in text boxes: it is text of the document
 - ☐ M18.3 Captions (decided by the user on 2026-12-31): References > Caption, numbered
   ("Figure 1", field `SEQ`), style Caption, and a tool for agents

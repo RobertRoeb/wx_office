@@ -10,6 +10,7 @@ import 'paragraph_layout.dart';
 part 'floating_layout.dart';
 part 'header_footer_layout.dart';
 part 'notes_layout.dart';
+part 'shape_layout.dart';
 part 'table_layout.dart';
 
 /// A line placed on a page. Draw a box of it at
@@ -359,6 +360,13 @@ class WoDocumentLayout {
     }
     for (final WoPlacedFloat f in page.floats) {
       out.writeln('  float ${f.x} ${f.y} ${f.width}x${f.height} ${f.floating.wrap.name}');
+    }
+    for (final WoLayoutBox box in page.shapes) {
+      for (final WoPlacedShapeText text in box.shapeTexts) {
+        out.writeln('  text in a shape ${text.part.centerX.round()} ${text.part.centerY.round()} '
+            '${text.part.width.round()}x${text.part.height.round()} ${text.part.rotation.round()}');
+        _describe(text.content, out, boxes);
+      }
     }
     if (!boxes) return;
     for (final WoPlacedCell cell in page.cells) {

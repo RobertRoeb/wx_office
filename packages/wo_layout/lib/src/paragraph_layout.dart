@@ -7,6 +7,7 @@ import 'package:wo_fonts/wo_fonts.dart';
 import 'package:wo_hyphen/wo_hyphen.dart';
 
 import 'fonts.dart';
+import 'page_layout.dart';
 import 'paragraph_frame.dart';
 import 'symbols.dart';
 
@@ -478,10 +479,11 @@ WoParagraphLayout woLayoutDocumentParagraph(WoDocument document, WoParagraph par
       if (object != null) {
         objects[shown] = switch (object.kind) {
           // the line above notes: two inches, or as wide as the text
-          'separator' => (kind: object.kind, width: width < 2880 ? width : 2880, height: null, floating: null, picture: null),
-          'continuationSeparator' => (kind: object.kind, width: width, height: null, floating: null, picture: null),
+          'separator' => (kind: object.kind, width: width < 2880 ? width : 2880, height: null, floating: null, picture: null, shape: null),
+          'continuationSeparator' => (kind: object.kind, width: width, height: null, floating: null, picture: null, shape: null),
           _ => object,
         };
+        if (object.shape != null) woPrepareShape(document, object.shape!, pageNumbers, showRevisions: showRevisions);
       }
       kept.writeCharCode(c);
       shown++;

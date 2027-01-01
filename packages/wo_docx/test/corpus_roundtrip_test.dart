@@ -21,7 +21,7 @@ void main() {
 
   test('corpus found, also the files written by LibreOffice', () {
     expect(files.length, greaterThanOrEqualTo(10));
-    expect(files.any((File f) => f.path.contains('/libreoffice/')), isTrue);
+    expect(files.any((File f) => f.uri.pathSegments.contains('libreoffice')), isTrue);
   });
 
   for (final File file in files) {

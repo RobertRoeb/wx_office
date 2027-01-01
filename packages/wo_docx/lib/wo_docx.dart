@@ -67,6 +67,8 @@ part 'src/model/picture.dart';
 part 'src/model/picture_edit.dart';
 part 'src/model/svg_image.dart';
 part 'src/model/properties.dart';
+part 'src/model/shape.dart';
+part 'src/model/shape_geometry.dart';
 part 'src/model/wml.dart';
 part 'src/package.dart';
 part 'src/para_id.dart';

@@ -17,6 +17,8 @@ dependencies:
     path: ../wo_core
   wo_docx:
     path: ../wo_docx
+  wo_drawing:
+    path: ../wo_drawing
   wo_fonts:
     path: ../wo_fonts
   wo_layout:

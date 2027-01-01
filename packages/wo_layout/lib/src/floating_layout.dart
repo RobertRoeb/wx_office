@@ -92,7 +92,7 @@ WoPlacedFloat _placeFloat(WoParagraph paragraph, WoLayoutBox box, _PageBox page,
   final int width = o.width ?? 0;
   final int height = o.height ?? 0;
   // the position is that of the picture before it is turned on its side
-  final bool sideways = o.picture?.isSideways ?? false;
+  final bool sideways = o.picture?.isSideways ?? o.shape?.isSideways ?? false;
   final int w = sideways ? height : width;
   final int h = sideways ? width : height;
 

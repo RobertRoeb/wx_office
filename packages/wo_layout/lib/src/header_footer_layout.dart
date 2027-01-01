@@ -2,15 +2,15 @@
 
 part of 'page_layout.dart';
 
-// A header or footer part: its paragraphs and tables, and the names of the
-// page number fields in it.
+// A header or footer part, or the text in a shape: its paragraphs and tables,
+// and the names of the page number fields in it (none without [withFields]:
+// they then show their last result).
 class _StoryPart {
-  _StoryPart(WoHeaderFooter story)
+  _StoryPart(WoBlockContainer story, {bool withFields = true})
       : blocks = _flatBlocks(story.blocks),
         fields = <String>{
-          for (final WoParagraph p in story.paragraphs)
-            for (final WoField f in p.fields)
-              if (f.isPageNumber) f.name,
+          if (withFields)
+            for (final WoParagraph p in story.paragraphs) ..._pageFieldsOf(p),
         };
 
   final List<WoBlock> blocks;
@@ -179,11 +179,11 @@ class _HeaderFooterLayouter {
         {bool inTable = false, List<WoObstacle> obstacles = const <WoObstacle>[], int space = 0}) {
       if (obstacles.isNotEmpty) {
         return woLayoutDocumentParagraph(document, paragraph, width,
-            pageNumbers: paragraph.fields.any((WoField f) => f.isPageNumber) ? key.numbers : null,
+            pageNumbers: part.fields.isNotEmpty && _pageFieldsOf(paragraph).isNotEmpty ? key.numbers : null,
             previous: _neighbours[paragraph]?.previous, next: _neighbours[paragraph]?.next,
             showRevisions: showRevisions, obstacles: obstacles, space: space);
       }
-      if (part.fields.isEmpty || !paragraph.fields.any((WoField f) => f.isPageNumber)) {
+      if (part.fields.isEmpty || _pageFieldsOf(paragraph).isEmpty) {
         return _plainLayoutOf(paragraph, width, inTable: inTable);
       }
       final _FieldKey field = (paragraph, width, key.numbers);

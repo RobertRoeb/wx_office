@@ -42,8 +42,8 @@ void main() {
       // Pages: every line below the top margin and, unless it is the first
       // line of its page, above the bottom margin.
       final WoDocumentLayout pages = woLayoutDocument(document);
-      final String name = file.path.split('/').last;
-      expect(pages.pages, hasLength(name == 'Doc_03.docx' ? 2 : 1), reason: name);
+      final String name = file.uri.pathSegments.last;
+      expect(pages.pages, hasLength(name == 'Doc_03.docx' || name == 'shapes.docx' ? 2 : 1), reason: name);
       for (final WoPage page in pages.pages) {
         for (int i = 0; i < page.lines.length; i++) {
           final WoPlacedLine placed = page.lines[i];

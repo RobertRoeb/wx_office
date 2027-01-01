@@ -3,8 +3,10 @@
 import 'dart:math';
 
 import 'package:wo_docx/wo_docx.dart';
+import 'package:wo_drawing/wo_drawing.dart';
 import 'package:wo_fonts/wo_fonts.dart';
 import 'package:wo_layout/wo_layout.dart';
+import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 /// The floating objects of [content] that are behind the text, or those in
@@ -36,7 +38,10 @@ abstract class WxPagePainter {
   /// at least [minThickness] units thick. With [wholePixels] the backgrounds
   /// of text begin and end at whole units, so that neighbours leave no gap
   /// on the screen.
-  WxPagePainter(this.gc, {required this.unitsPerTwip, this.minThickness = 1, this.wholePixels = true, this.visible});
+  WxPagePainter(this.gc, {required this.unitsPerTwip, this.minThickness = 1, this.wholePixels = true, this.visible})
+      : _shapes = WxPathPainter(isExact: !wholePixels);
+
+  final WxPathPainter _shapes;
 
   /// The graphics context that is drawn into.
   final WxGraphicsContext gc;
@@ -55,7 +60,7 @@ abstract class WxPagePainter {
   // Whether what lies between [top] and [bottom] is not seen.
   bool _isHidden(double top, double bottom) {
     final (double, double)? v = visible;
-    return v != null && (bottom < v.$1 || top > v.$2);
+    return v != null && !_isTurned && (bottom < v.$1 || top > v.$2);
   }
 
   /// Whether backgrounds of text are rounded to whole units.
@@ -184,12 +189,17 @@ abstract class WxPagePainter {
   void _drawFloats(WoPlacedContent page, double left, double top, {required bool behindText}) {
     if (page.floats.isEmpty) return;
     for (final WoPlacedFloat f in woFloatsInOrder(page, behindText: behindText)) {
-      // shapes and text boxes cannot be drawn yet: a placeholder only where
-      // the text leaves room for them
-      if (f.object.picture == null && f.floating.wrap == WoWrap.none) continue;
+      // what cannot be drawn (charts, SmartArt): a placeholder only where the
+      // text leaves room for it
+      final bool isShape = f.object.shape != null;
+      if (f.object.picture == null && !isShape && f.floating.wrap == WoWrap.none) continue;
       final double x = left + _pixels(f.x);
       final double y = top + _pixels(f.y);
       final double height = _pixels(f.height);
+      if (isShape) {
+        _drawShape(f.box, x, y, _pixels(f.width), height);
+        continue;
+      }
       if (_isHidden(y, y + height)) continue;
       _drawPictureBox(f.object.picture, x, y, _pixels(f.width), height, cross: true);
     }
@@ -645,11 +655,80 @@ abstract class WxPagePainter {
         ? box.objectHeight
         : box.metrics.unitsToTwips(box.metrics.capHeight, box.fontSize);
     final double height = _pixels(heightTwips);
-    if (width < 1 || height < 1) return;
     final double y = baseline - height;
+    if (object?.shape != null) {
+      _drawShape(box, x, y, width, height);
+      return;
+    }
+    if (width < 1 || height < 1) return;
     if (_isHidden(y, baseline)) return;
     _drawPictureBox(object?.picture, x, y, width, height, cross: box.objectHeight > 0);
   }
+
+  // Whether what is drawn now is turned: then it is not known what of it is
+  // hidden.
+  bool _isTurned = false;
+
+  // The outlines of shapes, read once.
+  static final Expando<WoDrawing> _outlines = Expando<WoDrawing>();
+
+  // The parts of the shape that [box] stands for, whose box has its top left
+  // corner at [x], [y].
+  void _drawShape(WoLayoutBox box, double x, double y, double width, double height) {
+    // (turned parts, tips of callouts and the like reach beyond it)
+    final double reach = max(width, height);
+    if (_isHidden(y - reach, y + height + reach)) return;
+    final List<WoPlacedShapeText> texts = box.shapeTexts;
+    for (final WoShapePart part in box.object!.shape!.parts) {
+      final double cx = x + part.centerX * unitsPerTwip;
+      final double cy = y + part.centerY * unitsPerTwip;
+      final String? svg = part.svg;
+      if (svg != null) {
+        final WoDrawing? drawing = _outlines[part] ??= WoDrawing.parse(svg);
+        if (drawing == null) continue;
+        final WoDrawingMatrix matrix = WoDrawingMatrix.translation(cx, cy)
+            .times(WoDrawingMatrix.rotation(part.rotation))
+            .times(WoDrawingMatrix.scaling(
+                part.flipHorizontal ? -unitsPerTwip : unitsPerTwip, part.flipVertical ? -unitsPerTwip : unitsPerTwip))
+            .times(WoDrawingMatrix.translation(-part.width / 2, -part.height / 2));
+        _shapes.paint(gc, drawing.items, matrix, opacity: _pale ? 0.5 : 1);
+        gc.setPen(wxTRANSPARENT_PEN);
+        continue;
+      }
+      final WoPicture? picture = part.picture;
+      final WoPlacedShapeText? text = texts.where((WoPlacedShapeText t) => identical(t.part, part)).firstOrNull;
+      if (picture == null && text == null) continue;
+      final double w = part.width * unitsPerTwip;
+      final double h = part.height * unitsPerTwip;
+      final bool turned = part.rotation != 0 || part.flipHorizontal || part.flipVertical;
+      final bool wasTurned = _isTurned;
+      if (turned) {
+        gc.pushState();
+        gc.translate(cx, cy);
+        gc.rotate(part.rotation * pi / 180);
+        gc.scale(part.flipHorizontal ? -1 : 1, part.flipVertical ? -1 : 1);
+        _isTurned = true;
+      }
+      final double left = turned ? -w / 2 : cx - w / 2;
+      final double top = turned ? -h / 2 : cy - h / 2;
+      if (picture != null) {
+        _drawPictureBox(picture, left, top, w, h, cross: true);
+      } else {
+        final String? before = _shapeColour;
+        final String? behind = _behindText;
+        _shapeColour = text!.text.color;
+        _drawContent(text.content, left, top);
+        _shapeColour = before;
+        _behindText = behind;
+      }
+      if (turned) gc.popState();
+      _isTurned = wasTurned;
+    }
+  }
+
+  // The colour of text in the shape that is being drawn, if it has none of
+  // its own.
+  String? _shapeColour;
 
   void _drawPictureBox(WoPicture? picture, double x, double y, double width, double height, {required bool cross}) {
     if (width < 1 || height < 1) return;
@@ -757,6 +836,7 @@ abstract class WxPagePainter {
   /// dark background white, as in Word: there on 0000FF, but not on FF0000.
   WxColour textColour(WoRunFormat format) {
     if (format.color != null) return colourOf(format.color);
+    if (_shapeColour != null) return colourOf(_shapeColour);
     final int? behind = int.tryParse(format.shading ?? _behindText ?? '', radix: 16);
     if (behind == null) return _shown(0, 0, 0);
     final int brightness = (299 * ((behind >> 16) & 0xff) + 587 * ((behind >> 8) & 0xff) + 114 * (behind & 0xff)) ~/ 1000;

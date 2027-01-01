@@ -31,8 +31,8 @@ import '../view/pictures.dart';
 /// nothing has been written then.
 ///
 /// The pages must not change while the export runs. Pictures are embedded,
-/// JPEG images as they are, SVG drawings as images with 300 pixels per inch; other drawings are shown as
-/// placeholders, as in the view; characters the fonts lack (e.g. Chinese)
+/// JPEG images as they are, SVG drawings as images with 300 pixels per inch; shapes stay shapes. Charts and
+/// SmartArt are shown as placeholders, as in the view; characters the fonts lack (e.g. Chinese)
 /// as boxes.
 Future<bool> woExportPdf(
   List<WoPage> pages,
@@ -64,7 +64,8 @@ String? _fileOf(WoLayoutBox box) => WxBundledResources.fontFile(box.metrics.fami
 Future<Map<String, WxPDFTrueTypeFont>> _loadFonts(List<WoPage> pages) async {
   final Set<String> files = <String>{};
   for (final WoPage page in pages) {
-    for (final WoPlacedLine placed in page.contents.expand((WoPlacedContent c) => c.lines)) {
+    for (final WoPlacedLine placed
+        in page.contents.expand((WoPlacedContent c) => c.withShapeTexts).expand((WoPlacedContent c) => c.lines)) {
       for (final WoLayoutBox box in <WoLayoutBox>[...placed.line.boxes, ?placed.line.trackedMark]) {
         if (box.text.isEmpty && box.kind != WoBoxKind.space) continue;
         final String? file = _fileOf(box);
@@ -85,11 +86,16 @@ Future<Map<String, WxPDFGraphicsBitmap>> _loadImages(List<WoPage> pages) async {
   final Map<String, (WoSvgImage, double, double)> svgs = <String, (WoSvgImage, double, double)>{};
   for (final WoPage page in pages) {
     final Iterable<(WoParagraph, WoPicture?, int, int)> pictures =
-        page.contents.expand((WoPlacedContent c) => <(WoParagraph, WoPicture?, int, int)>[
+        page.contents.expand((WoPlacedContent c) => c.withShapeTexts).expand((WoPlacedContent c) => <(WoParagraph, WoPicture?, int, int)>[
               for (final WoPlacedLine placed in c.lines)
                 for (final WoLayoutBox box in placed.line.boxes)
                   (placed.paragraph, box.object?.picture, box.width, box.objectHeight),
               for (final WoPlacedFloat f in c.floats) (f.paragraph, f.object.picture, f.width, f.height),
+              // (any paragraph will do: it stands for the document)
+              if (c.lines.isNotEmpty)
+                for (final WoLayoutBox box in c.shapes)
+                  for (final WoShapePart part in box.object!.shape!.parts)
+                    (c.lines.first.paragraph, part.picture, part.width.round(), part.height.round()),
             ]);
     for (final (WoParagraph paragraph, WoPicture? picture, int width, int height) in pictures) {
       if (picture == null) continue;

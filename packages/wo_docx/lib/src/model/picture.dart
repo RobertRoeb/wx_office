@@ -339,6 +339,9 @@ final class WoPicture {
         height: (isSideways ? width : height) / (1 - crop.top - crop.bottom),
       );
 
+  // The same picture, neither turned nor mirrored.
+  WoPicture get _upright => WoPicture._(part, svgPart: svgPart, crop: crop);
+
   static bool _isSideways(double rotation) {
     final double r = rotation % 180;
     return r >= 45 && r < 135;
@@ -383,9 +386,12 @@ extension on WoDocument {
   }
 
   // The picture in an inline or anchored drawing.
-  WoPicture? _pictureIn(XmlElement inline) {
-    final XmlElement? pic = _picOf(inline);
-    final XmlElement? fill = _childNs(pic, _nsPicture, 'blipFill');
+  WoPicture? _pictureIn(XmlElement inline) => _pictureOf(_picOf(inline), inline);
+
+  // The picture [pic] (`pic:pic`), or that of [fill] (`a:blipFill`), in the
+  // part that [inline] is in.
+  WoPicture? _pictureOf(XmlElement? pic, XmlElement inline, {XmlElement? fill}) {
+    fill ??= _childNs(pic, _nsPicture, 'blipFill');
     final XmlElement? blip = _childNs(fill, _woNsA, 'blip');
     String? svg;
     for (final XmlElement e in _childNs(blip, _woNsA, 'extLst')?.descendantElements ?? const <XmlElement>[]) {
