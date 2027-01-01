@@ -378,7 +378,7 @@ class WxPaintFrame extends WxFrame
     }
 
     final WxRibbonBackstageListEntry fromClipboard = WxRibbonBackstageListEntry(woTr('From clipboard'),
-        subtitle: woTr('The picture on the clipboard'), icon: wxArtBitmap('edit.paste', 32));
+        subtitle: woTr('The picture on the clipboard'), icon: wxArtBitmap('file.from_clipboard', 32));
     newList.setEntries(<WxRibbonBackstageListEntry>[fromClipboard]);
     // greyed if there is no picture
     void showClipboard() {
@@ -404,7 +404,7 @@ class WxPaintFrame extends WxFrame
     }
     _ribbon.addIconMaker(() {
       for (final WxRibbonBackstageListEntry entry in newList.getEntries()) {
-        entry.icon = wxArtBitmap(identical(entry, fromClipboard) ? 'edit.paste' : 'paint.image', 32);
+        entry.icon = wxArtBitmap(identical(entry, fromClipboard) ? 'file.from_clipboard' : 'paint.image', 32);
       }
       newList.refresh();
     });

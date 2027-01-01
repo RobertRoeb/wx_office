@@ -49,6 +49,7 @@ const Map<String, ({int grid, String body})> woIcons = <String, ({int grid, Stri
   'edit.select': (grid: 16, body: r'''<path d="M4.5 1.5v11l3-2.5 2 4.5 1.5-.7-2-4.3h3.8z"/>'''),
   'file.new': (grid: 32, body: r'''<path d="M7.5 3.5h12l5 5v20h-17z M19.5 3.5v5h5"/><path d="M16 15v10M11 20h10" stroke="#3d7dca" stroke-width="2"/>'''),
   'file.template': (grid: 32, body: r'''<path d="M7.5 3.5h12l5 5v20h-17z M19.5 3.5v5h5"/><path d="M10 11h8v4h-8z" fill="#3d7dca" stroke="none"/><path d="M10.5 18.5h11M10.5 21.5h11M10.5 24.5h8"/>'''),
+  'file.from_clipboard': (grid: 32, body: r'''<path d="M11.5 5.5h-6v23h21v-23h-6 M11.5 3.5h9v4h-9z"/><path d="M9 24l5-7 4 5 2-2 3 4z" fill="#3d7dca" stroke="none"/><path d="M22.5 13.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"/>'''),
   'file.open': (grid: 32, body: r'''<path d="M3.5 7.5h9l2 3h14v16h-25z M3.5 13.5h25"/>'''),
   'file.recent': (grid: 32, body: r'''<path d="M28.5 16a12.5 12.5 0 1 1-25 0 12.5 12.5 0 0 1 25 0z"/><path d="M16.5 8v8.5l5 3" stroke="#3d7dca" stroke-width="2"/>'''),
   'file.save': (grid: 32, body: r'''<path d="M4.5 4.5h19l4 4v19h-23z M9.5 4.5v7h12v-7 M8.5 27.5v-9h15v9"/>'''),

@@ -164,7 +164,7 @@ class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
         newList.addEntry(woTr('New from clipboard'),
             subtitle: woTr('The picture on the clipboard, in {program}',
                 args: <String, String>{'program': woTr(kind.title)}),
-            icon: wxArtBitmap('edit.paste', 32),
+            icon: wxArtBitmap('file.from_clipboard', 32),
             data: (clipboardOf: kind));
       }
     }
@@ -189,7 +189,7 @@ class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
         if (entry.data case (kind: final WoAppKind kind, inTab: _)) {
           entry.icon = wxArtBitmap(kind.icon, 32);
         } else {
-          entry.icon = wxArtBitmap('edit.paste', 32);
+          entry.icon = wxArtBitmap('file.from_clipboard', 32);
         }
       }
       newList.refresh();
