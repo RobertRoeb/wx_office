@@ -92,6 +92,36 @@ void main() {
       expect(await fails('doc.insert_picture', <String, Object?>{'paragraph': id, 'svg': svg}), isNotNull);
     });
 
+    test('captions', () async {
+      final Json placed = await ok('doc.insert_picture', <String, Object?>{'after': id, 'path': '/a.png'});
+      final Json caption = await ok('doc.insert_caption',
+          <String, Object?>{'paragraph': placed['paragraph'], 'label': 'Abbildung', 'text': 'Ein See'});
+      expect(caption['text'], 'Abbildung 1: Ein See');
+      expect(history.document.text, 'ab\n\uFFFC\nAbbildung 1: Ein See');
+      // one undo step
+      history.undo();
+      expect(history.document.text, 'ab\n\uFFFC');
+      history.redo();
+      // floating: in a text box, whose text can be read and changed
+      final WoDocument d = history.document;
+      final WoParagraph picture = d.paragraphs.elementAt(1);
+      history.transact('Place', () => history.apply(WoPlacePicture(picture, 0, const WoFloating(wrap: WoWrap.square))));
+      final Json box = await ok('doc.insert_caption', <String, Object?>{'paragraph': placed['paragraph'], 'text': 'floats'});
+      expect(box['text'], 'Figure 1: floats');
+      await ok('doc.insert_text', <String, Object?>{'paragraph': box['caption'], 'text': '!'});
+      expect(d.withTextBoxes(d.paragraphs).map((WoParagraph p) => p.text), contains('Figure 1: floats!'));
+      // a table, above it
+      final Json table = await ok('doc.insert_table', <String, Object?>{
+        'after': id,
+        'cells': <Object?>[<Object?>['x']],
+      });
+      expect(table, isNotEmpty);
+      final WoParagraph cell = d.paragraphs.firstWhere((WoParagraph p) => d.cellOf(p) != null);
+      await ok('doc.insert_caption', <String, Object?>{'paragraph': cell.paraId, 'text': 'x'});
+      expect(d.text, startsWith('ab\nTable 1: x\nx\n'));
+      expect(await fails('doc.insert_caption', <String, Object?>{'paragraph': id, 'text': 'x'}), WoCommandError.notFound);
+    });
+
     test('from a window, a file and data', () async {
       final Json first = await ok('doc.insert_picture', <String, Object?>{'paragraph': id, 'offset': 1, 'imageWindow': 3});
       // 192 x 96 pixels at 96 per inch

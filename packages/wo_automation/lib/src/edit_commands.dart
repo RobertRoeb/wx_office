@@ -223,6 +223,21 @@ class _EditCommands extends _DocumentCommands {
             ],
             run: _insertPicture),
 
+        _edit(
+            'doc.insert_caption',
+            woTrMark('Caption'),
+            'Gives a picture or table a numbered caption ("Figure 1: text"), in the style Caption, and puts the numbers of '
+                'the others right. Never type the number of a caption yourself. The caption is a paragraph of its own; that of a floating picture is in '
+                'a text box below it, which does not move with the picture. Returns the paragraph of the caption',
+            const <WoParamSpec>[
+              WoParamSpec('paragraph', WoParamType.string, description: 'Id of the paragraph with the picture, or of one in the table'),
+              WoParamSpec('offset', WoParamType.integer, required: false, minimum: 0, description: 'Where the picture is in it; the first one if left out'),
+              WoParamSpec('label', WoParamType.string, required: false, description: 'In the language of the document; every label is counted for itself. Figure or Table if left out'),
+              WoParamSpec('text', WoParamType.string, required: false, description: 'Without label, number and colon'),
+              WoParamSpec('above', WoParamType.boolean, required: false, description: 'Above it (true) or below; if left out above a table and below everything else'),
+            ],
+            _insertCaption),
+
         // ---- Notes, comments, tables ----
         _edit(
             'doc.insert_note',
@@ -411,6 +426,24 @@ class _EditCommands extends _DocumentCommands {
               'everywhere: WxOffice shows an image made of it',
       };
     });
+  }
+
+  Map<String, Object?> _insertCaption(WoParamReader p) {
+    final WoParagraph paragraph = _find(p.string('paragraph'));
+    final int? wanted = p.optionalInteger('offset');
+    final int first = paragraph.text.indexOf(woObjectCharacter);
+    final WoTextPoint at =
+        (paragraph: paragraph, offset: _offset(paragraph, 'offset', wanted, first < 0 ? paragraph.text.length : first));
+    final bool isObject = document.objectAt(paragraph, at.offset) != null;
+    final bool isTable = !isObject && document.cellOf(paragraph) != null;
+    if (!isObject && (wanted != null || !isTable)) {
+      throw const WoCommandException('doc.insert_caption: there is no picture and no table', WoCommandError.notFound);
+    }
+    final WoTextPoint end = history.insertCaption(at,
+        label: p.optionalString('label') ?? (isTable ? 'Table' : 'Figure'),
+        text: p.optionalString('text') ?? '',
+        above: p.optionalBoolean('above'));
+    return <String, Object?>{'caption': _id(end.paragraph), 'text': end.paragraph.text};
   }
 
   // A new empty paragraph after [previous], with the style that follows its

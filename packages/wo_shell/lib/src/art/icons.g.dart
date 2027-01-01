@@ -150,6 +150,8 @@ const Map<String, ({int grid, String body})> woIcons = <String, ({int grid, Stri
   'references.footnote': (grid: 32, body: r'''<path d="M6.5 3.5h19v25h-19z"/><path d="M10 8.5h7M10 12.5h12M10 16.5h8M10 21.5h5M14 25.5h8"/><path d="M19 7l1.5-1v5 M10 24.5l1-.5v3.500" stroke="#3d7dca"/>'''),
   'references.endnote': (grid: 32, body: r'''<path d="M10.500 6.500v-3h17v22h-3"/><path d="M4.500 6.500h20v22h-20z"/><path d="M8 11.500h7M8 15.500h13M12 23.500h9"/><path d="M18 10v4M18 7.500v1 M9 22v4M9 19.500v1" stroke="#3d7dca"/>'''),
   'references.show_notes': (grid: 32, body: r'''<path d="M6.500 3.500h19v25h-19z"/><path d="M10 8.500h12M10 21.500h5M14 25.500h8"/><path d="M16 11v7M13 15.500l3 3l3-3" stroke="#3d7dca" stroke-width="2"/>'''),
+  'references.caption': (grid: 32, body: r'''<path d="M5.500 4.500h21v14h-21z"/><path d="M8 16l5-6l4 4l3-3l4 5" /><path d="M5 23.500h9" stroke="#3d7dca" stroke-width="2"/><path d="M17 23.500h10M5 27.500h14"/>'''),
+  'references.captions_update': (grid: 32, body: r'''<path d="M4.500 3.500h17v8h-17z M4.500 15.500h6M4.500 19.500h6M4.500 23.500h6"/><path d="M27 19.500a6 6 0 0 0-11-1.500 M16 23.500a6 6 0 0 0 11 1.500 M27.500 15.500v4h-4 M15.500 27.500v-4h4" stroke="#3d7dca" stroke-width="2"/>'''),
   'review.delete': (grid: 32, body: r'''<path d="M27.5 13v-6.500h-23v14h5v5l6-5h2"/><path d="M20 17l8 8M28 17l-8 8" stroke="#c0392b" stroke-width="2"/>'''),
   'review.resolve': (grid: 32, body: r'''<path d="M27.500 14v-7.500h-23v14h5v5l6-5h1"/><path d="M19 21l4 4l7-8" stroke="#2e8b57" stroke-width="2"/>'''),
   'review.previous': (grid: 32, body: r'''<path d="M4.500 6.500h23v14h-12l-6 5v-5h-5z"/><path d="M21 13.500h-10M14 10.500l-3 3l3 3" stroke="#3d7dca" stroke-width="2"/>'''),

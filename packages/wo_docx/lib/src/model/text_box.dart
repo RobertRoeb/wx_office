@@ -150,22 +150,27 @@ extension WoTextBoxes on WoDocument {
   // text twice, for programs that do not know the shape (`mc:Fallback`): that
   // copy is made the same.
   void _updateFallback(WoChange change) {
+    final WoChange? copy = _fallbackOf(change);
+    if (copy != null) change._then.add(copy);
+  }
+
+  WoChange? _fallbackOf(WoChange change) {
     final XmlElement? content = _textBoxAround(change._parent);
-    if (content == null) return;
-    final XmlElement? other = _otherTextBox(content);
-    if (other == null) return;
-    change._then.add(_replaceNodes(change.edit, other, 0, other.children.toList(),
-        <XmlNode>[for (final XmlNode n in content.children) n.copy()], change.caret));
+    final XmlElement? other = content == null ? null : _otherTextBox(content);
+    if (content == null || other == null) return null;
+    return _replaceNodes(change.edit, other, 0, other.children.toList(),
+        <XmlNode>[for (final XmlNode n in content.children) n.copy()], change.caret);
   }
 
   // Puts [after] in the place of [before], children of [parent] from [start]
   // on.
   WoChange _replaceNodes(WoEdit edit, XmlElement parent, int start, List<XmlNode> before, List<XmlNode> after,
-      WoTextPoint caret, {List<WoChange>? also}) {
+      WoTextPoint caret, {List<WoChange>? also, WoTextPoint? undone}) {
     parent.children.removeRange(start, start + before.length);
     parent.children.insertAll(start, after);
     _changed(parent);
-    return WoChange._(this, edit, parent, start, before, after, (0, 0), (0, 0), fixedCaret: caret, also: also);
+    return WoChange._(this, edit, parent, start, before, after, (0, 0), (0, 0),
+        fixedCaret: caret, undoneCaret: undone, also: also);
   }
 
   WoChange _fitTextBox(WoFitTextBox edit) {

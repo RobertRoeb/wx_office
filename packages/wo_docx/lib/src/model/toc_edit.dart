@@ -514,43 +514,6 @@ extension on WoDocument {
     return rPr;
   }
 
-  // Shows [text] as the result of the field with the runs [runs].
-  static void _setFieldResult(List<XmlElement> runs, String text) {
-    int depth = 0;
-    bool inResult = false;
-    XmlElement? target;
-    int at = 0;
-    for (final XmlElement run in runs) {
-      for (final XmlElement e in run.childElements.toList()) {
-        if (_isW(e, 'fldChar')) {
-          switch (_attrW(e, 'fldCharType')) {
-            case 'begin':
-              depth++;
-            case 'end':
-              depth--;
-            case 'separate':
-              if (depth == 1) {
-                inResult = true;
-                if (target == null) {
-                  target = run;
-                  at = run.children.indexOf(e) + 1;
-                }
-              }
-          }
-        } else if (inResult && _lengthOf(e) > 0) {
-          // the first text gives the new one its formatting
-          if (target == null || !identical(target, run) && _childW(target, 't') == null) {
-            target = run;
-            at = run.children.indexOf(e);
-          }
-          e.remove();
-          if (_childW(target, 't') == null) target.children.insert(at, _textW(run, text));
-        }
-      }
-    }
-    if (target != null && _childW(target, 't') == null) target.children.insert(at, _textW(target, text));
-  }
-
   // ---- bookmarks and styles
 
   // Gives each of [headings] a bookmark, if it has none for tables of
@@ -664,4 +627,42 @@ XmlElement _textW(XmlElement context, String text) {
   final XmlElement t = _newW(context, 't')..innerText = text;
   if (text.trim() != text || text.contains('  ')) t.setAttribute('xml:space', 'preserve');
   return t;
+}
+
+// Shows [text] as the result of the field with the runs [runs]; [simple]: those
+// in a `w:fldSimple`.
+void _setFieldResult(List<XmlElement> runs, String text, {bool simple = false}) {
+  int depth = 0;
+  bool inResult = simple;
+  XmlElement? target;
+  int at = 0;
+  for (final XmlElement run in runs) {
+    for (final XmlElement e in run.childElements.toList()) {
+      if (_isW(e, 'fldChar')) {
+        switch (_attrW(e, 'fldCharType')) {
+          case 'begin':
+            depth++;
+          case 'end':
+            depth--;
+          case 'separate':
+            if (depth == 1) {
+              inResult = true;
+              if (target == null) {
+                target = run;
+                at = run.children.indexOf(e) + 1;
+              }
+            }
+        }
+      } else if (inResult && _lengthOf(e) > 0) {
+        // the first text gives the new one its formatting
+        if (target == null || !identical(target, run) && _childW(target, 't') == null) {
+          target = run;
+          at = run.children.indexOf(e);
+        }
+        e.remove();
+        if (_childW(target, 't') == null) target.children.insert(at, _textW(run, text));
+      }
+    }
+  }
+  if (target != null && _childW(target, 't') == null) target.children.insert(at, _textW(target, text));
 }

@@ -83,6 +83,11 @@ class WoField {
       default:
         return null;
     }
+    return _shown(value, format);
+  }
+
+  // [value] in the format of a switch, or else in [format].
+  String _shown(int value, String format) {
     for (final String f in _formats) {
       final bool upper = f[0] == f[0].toUpperCase();
       switch (f.toLowerCase()) {

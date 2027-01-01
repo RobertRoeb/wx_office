@@ -12,6 +12,7 @@ import 'package:wo_shell/wo_shell.dart';
 import 'package:wx_dart/wx_dart.dart';
 
 import 'agents/agent_link.dart';
+import 'commands/caption_edits.dart';
 import 'commands/change_edits.dart';
 import 'commands/editor_state.dart';
 import 'commands/header_edits.dart';
@@ -29,6 +30,7 @@ import 'view/document_view.dart';
 import 'view/pictures.dart';
 import 'window/agent_panel.dart';
 import 'window/agents_dialog.dart';
+import 'window/caption_dialog.dart';
 import 'window/clipboard_data.dart';
 import 'window/comments_panel.dart';
 import 'window/document_session.dart';
@@ -315,7 +317,8 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
       }
       menu.appendSubMenu(wrap, woTr('Wrap text'));
     }
-    if (isPictureSelected || canPlacePicture) menu.appendSeparator();
+    if (_document.selectedPicture != null) add('references.caption');
+    if (isPictureSelected || _document.selectedPicture != null) menu.appendSeparator();
     if (state.inLink) add('link.open');
     add('insert.link');
     if (state.inLink) add('link.remove');
@@ -1120,6 +1123,54 @@ class WxMainFrame extends WxFrame with WoWindowGone implements WoMainCommandHost
   @override
   void insertNote(WoNoteKind kind) {
     _edit((WoHistory history, WoViewSelection selection) => woInsertNote(history, selection, kind));
+    _document.setFocus();
+  }
+
+  @override
+  void insertCaption({required String label, String text = '', bool? above}) {
+    _edit((WoHistory history, WoViewSelection selection) =>
+        woInsertCaption(history, selection, label: label, text: text, above: above));
+    _document.setFocus();
+  }
+
+  // The labels last chosen for figures and for tables.
+  String? _figureLabel;
+  String? _tableLabel;
+
+  @override
+  void showCaptionDialog() {
+    _refuseDialog();
+    final WoViewSelection? selection = _document.selection;
+    if (selection == null) return;
+    final ({WoTextPoint at, bool isTable, bool isFloating}) place = woCaptionPlace(_session.document, selection);
+    final String first = place.isTable ? _tableLabel ?? woTr('Table') : _figureLabel ?? woTr('Figure');
+    woShowCaptionDialog(this,
+        label: first,
+        labels: <String>{
+          first,
+          for (final WoCaption c in _session.document.captions)
+            if (c.label.isNotEmpty) c.label,
+          woTr('Figure'),
+          woTr('Table'),
+          woTr('Equation'),
+        }.toList(),
+        above: place.isFloating ? null : place.isTable, onDone: ({required String label, required String text, bool? above}) {
+      if (place.isTable) {
+        _tableLabel = label;
+      } else {
+        _figureLabel = label;
+      }
+      insertCaption(label: label, text: text, above: above);
+    });
+  }
+
+  @override
+  void updateCaptions() {
+    if (_session.document.captions.isEmpty) {
+      _refuse(woTr('The document has no captions.'));
+    } else {
+      _edit(woUpdateCaptions);
+    }
     _document.setFocus();
   }
 

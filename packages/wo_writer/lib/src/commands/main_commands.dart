@@ -173,6 +173,16 @@ abstract interface class WoMainCommandHost {
   /// Inserts a footnote or endnote behind the selection and goes to its text.
   void insertNote(WoNoteKind kind);
 
+  /// Gives the selected picture, the table of the caret or its paragraph a
+  /// caption, [above] it or below (if not given: above a table).
+  void insertCaption({required String label, String text = '', bool? above});
+
+  /// Asks for what [insertCaption] gets.
+  void showCaptionDialog();
+
+  /// Puts the numbers of all captions right.
+  void updateCaptions();
+
   /// Goes to the next footnote or endnote, or from a note back to the text.
   void goToNotes();
 
@@ -429,6 +439,36 @@ class WoTableSizeCodec extends WoParamCodec<WoTableSize> {
   @override
   Map<String, Object?> encode(WoTableSize params) =>
       <String, Object?>{'rows': params.rows, 'columns': params.columns};
+}
+
+/// Parameters of `references.caption`; without a label a dialog asks for them.
+typedef WoCaptionParams = ({String? label, String? text, bool? above});
+
+/// JSON form of [WoCaptionParams].
+class WoCaptionCodec extends WoParamCodec<WoCaptionParams> {
+  /// Creates the codec.
+  const WoCaptionCodec();
+
+  @override
+  List<WoParamSpec> get specs => const <WoParamSpec>[
+        WoParamSpec('label', WoParamType.string, required: false, description: 'Figure, Table, …; without it a dialog asks'),
+        WoParamSpec('text', WoParamType.string, required: false),
+        WoParamSpec('above', WoParamType.boolean, required: false, description: 'Above it; if left out only for a table'),
+      ];
+
+  @override
+  WoCaptionParams decode(WoParamReader reader) => (
+        label: reader.optionalString('label'),
+        text: reader.optionalString('text'),
+        above: reader.optionalBoolean('above'),
+      );
+
+  @override
+  Map<String, Object?> encode(WoCaptionParams params) => <String, Object?>{
+        if (params.label != null) 'label': params.label,
+        if (params.text != null) 'text': params.text,
+        if (params.above != null) 'above': params.above,
+      };
 }
 
 /// Where a page may end in or beside a paragraph (`para.flow`): name and
@@ -1239,6 +1279,25 @@ class _MainCommandFactory {
             execute: host.goToNotes,
             isChecked: () => state.inNote,
             isEnabled: () => !state.inHeaderFooter),
+        WoCommand<WoCaptionParams>(
+            id: 'references.caption',
+            label: woTrMark('Caption'),
+            icon: 'references.caption',
+            codec: const WoCaptionCodec(),
+            execute: (WoCaptionParams caption) {
+              final String? label = caption.label;
+              if (label == null) {
+                host.showCaptionDialog();
+              } else {
+                host.insertCaption(label: label, text: caption.text ?? '', above: caption.above);
+              }
+            },
+            isEnabled: () => !state.inHeaderFooter && !state.inNote),
+        WoSimpleCommand(
+            id: 'references.captions_update',
+            label: woTrMark('Update numbers'),
+            icon: 'references.captions_update',
+            execute: host.updateCaptions),
 
         // ---- Comments ----
         WoSimpleCommand(

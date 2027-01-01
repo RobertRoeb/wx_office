@@ -31,4 +31,14 @@
     <path d="M10 8.500h12M10 21.500h5M14 25.500h8"/>
     <path d="M16 11v7M13 15.500l3 3l3-3" stroke="#3d7dca" stroke-width="2"/>
   </symbol>
+  <symbol id="caption" viewBox="0 0 32 32">
+    <path d="M5.500 4.500h21v14h-21z"/>
+    <path d="M8 16l5-6l4 4l3-3l4 5" />
+    <path d="M5 23.500h9" stroke="#3d7dca" stroke-width="2"/>
+    <path d="M17 23.500h10M5 27.500h14"/>
+  </symbol>
+  <symbol id="captions_update" viewBox="0 0 32 32">
+    <path d="M4.500 3.500h17v8h-17z M4.500 15.500h6M4.500 19.500h6M4.500 23.500h6"/>
+    <path d="M27 19.500a6 6 0 0 0-11-1.500 M16 23.500a6 6 0 0 0 11 1.500 M27.500 15.500v4h-4 M15.500 27.500v-4h4" stroke="#3d7dca" stroke-width="2"/>
+  </symbol>
 </svg>

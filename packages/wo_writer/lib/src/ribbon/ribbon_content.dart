@@ -514,6 +514,12 @@ List<WoRibbonTab> woMainRibbonTabs(WoEditorState state) => <WoRibbonTab>[
               WoRibbonButton('references.endnote'),
               WoRibbonButton('references.show_notes'),
             ])),
+        WoRibbonGroup(
+            woTrMark('Captions'),
+            const WoRibbonButtons(<WoRibbonButton>[
+              WoRibbonButton('references.caption'),
+              WoRibbonButton('references.captions_update'),
+            ])),
         WoRibbonGroup(woTrMark('Links'), const WoRibbonButtons(<WoRibbonButton>[WoRibbonButton('insert.link'), WoRibbonButton('link.remove')])),
       ]),
 

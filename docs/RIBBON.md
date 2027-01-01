@@ -109,7 +109,7 @@ characters).
 | Table of contents | Table of contents ▾, Add text ▾, Update ▾ |
 | Footnotes         | Footnote ▾ |
 | Links             | Link, Bookmark |
-| Captions          | Caption, Cross-reference, Table of figures, Update *(disabled)* |
+| Captions          | Caption, Update numbers; not yet: Cross-reference, Table of figures |
 
 ## Collaboration (Zusammenarbeit)
 

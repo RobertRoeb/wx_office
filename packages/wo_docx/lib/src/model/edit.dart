@@ -301,6 +301,8 @@ extension on WoDocument {
         WoResolveChanges() => _resolveChanges(edit),
         WoSetTracking() => _setTracking(edit),
         WoFitTextBox() => _fitTextBox(edit),
+        WoAddCaption() => _addCaption(edit),
+        WoUpdateCaptions() => _updateCaptions(edit),
       };
 
   // Lets [change] edit copies of the sibling nodes from [first] to [last]

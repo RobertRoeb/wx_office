@@ -3998,12 +3998,26 @@ DrawingML (`wps`, `wpg`) and VML; until M18.1 placeholders.
   - Not looked at: Native, Flutter on the screen, macOS, Linux, Safari, a phone.
   - Under load `file_locked_test.dart`, `recovery_test.dart` (30 s are not enough then) and
     `agent_frame_test.dart` failed now and then; alone they pass.
-- ☐ M18.3 Captions (decided by the user on 2026-12-31): References > Caption, numbered
-  ("Figure 1", field `SEQ`), style Caption, and a tool for agents
-  - A picture in the line gets a paragraph below it, as in Word.
-  - A floating picture gets a text box below it, as in Word; there the two move together only
-    when they are grouped. To be decided: whether WxOffice groups them at once.
-  - Why: an agent could give floating pictures no captions, and put them into the line instead.
+- ☑ M18.3 Captions (decided by the user on 2026-12-31): References > Caption, also in the menu of a picture
+  (2027-01-01). wxDart was not changed.
+  - wo_docx (`caption.dart`): `WoHistory.insertCaption` writes "Figure 1: text" with the field `SEQ`, in the style
+    Caption; any label can be typed, each is counted for itself. A caption between others renumbers those after
+    it. After deleting or moving one, References > Update numbers puts the numbers right (`WoDocument.captions`,
+    with `\r`, `\c`, `\s` and number formats), as F9 in Word.
+  - A picture in the line gets a paragraph below it, with its alignment and on the same page; a table one above
+    it. Without either the paragraph of the caret gets one.
+  - A floating picture gets a text box below it, as wide as the picture and as high as the text. As in Word
+    the two are not grouped, so the box does not move with the picture. This was open; why: the model cannot
+    group yet, and text and pictures in groups can be edited less. Grouping them belongs to Arrange > Group.
+  - Programs: `doc.insert_caption`; the command `references.caption` without a label is the dialog, for users only.
+  - Tests: `caption_test.dart` in wo_docx (VM and Chrome) and the app, `picture_test.dart` of wo_automation.
+    Looked at in Web (Chromium) and Native (Windows; the dialog only in Web). Word opens the file without repair and
+    finds the same numbers.
+  - Limits: cross-references and a table of figures are not made; no captions in headers, footers and notes, nor for
+    floating objects in text boxes. The box is placed when it is made: where the page has no room for it, it is not moved.
+  - Seen on the way, not from here: in debug builds wxDart Flutter reports "used after being disposed" when a
+    dialog with text fields is closed (also Link): it is still drawn while it fades out.
+  - `draw_test.dart` (drawing with the mouse) failed once under load, too; alone it passes.
 - They are not turned into SVG: in Word they would no longer be shapes.
 
 ## M19 — WxOffice Present ☐
