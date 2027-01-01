@@ -12,12 +12,12 @@ import 'package:wx_dart/wx_dart.dart';
 /// gc.drawText(text, x, baseline - ascent);
 /// ```
 ///
-/// The external leading differs in wxDart Native: on macOS the height includes
-/// it, but text is drawn with its ascent below the top. On Windows the height is
-/// without it, but DirectWrite draws the text below it. wxDart Web and wxDart
-/// Flutter give 0.
+/// A `WxGraphicsContext` draws text with its ascent below the top, in all ports.
+/// The extent of a `WxDC` differs in wxDart Native: on macOS the height includes
+/// the external leading, on Windows it does not. wxDart Web and wxDart Flutter
+/// give no leading.
 double woTextAscent(WxTextExtent extent) {
   final int ascent = extent.height - extent.descent;
-  final bool isAbove = wxUsesNative() && wxIsMSW();
-  return (isAbove ? ascent + extent.externalLeading : ascent - extent.externalLeading).toDouble();
+  final bool isWithout = wxUsesNative() && wxIsMSW();
+  return (isWithout ? ascent : ascent - extent.externalLeading).toDouble();
 }

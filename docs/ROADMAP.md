@@ -29,8 +29,11 @@ Where M14.4 and the open steps of the other milestones go is not decided.
   give the upper edge of the line, we took it for its middle, and the files of Liberation have it higher by its
   thickness. Now `woFontMetrics` has position and thickness of the Microsoft fonts that ours stand for, as Word draws
   them (compared with PDFs of Word); double underlines are two lines of half the thickness, as there. Native on Windows:
-  text was too low by twice the external leading (7 % of the size with Arial), since DirectWrite draws it below the
-  leading: `woTextAscent` of `wo_shell`, also for texts in Draw. Measured at 200 % in Native and Flutter, five fonts, 12 and
+  text was too low by twice the external leading (7 % of the size with Arial). DirectWrite draws it below the
+  leading, GDI+ and the other ports do not: solved in wxDart, so that a `WxGraphicsContext` has text at the same place
+  everywhere (by the user; `drawText` and `getTextExtent` in the bridge and `utils.dart`, for a PR, not committed by Claude;
+  the bridge has to be built again). And we took the leading off once more, though a `WxDC` has it in the height on macOS
+  only: `woTextAscent` of `wo_shell`, also for texts in Draw. Measured at 200 % in Native and Flutter, five fonts, 12 and
   24 pt: the distance from the baseline to the line differs by less than a pixel; looked at in Web. Not tried: macOS, Linux.
 - ☑ (2027-01-01, by the user) Native: an image pasted in Paint, or made from the clipboard, came many seconds late. What
   follows an `await` ran only with the next event of Dart (27 s measured, until the next click). Solved in wxDart for all
