@@ -36,8 +36,6 @@ class WxWelcomePanel extends WxScrolledWindow {
                   'without loss of data.'));
     _addText(woTr('WxOffice Paint edits images (*.png), WxOffice Draw edits drawings (*.svg). Both also open the '
                   'pictures and drawings in a document.'));
-    _addText(woTr('This project showcases the capabilities of wxDart as a cross-platform toolkit. '
-                  'The online and desktop versions are written from the same source code.'));
     if (wxIsWeb() && !wxTheApp.isTouch()) {
       _addText(woTr("All your data is kept in your browser - nothing gets sent to any server. "
       "When you close a file without saving or discarding, a backup copy is kept in your browser's "
@@ -54,10 +52,12 @@ class WxWelcomePanel extends WxScrolledWindow {
       _addText(woTr('To use AI agents (such as ChatGPT, Claude, Jan AI or Goose AI) you need to use '
       'the desktop version of WxOffice (also free and open source).'));
     }
-    _addText(woTr('Work in progress: keep a copy of your data. '
-        'Upcoming features are presentations and peer-to-peer collaboration (using Conflict-free '
-        'Replicated Data Type, CRDT).'));
-    _addText(woTr('This is free software, feel free to contribute. Robert Roebling'));
+    _addText(woTr('This project showcases the capabilities of wxDart as a cross-platform toolkit. '
+                  'The online and desktop versions are written from the same source code. '
+                  'Work in progress: keep a copy of your data. '
+                  'Upcoming features are presentations and peer-to-peer collaboration (using Conflict-free '
+                  'Replicated Data Type, CRDT). '
+                  'This is free software, feel free to contribute. Robert Roebling'));
     final WxBoxSizer links = WxBoxSizer(wxHORIZONTAL);
     links.add(WxHyperlinkCtrl(this, -1, woTr('WxOffice on GitHub'), _wxOfficeUrl), flag: wxRIGHT, border: 24);
     links.add(WxHyperlinkCtrl(this, -1, woTr('wxDart on GitHub'), _wxDartUrl));

@@ -8,7 +8,8 @@ import 'package:wx_dart/wx_dart.dart';
 /// "Drop file here to open" with a dashed rectangle below it: a file dropped
 /// on it from the desktop or a file manager is given to `onFile`. While a
 /// file is over it, the rectangle is highlighted. Of several files the first
-/// one is taken.
+/// one is taken. In a browser the text, which wraps to the width, also says
+/// where a saved document goes.
 ///
 /// It is drawn in the colours of the sidebar it stands in, with the art
 /// provider of the backstage.
@@ -70,6 +71,20 @@ class WxFileDropField extends WxWindow {
     }
   }
 
+  // The lines of [text], at most [width] wide unless a word is wider.
+  static List<String> _wrapped(WxDC dc, String text, int width) {
+    final List<String> lines = <String>[];
+    for (final String word in text.split(' ')) {
+      final String longer = lines.isEmpty ? word : '${lines.last} $word';
+      if (lines.isNotEmpty && dc.getTextExtent(longer).x <= width) {
+        lines.last = longer;
+      } else {
+        lines.add(word);
+      }
+    }
+    return lines;
+  }
+
   void _onPaint(WxPaintEvent event) {
     final WxPaintDC dc = WxPaintDC(this);
     final WxSize size = getClientSize();
@@ -80,11 +95,17 @@ class WxFileDropField extends WxWindow {
 
     dc.setFont(getFont());
     dc.setTextForeground(_art.getColour(WxRibbonArt.tabLabelColour));
-    final String text = woTr('Drop file here to open');
-    final WxSize extent = dc.getTextExtent(text);
-    dc.drawText(text, (size.width - extent.x) ~/ 2, 0);
+    final String text = wxIsWeb()
+        ? woTr('Drop file here to open - saving will download your document to the Downloads folder')
+        : woTr('Drop file here to open');
+    int y = 0;
+    for (final String line in _wrapped(dc, text, size.width)) {
+      final WxSize extent = dc.getTextExtent(line);
+      dc.drawText(line, (size.width - extent.x) ~/ 2, y);
+      y += extent.y;
+    }
 
-    final int top = extent.y + fromDIP(8);
+    final int top = y + fromDIP(8);
     final WxColour line = _art.getColour(_over ? WxRibbonArt.tabBorderColour : WxRibbonArt.tabLabelColour);
     dc.setPen(WxPen(line, width: _over ? 2 : 1, style: wxPENSTYLE_SHORT_DASH));
     dc.setBrush(WxBrush(_over ? _art.getColour(WxRibbonArt.buttonBarHoverBackgroundColour) : background));

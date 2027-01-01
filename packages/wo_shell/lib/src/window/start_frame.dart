@@ -57,7 +57,7 @@ class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
     }
     // the art of the ribbons of the programs (see WxMainRibbon)
     _backstage = WxRibbonBackstage.standalone(this, art: _art);
-    _backstage.setSidebarWidth(fromDIP(240));
+    _backstage.setSidebarWidth(fromDIP(300));
     _build();
     _addDropField();
     final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
@@ -250,7 +250,8 @@ class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
     final WxWindow sidebar = _backstage.getSidebar();
     final WxSize size = sidebar.getClientSize();
     final int margin = fromDIP(14);
-    final int height = fromDIP(150);
+    // (in a browser the text above the field has more lines)
+    final int height = fromDIP(wxIsWeb() ? 200 : 150);
     final int itemsEnd = fromDIP(250 + (woStartPages.isEmpty ? 0 : 14 + 40 * woStartPages.length));
     final int y = size.height - height - margin;
     final bool shown = !wxTheApp.isTouch() && y >= itemsEnd && size.width > 2 * margin;

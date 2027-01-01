@@ -198,6 +198,9 @@ Where M14.4 and the open steps of the other milestones go is not decided.
   - wxDart (for a wxDart PR): `WxFileDataObject.getStoreFiles()` in all ports
     (Native: `utils.dart`, see `NATIVE_CHANGES.md`); wxDart Flutter in a
     browser takes dropped files.
+  - (2027-01-01) In a browser the text also says that saving downloads the
+    document to the Downloads folder; it wraps, and the sidebar is wider
+    (300 instead of 240, on all systems; looked at only in wxDart Web).
   - Tried in Web with simulated drops (.docx, a file of another kind, dark
     mode, drawer). Native only analyzed, Flutter in a browser not tried.
 - ☑ (2026-12-24) Two thin grey lines at the four corners of the text area
