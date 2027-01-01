@@ -50,7 +50,8 @@ class WxOfficeApp extends WxApp {
         extensions: const <String>['png'],
         newDocument: () => _withPaint(() async => woNewPaintFrame().show()),
         openFile: (WxFileStoreFile file) => _withPaint(() => woOpenPaintFile(file)),
-        openRecovered: (WoRecovered document) => _withPaint(() => woOpenRecoveredPaint(document))));
+        openRecovered: (WoRecovered document) => _withPaint(() => woOpenRecoveredPaint(document)),
+        newFromClipboard: () => _withPaint(woShowClipboardInPaint)));
     woAppKinds.add(WoAppKind(
         id: 'draw',
         title: woTrMark('Draw'),

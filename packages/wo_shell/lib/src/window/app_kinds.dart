@@ -38,6 +38,7 @@ class WoAppKind {
     required this.openFile,
     this.openRecovered,
     this.newPage,
+    this.newFromClipboard,
   });
 
   /// The name of the program, e.g. `paint`; in wxDart Web also the query
@@ -71,6 +72,10 @@ class WoAppKind {
   /// wxDart Web: the page that starts with a new document in a browser tab
   /// of its own, see [newTabPage]. Null for the query `app=<id>` alone.
   final Uri Function()? newPage;
+
+  /// Shows a window with what is on the clipboard as a new document; completes with false if there is
+  /// nothing the program can show. Null if the program does not offer that.
+  final Future<bool> Function()? newFromClipboard;
 
   /// The page of a browser tab with a new document (wxDart Web).
   Uri newTabPage() =>

@@ -10,6 +10,7 @@ import 'package:wx_dart/wx_dart.dart';
 import '../art/art.dart';
 import 'app_kinds.dart';
 import 'drop_field.dart';
+import 'image_formats.dart';
 import 'new_tab.dart';
 import 'recent_files.dart';
 import 'recovery.dart';
@@ -159,11 +160,36 @@ class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
         newList.addEntry(woTr('{program} in a new tab', args: <String, String>{'program': woTr(kind.title)}),
             subtitle: woTr(kind.subtitle), icon: wxArtBitmap(kind.icon, 32), data: (kind: kind, inTab: true));
       }
+      if (kind.newFromClipboard != null) {
+        newList.addEntry(woTr('New from clipboard'),
+            subtitle: woTr('The picture on the clipboard, in {program}',
+                args: <String, String>{'program': woTr(kind.title)}),
+            icon: wxArtBitmap('edit.paste', 32),
+            data: (clipboardOf: kind));
+      }
     }
+    // greyed if there is no picture: looked up when the page is shown, and when the user comes back from
+    // another program
+    void showClipboard() {
+      final bool hasPicture = woClipboardMayHavePicture();
+      for (final WxRibbonBackstageListEntry entry in newList.getEntries()) {
+        if (entry.data case (clipboardOf: final WoAppKind _)) entry.enabled = hasPicture;
+      }
+      newList.refresh();
+    }
+
+    showClipboard();
+    bindRibbonBackstageItemClickedEvent((_) => showClipboard(), _newItem);
+    bindActivateEvent((WxActivateEvent event) {
+      event.skip();
+      if (event.getActive()) showClipboard();
+    });
     _iconMakers.add(() {
       for (final WxRibbonBackstageListEntry entry in newList.getEntries()) {
         if (entry.data case (kind: final WoAppKind kind, inTab: _)) {
           entry.icon = wxArtBitmap(kind.icon, 32);
+        } else {
+          entry.icon = wxArtBitmap('edit.paste', 32);
         }
       }
       newList.refresh();
@@ -178,6 +204,10 @@ class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
         } else {
           _start(kind.newDocument);
         }
+      } else if (entries[index].data case (clipboardOf: final WoAppKind kind)) {
+        _start(() async {
+          if (!await kind.newFromClipboard!()) throw const _EmptyClipboard();
+        });
       }
     }, _newList);
     addItem(_newItem, woTr('New'), 'file.new', page: newList);
@@ -296,6 +326,11 @@ class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
     Timer.run(() {});
     try {
       await action();
+    } on _EmptyClipboard {
+      _busy = false;
+      WxMessageDialog(this, woTr('The clipboard has no picture.'), caption: 'WxOffice', style: wxOK | wxICON_INFORMATION)
+          .showModal((int ret, Object? _) {});
+      return;
     } on Object catch (e) {
       _busy = false;
       show(); // hidden after openAtStart
@@ -406,4 +441,9 @@ class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
     _instance = null;
     destroy();
   }
+}
+
+// There is nothing on the clipboard that the program could show.
+class _EmptyClipboard implements Exception {
+  const _EmptyClipboard();
 }

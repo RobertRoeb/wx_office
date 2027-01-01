@@ -25,6 +25,13 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2027-01-01, by the user) "New from clipboard" on the New page of the start page, below Paint (`newFromClipboard` of
+  `WoAppKind`). It is greyed if the clipboard has no picture, as is "From clipboard" in Paint (`woClipboardMayHavePicture`);
+  browsers do not tell beforehand, there a message comes after the click. New in wxDart (for a PR, not committed by Claude):
+  `enabled` of `WxRibbonBackstageListEntry`; `bindActivateEvent` in the Web and Flutter ports (it had the name of
+  `bindActivateAppEvent`; neither port sends the event so far). `start_clipboard_test.dart`.
+- ☐ Flutter port without touch mode, debug build: layout exception (RenderFlex, unbounded height) in the sidebar of the
+  start page; seen in a test, older than the entry above.
 - ☑ (2027-01-01, by the user) Paint: Copy without a selection copies the whole image. "From clipboard" (File, New image;
   Ctrl+Shift+N) was there, but easy to miss: it has the icon of Paste now. `paint_selection_test.dart`.
 - ☑ (2027-01-01, by the user) Ribbon, Native on Windows: the combo box in the popup of a small group (Paint, Magic wand)

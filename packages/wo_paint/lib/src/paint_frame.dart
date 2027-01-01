@@ -377,8 +377,19 @@ class WxPaintFrame extends WxFrame
       actions.add(action);
     }
 
-    newList.addEntry(woTr('From clipboard'),
+    final WxRibbonBackstageListEntry fromClipboard = WxRibbonBackstageListEntry(woTr('From clipboard'),
         subtitle: woTr('The picture on the clipboard'), icon: wxArtBitmap('edit.paste', 32));
+    newList.setEntries(<WxRibbonBackstageListEntry>[fromClipboard]);
+    // greyed if there is no picture
+    void showClipboard() {
+      fromClipboard.enabled = woClipboardMayHavePicture();
+      newList.refresh();
+    }
+
+    bindActivateEvent((WxActivateEvent event) {
+      event.skip();
+      if (event.getActive() && backstage.isShown()) showClipboard();
+    });
     actions.add(() => commands.executeById('file.new_from_clipboard'));
     for (final (int width, int height) in _sizes) {
       final String size =
@@ -393,7 +404,7 @@ class WxPaintFrame extends WxFrame
     }
     _ribbon.addIconMaker(() {
       for (final WxRibbonBackstageListEntry entry in newList.getEntries()) {
-        entry.icon = wxArtBitmap(identical(entry, newList.getEntries().first) ? 'edit.paste' : 'paint.image', 32);
+        entry.icon = wxArtBitmap(identical(entry, fromClipboard) ? 'edit.paste' : 'paint.image', 32);
       }
       newList.refresh();
     });
@@ -429,7 +440,10 @@ class WxPaintFrame extends WxFrame
         onChosen: (String path) => commands.executeById('file.open_recent', <String, Object?>{'path': path}));
     _ribbon.addIconMaker(recent.showFiles);
     woRecentFiles.addListener(_showRecent = recent.showFiles);
-    backstage.bindRibbonBackstageOpenedEvent((_) => unawaited(woRecentFiles.load()), backstage.getId());
+    backstage.bindRibbonBackstageOpenedEvent((_) {
+      showClipboard();
+      unawaited(woRecentFiles.load());
+    }, backstage.getId());
 
     void addCommand(String commandId, {WxWindow? page}) {
       final WoCommand<Object> command = commands.find(commandId)!;
@@ -606,18 +620,7 @@ class WxPaintFrame extends WxFrame
   Future<void> _takeClipboard(void Function(WoImage image) use) async {
     if (_isPasting) return;
     final WoImageSession session = _session;
-    final WxClipboard clipboard = wxGetClipboard();
-    if (!clipboard.open()) return;
-    _isPasting = true;
-    WoImage? image;
-    try {
-      image = await woClipboardImage(clipboard);
-    } on WoImageException {
-      // the same as no image
-    } finally {
-      clipboard.close();
-      _isPasting = false;
-    }
+    final WoImage? image = await _readClipboard();
     if (isBeingDeleted() || !identical(session, _session)) return;
     if (image == null) {
       showMessage(woTr('The clipboard has no picture.'));
@@ -625,6 +628,31 @@ class WxPaintFrame extends WxFrame
     }
     showMessage('');
     use(image);
+  }
+
+  // The image on the clipboard, null if there is none.
+  static Future<WoImage?> _readClipboard() async {
+    if (_isPasting) return null;
+    final WxClipboard clipboard = wxGetClipboard();
+    if (!clipboard.open()) return null;
+    _isPasting = true;
+    try {
+      return await woClipboardImage(clipboard);
+    } on WoImageException {
+      return null;
+    } finally {
+      clipboard.close();
+      _isPasting = false;
+    }
+  }
+
+  /// Shows the image on the clipboard as a new one in a new window (for the
+  /// start page); completes with false if there is none.
+  static Future<bool> showClipboard() async {
+    final WoImage? image = await _readClipboard();
+    if (image == null) return false;
+    WxPaintFrame.withSession(WoImageSession.created(image)).show();
+    return true;
   }
 
   void _replaceByNew(int width, int height) =>

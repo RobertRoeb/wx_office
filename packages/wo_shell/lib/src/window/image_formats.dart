@@ -26,6 +26,14 @@ final List<WxDataFormat> woImageFormats = <WxDataFormat>[
   ?woPngFormat,
 ];
 
+/// Whether the clipboard may have a picture. Always true in a browser, which does not tell before it is
+/// read; in wxDart Flutter only pictures of this program count, others it cannot read.
+bool woClipboardMayHavePicture() {
+  if (wxIsWeb()) return true;
+  final WxClipboard clipboard = wxGetClipboard();
+  return <WxDataFormat>[WxDataFormat(wxDF_BITMAP), ...woImageFormats].any(clipboard.isSupported);
+}
+
 /// Whether [a] and [b] are the same format. Their names are compared only
 /// where the types do not tell: wxWidgets shows an error message for the name
 /// of a standard format.
