@@ -9,6 +9,26 @@ String woMetricKey(String family, {bool bold = false, bool italic = false}) =>
 
 final Map<String, WoFontMetrics> _woDecodedMetrics = <String, WoFontMetrics>{};
 
+// The underlines of the Microsoft fonts that the bundled fonts stand for
+// (Arial, Times New Roman, Courier New, Calibri, Cambria), in font units: Word
+// draws them exactly so, from the position downwards. The substitutes say
+// something else; Liberation has the line higher by its thickness, in the
+// letters.
+const Map<String, ({int position, int thickness})> _woUnderlines = <String, ({int position, int thickness})>{
+  'liberation sans': (position: -217, thickness: 150),
+  'liberation serif': (position: -223, thickness: 100),
+  'liberation mono': (position: -477, thickness: 84),
+  'carlito': (position: -232, thickness: 134),
+  'caladea': (position: -61, thickness: 57), // -125, 116 of 2048
+};
+const Map<String, ({int position, int thickness})> _woBoldUnderlines = <String, ({int position, int thickness})>{
+  'liberation sans': (position: -217, thickness: 215),
+  'liberation serif': (position: -223, thickness: 195),
+  'liberation mono': (position: -477, thickness: 205),
+  'carlito': (position: -232, thickness: 134),
+  'caladea': (position: -51, thickness: 76), // -105, 156 of 2048
+};
+
 /// The families with bundled metric tables (Liberation Sans, Serif and
 /// Mono, Carlito, Caladea), in lower case.
 List<String> get woMetricFamilies => <String>{
@@ -32,7 +52,8 @@ WoFontMetrics? woFontMetrics(String family, {bool bold = false, bool italic = fa
   if (decoded != null) return decoded;
   final String? table = _woMetricTables[key];
   if (table == null) return null;
-  final WoFontMetrics metrics = WoFontMetrics.decode(base64.decode(table));
+  final WoFontMetrics metrics = WoFontMetrics.decode(base64.decode(table),
+      underline: (bold ? _woBoldUnderlines : _woUnderlines)[name.toLowerCase()]);
   _woDecodedMetrics[key] = metrics;
   return metrics;
 }

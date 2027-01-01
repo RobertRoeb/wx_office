@@ -63,6 +63,27 @@ void main() {
       expect(carlito.capHeight, greaterThan(carlito.xHeight));
     });
 
+    test('underlines as in the Microsoft fonts', () {
+      (int, int) underlineOf(String family, {bool bold = false}) {
+        final WoFontMetrics m = woFontMetrics(family, bold: bold)!;
+        return (m.underlinePosition, m.underlineThickness);
+      }
+
+      expect(underlineOf('Arial'), (-217, 150));
+      expect(underlineOf('Arial', bold: true), (-217, 215));
+      expect(underlineOf('Calibri'), (-232, 134));
+      for (final String family in woMetricFamilies) {
+        for (final bool bold in <bool>[false, true]) {
+          // below the baseline, and its top less than a quarter of an em away
+          final (int position, int thickness) = underlineOf(family, bold: bold);
+          final int em = woFontMetrics(family, bold: bold)!.unitsPerEm;
+          expect(position, lessThan(-em ~/ 25), reason: family);
+          expect(position, greaterThan(-em ~/ 4), reason: family);
+          expect(thickness, greaterThan(0), reason: family);
+        }
+      }
+    });
+
     test('kerning', () {
       final WoFontMetrics sans = woFontMetrics('Arial')!;
       expect(sans.kerningOf(0x41, 0x56), -152); // AV

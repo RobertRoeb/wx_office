@@ -112,8 +112,7 @@ class WxDrawingPainter extends WxPathPainter {
         weight: style.isBold ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL,
         faceName: family);
     _dc.setFont(font);
-    final WxTextExtent extent = _dc.getTextExtentEx('Hg');
-    return _fonts[key] = (font, (extent.height - extent.descent - extent.externalLeading).toDouble());
+    return _fonts[key] = (font, woTextAscent(_dc.getTextExtentEx('Hg')));
   }
 
   /// The width of [text], for [WoDrawing.measureText].

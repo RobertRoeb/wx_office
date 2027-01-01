@@ -3083,11 +3083,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         weight: key.$4 ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL,
         faceName: metrics.family);
     dc.setFont(font);
-    final WxTextExtent extent = dc.getTextExtentEx('Hg');
-    // the height includes the external leading in wxWidgets on macOS
-    // (wxDart Native); text is drawn with its ascent below the given top
-    final (WxFont, double) result =
-        (font, (extent.height - extent.descent - extent.externalLeading).toDouble());
+    final (WxFont, double) result = (font, woTextAscent(dc.getTextExtentEx('Hg')));
     _fonts[key] = result;
     return result;
   }

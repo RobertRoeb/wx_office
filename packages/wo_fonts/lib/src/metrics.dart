@@ -93,7 +93,7 @@ class WoFontMetrics {
   /// Height of the capitals (0 if unknown).
   final int capHeight;
 
-  /// Position of the underline (negative, below the baseline).
+  /// Upper edge of the underline (negative, below the baseline).
   final int underlinePosition;
 
   /// Thickness of the underline.
@@ -333,7 +333,7 @@ class WoFontMetrics {
   /// Reads metrics written by [encode].
   ///
   /// Throws [WoFontException] if [bytes] are not in that form.
-  static WoFontMetrics decode(Uint8List bytes) {
+  static WoFontMetrics decode(Uint8List bytes, {({int position, int thickness})? underline}) {
     final _WoReader r = _WoReader(bytes);
     for (final int b in _magic) {
       if (r.byte() != b) throw WoFontException('not a wxoffice metric table');
@@ -384,8 +384,8 @@ class WoFontMetrics {
       typoLineGap: v[7],
       xHeight: v[8],
       capHeight: v[9],
-      underlinePosition: v[10],
-      underlineThickness: v[11],
+      underlinePosition: underline?.position ?? v[10],
+      underlineThickness: underline?.thickness ?? v[11],
       strikeoutPosition: v[12],
       strikeoutSize: v[13],
       missingAdvance: missingAdvance,

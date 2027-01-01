@@ -401,14 +401,14 @@ abstract class WxPagePainter {
   void _drawLines(WoPlacedLine placed, double left, double top) {
     final List<WoLayoutBox> boxes = placed.line.boxes;
     final int end = _decoratedEnd(boxes);
-    // pending underline: kind, colour, y and thickness in twips, from, to
+    // pending underline: kind, colour, top and thickness in twips, from, to
     (String, WxColour, int, int, int, int)? pending;
     void flush() {
       final (String, WxColour, int, int, int, int)? p = pending;
       pending = null;
       if (p == null) return;
       _decorationLine(p.$1, p.$2, left + _pixels(placed.x + p.$5), left + _pixels(placed.x + p.$6),
-          top + _pixels(p.$3), _pixels(p.$4));
+          top + _pixels(p.$3) + _pixels(p.$4) / 2, _pixels(p.$4));
     }
 
     for (int i = 0; i < end; i++) {
@@ -538,8 +538,11 @@ abstract class WxPagePainter {
       _ => null,
     };
     if (kind == 'double') {
-      segment(x1, x2, y - t);
-      segment(x1, x2, y + t);
+      // as in Word: two lines of half the thickness
+      final double thin = max(t / 2, minThickness);
+      final double apart = max(0.6 * t, thin);
+      gc.drawRectangle(x1, y - apart - thin / 2, x2 - x1, thin);
+      gc.drawRectangle(x1, y + apart - thin / 2, x2 - x1, thin);
     } else if (kind.startsWith('wav')) {
       final double amplitude = t * 1.5;
       final double step = t * 3;
@@ -584,7 +587,7 @@ abstract class WxPagePainter {
     double units(int u) => _pixels(m.unitsToTwips(u, box.fontSize));
     if (box.leader == 'underscore' || box.leader == 'heavy') {
       final double t = _pixels(m.unitsToTwips(m.underlineThickness, format.fontSize));
-      final double y = baseline + _pixels(-m.unitsToTwips(m.underlinePosition, format.fontSize));
+      final double y = baseline + _pixels(-m.unitsToTwips(m.underlinePosition, format.fontSize)) + t / 2;
       _decorationLine(box.leader == 'heavy' ? 'thick' : 'single', colour, x, x + width, y, t);
       return;
     }
