@@ -16,6 +16,7 @@ import '../window/clipboard_data.dart';
 import 'formatting_marks.dart';
 import 'page_painter.dart';
 import 'pictures.dart';
+import 'selection_handle.dart';
 
 // A picture on a page, in twips from its top left corner.
 typedef _ShownPicture = ({
@@ -69,9 +70,10 @@ typedef WoCommentMark = ({WoTextPoint start, WoTextPoint end, bool isSelected});
 /// | Page Up, Page Down | by the height of the view |
 ///
 /// With a finger (wxDart Web) a tap places the caret, moving scrolls, and a
-/// press of a second selects the word and asks for the context menu, as a
-/// click with the right button does. Nothing changes before the finger is
-/// lifted or the second is over.
+/// press of a second selects the word; when the finger is lifted it asks for
+/// the context menu, as a click with the right button does. Selected text then
+/// has a handle at each end ([touchHandles]), which a finger drags to select
+/// more or less, also past the other one; near the edges the view scrolls. A long press in the selection shows the menu for it.
 ///
 /// The caret blinks while the view has the focus; the selection is blue
 /// then, grey without the focus.
@@ -127,6 +129,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     bindLeftDownEvent(_onLeftDown);
     bindLeftUpEvent(_onLeftUp);
     bindLeftDClickEvent(_onLeftDClick);
+    bindRightDownEvent(_onRightDown);
     bindRightUpEvent(_onRightUp);
     bindMotionEvent(_onMotion);
     bindSetFocusEvent(_onSetFocus);
@@ -1227,6 +1230,8 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   @override
   void dispose() {
+    _handlePlacing?.cancel();
+    _handleScroll?.cancel();
     _timer?.cancel();
     _blink?.cancel();
     _dropScroll?.cancel();
@@ -1253,11 +1258,13 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
 
   // The caret in pixels in the virtual area: x, top and height; null if
   // it is not on a page laid out.
-  (double, double, double)? _caretPixels() {
-    final WoTextPosition? caret = _caret;
+  (double, double, double)? _caretPixels() => _caret == null ? null : _pixelsOf(_caret!);
+
+  // The same for a caret at [position].
+  (double, double, double)? _pixelsOf(WoTextPosition position) {
     final WoTextMap? map = _map;
-    if (caret == null || map == null) return null;
-    final WoCaretRect? rect = map.caretRect(caret);
+    if (map == null) return null;
+    final WoCaretRect? rect = map.caretRect(position);
     if (rect == null || rect.page >= _pageTops.length) return null;
     final WoPage page = pages[rect.page];
     final ({int x, int y, int height}) shown = _shownCaret(map, rect);
@@ -2046,6 +2053,25 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
   // click places the caret, as in Word; a long press selects the word, so
   // that there is something to copy.
   void _onRightUp(WxMouseEvent event) {
+    final bool touch = wxTheApp.isTouch();
+    // (with a finger the word was selected when the press became a long one)
+    if (!_pressed) _selectForMenu(event);
+    _pressed = false;
+    // below the finger, so that the selected word stays visible
+    final WxPoint point = event.getPosition();
+    onContextMenu?.call(touch ? WxPoint(point.x, point.y + 24) : point);
+  }
+
+  // Whether a long press has selected what the context menu is for.
+  bool _pressed = false;
+
+  void _onRightDown(WxMouseEvent event) {
+    _pressed = wxTheApp.isTouch();
+    if (_pressed) _selectForMenu(event);
+    event.skip();
+  }
+
+  void _selectForMenu(WxMouseEvent event) {
     final bool inBox = _enterBoxAt(event.getPosition());
     if (!inBox) _enterAt(event.getPosition());
     final bool inText = inBox || _storyPart == null || _goToHeaderAt(event.getPosition());
@@ -2068,9 +2094,171 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
         _caretMoved(scroll: false);
       }
     }
-    // below the finger, so that the selected word stays visible
-    final WxPoint point = event.getPosition();
-    onContextMenu?.call(touch ? WxPoint(point.x, point.y + 24) : point);
+  }
+
+  // ---- the handles of the selection, for fingers
+
+  /// Whether selected text has handles in touch mode. Only in wxDart Web: the
+  /// other ports do not tell a finger that scrolls from one that drags yet.
+  bool touchHandles = wxUsesHTML();
+
+  // The size of the handles in pixels, and of the room around them in which a
+  // finger takes them: away from the text and towards it.
+  static const double _handleRadius = 9;
+  static const double _handleRoom = 36;
+  static const double _handleRoomInside = 8;
+
+  WxSelectionHandle? _startHandle;
+  WxSelectionHandle? _endHandle;
+  Timer? _handlePlacing;
+
+  /// The windows over the two handles that are shown, the one at the start of the
+  /// selection first; empty without handles.
+  List<WxSelectionHandle> get selectionHandles => <WxSelectionHandle>[
+        for (final WxSelectionHandle? handle in <WxSelectionHandle?>[_startHandle, _endHandle])
+          if (handle != null && handle.isShown()) handle,
+      ];
+
+  // While a handle is dragged: where the finger is, and how far from it the
+  // middle of the line is that it drags the end of the selection in.
+  WxPoint? _handleFinger;
+  WxPoint _handleOffset = WxPoint(0, 0);
+  Timer? _handleScroll;
+  WxPoint _handleScrollBy = WxPoint(0, 0);
+
+  // The ends of the selection if it has handles; a picture has its own.
+  ({WoTextPosition start, WoTextPosition end})? get _handleEnds {
+    final WoTextMap? map = _map;
+    final WoTextPosition? caret = _caret;
+    final WoTextPosition? anchor = _anchor;
+    if (!touchHandles || !wxTheApp.isTouch() || map == null || caret == null || anchor == null) return null;
+    if (map.compare(anchor, caret) == 0 || _matchSelected || selectedPicture != null) return null;
+    return map.compare(anchor, caret) < 0 ? (start: anchor, end: caret) : (start: caret, end: anchor);
+  }
+
+  // Draws the handles, in the virtual area, and has the windows over them
+  // follow.
+  void _drawHandles(WxGraphicsContext gc) {
+    final ({WoTextPosition start, WoTextPosition end})? ends = _handleEnds;
+    final (double, double, double)? start = ends == null ? null : _pixelsOf(ends.start);
+    final (double, double, double)? end = ends == null ? null : _pixelsOf(ends.end);
+    gc.setPen(wxTRANSPARENT_PEN);
+    gc.setBrush(WxBrush(WxColour(0x2b, 0x7c, 0xd3)));
+    const double r = _handleRadius;
+    for (final bool atStart in const <bool>[true, false]) {
+      final (double, double, double)? at = atStart ? start : end;
+      if (at == null) continue;
+      // a drop that points to the end of the text
+      final double left = atStart ? at.$1 - 2 * r : at.$1;
+      final double top = at.$2 + at.$3;
+      gc.drawEllipse(left, top, 2 * r, 2 * r);
+      gc.drawRectangle(atStart ? at.$1 - r : at.$1, top, r, r);
+    }
+    if (_handleFinger != null || (ends == null && _startHandle == null)) return;
+    // (windows are not moved while the view is painted)
+    _handlePlacing ??= Timer(Duration.zero, () {
+      _handlePlacing = null;
+      _placeHandles(start, end);
+    });
+  }
+
+  void _placeHandles((double, double, double)? start, (double, double, double)? end) {
+    if (_handleFinger != null) return;
+    _startHandle ??= WxSelectionHandle(this,
+        onBegin: (WxPoint point) => _beginHandleDrag(point, atStart: true), onMove: _dragHandle, onEnd: _endHandleDrag);
+    _endHandle ??= WxSelectionHandle(this,
+        onBegin: (WxPoint point) => _beginHandleDrag(point, atStart: false), onMove: _dragHandle, onEnd: _endHandleDrag);
+    // the two do not cover each other below a short word
+    final bool near = start != null && end != null && start.$2 + start.$3 == end.$2 + end.$3;
+    final double inside = near ? min(_handleRoomInside, (end.$1 - start.$1) / 2) : _handleRoomInside;
+    _placeHandle(_startHandle!, start, _handleRoom, inside);
+    _placeHandle(_endHandle!, end, inside, _handleRoom);
+  }
+
+  void _placeHandle(WxSelectionHandle handle, (double, double, double)? at, double left, double right) {
+    if (at == null) {
+      if (handle.isShown()) handle.hide();
+      return;
+    }
+    // (within the virtual area, which would grow otherwise)
+    final WxSize area = getVirtualSize();
+    final int x1 = max(0, (at.$1 - left).round());
+    final int x2 = min(area.x, (at.$1 + right).round());
+    final int y1 = (at.$2 + at.$3).round();
+    final int y2 = min(area.y, y1 + _handleRoom.round());
+    final WxPoint view = getViewStartPixels();
+    handle.setPositionAndSize(x1 - view.x, y1 - view.y, max(1, x2 - x1), max(1, y2 - y1));
+    if (!handle.isShown()) handle.show();
+  }
+
+  void _beginHandleDrag(WxPoint point, {required bool atStart}) {
+    final ({WoTextPosition start, WoTextPosition end})? ends = _handleEnds;
+    final (double, double, double)? at = ends == null ? null : _pixelsOf(atStart ? ends.start : ends.end);
+    if (ends == null || at == null) return;
+    // the end that is dragged is the caret
+    _caret = atStart ? ends.start : ends.end;
+    _anchor = atStart ? ends.end : ends.start;
+    _goalX = null;
+    final WxPoint view = getViewStartPixels();
+    _handleOffset =
+        WxPoint((at.$1 - view.x - point.x).round(), (at.$2 + at.$3 / 2 - view.y - point.y).round());
+    _handleFinger = point;
+  }
+
+  void _dragHandle(WxPoint point) {
+    if (_handleFinger == null) return;
+    _handleFinger = point;
+    final WxSize client = getClientSize();
+    int step(int at, int size) => at < _dropScrollZone
+        ? -_scrollStep
+        : at >= size - _dropScrollZone
+            ? _scrollStep
+            : 0;
+    _handleScrollBy = WxPoint(step(point.x, client.x), step(point.y, client.y));
+    if (_handleScrollBy.x == 0 && _handleScrollBy.y == 0) {
+      _handleScroll?.cancel();
+      _handleScroll = null;
+    } else {
+      _handleScroll ??= Timer.periodic(_dropScrollTime, (_) {
+        _scrollBy(_handleScrollBy);
+        _selectToHandle();
+      });
+    }
+    _selectToHandle();
+  }
+
+  void _scrollBy(WxPoint by) {
+    final WxPoint start = getViewStartPixels();
+    final WxSize area = getVirtualSize();
+    final WxSize client = getClientSize();
+    final int x = (start.x + by.x).clamp(0, max(0, area.x - client.x));
+    final int y = (start.y + by.y).clamp(0, max(0, area.y - client.y));
+    if (x == start.x && y == start.y) return;
+    scroll((x / _scrollStep).round(), (y / _scrollStep).round());
+    _updateCurrentPage();
+    refresh();
+  }
+
+  // Moves the end of the selection that is dragged to the finger; at least one
+  // character stays selected.
+  void _selectToHandle() {
+    final WoTextMap? map = _map;
+    final WoTextPosition? anchor = _anchor;
+    final WxPoint? finger = _handleFinger;
+    if (map == null || anchor == null || finger == null) return;
+    final WoTextPosition? hit = _positionAt(WxPoint(finger.x + _handleOffset.x, finger.y + _handleOffset.y));
+    if (hit == null || map.compare(hit, anchor) == 0) return;
+    if (hit == _caret && hit.upstream == _caret?.upstream) return;
+    _caret = hit;
+    _caretMoved(scroll: false);
+  }
+
+  void _endHandleDrag() {
+    _handleScroll?.cancel();
+    _handleScroll = null;
+    _handleFinger = null;
+    // the windows go to the new places
+    refresh();
   }
 
   void _onKeyDown(WxKeyEvent event) {
@@ -2293,6 +2481,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
       if (top > start.y + client.y || top + height < start.y) continue;
       _drawPage(dc, gc, i, page, _pageLeft(page), top);
     }
+    _drawHandles(gc);
   }
 
   void _drawPage(WxPaintDC dc, WxGraphicsContext gc, int index, WoPage page, double left, double top) {
@@ -2484,7 +2673,7 @@ class WxDocumentView extends WxScrolledWindow implements WxTextInputClient {
     if (map == null || caret == null || anchor == null || caret == anchor) return;
     final WxColour colour = _matchSelected
         ? WxColour(0xff, 0xa9, 0x40)
-        : _focused
+        : _focused || _handleEnds != null // (on a phone without the focus, which opens the keyboard)
             ? WxColour(0xb3, 0xd7, 0xff)
             : WxColour(0xd9, 0xd9, 0xd9);
     final Set<WoTableCell>? cells = _selectedCells;

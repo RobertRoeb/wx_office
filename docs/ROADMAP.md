@@ -19,6 +19,7 @@ Order of the work:
 3. ☑ M16: curves and gradient fills in wxDart (2026-12-31); also required for wxDart 1.0
 4. ☑ M17: WxOffice Draw, also from Write (done, 2026-12-31)
 5. M18: show the shapes and text boxes of Word
+   (before Present: selecting text with fingers, text in Paint: M18.4 to M18.7)
 6. M19: WxOffice Present, on top of `wo_drawing`
 
 Where M14.4 and the open steps of the other milestones go is not decided.
@@ -4024,9 +4025,31 @@ DrawingML (`wps`, `wpg`) and VML; until M18.1 placeholders.
   - `draw_test.dart` (drawing with the mouse) failed once under load, too; alone it passes.
 - They are not turned into SVG: in Word they would no longer be shapes.
 
+- Before Present (decided by the user on 2027-01-01): selecting text with fingers, then text in Paint, for which
+  the outlines of the glyphs are needed, as for WordArt.
+- ☑ M18.4 Selecting text in touch mode (2027-01-01): a long press selects the word, the menu comes when the finger is
+  lifted. Selected text has a handle at each end (`WxDocumentView.selectionHandles`), which is dragged, also past the
+  other one; at least one character stays selected, and near the edges the view scrolls (both ways, for a page that
+  is zoomed). Selected text is blue then also without the focus, which would open the keyboard.
+  - A handle is drawn by the view; over it lies a child window (`WxSelectionHandle`) with pan gestures, so that the
+    browser does not scroll there. Everywhere else a finger scrolls as before.
+  - wxDart (for a PR, not committed by Claude; `web/wx_bridge/wxc.js`, comment in `web/windows/window.dart`): with
+    `wxTOUCH_PRESS_GESTURES` the right up of a long press comes when the finger is lifted, no longer at once.
+  - Limits: only in wxDart Web. wxDart Flutter has no long press, and there a finger that drags scrolls, too. Tested
+    with touch events made by a script in a phone-sized browser window, not with a finger on a phone yet.
+  - Tests: `touch_selection_test.dart` (the mouse drags the handles in the Flutter port). `recovery_test.dart` failed
+    once under load; alone it passes.
+- ☐ M18.5 Outlines of glyphs and of lines of text as paths in `wo_fonts` (TrueType, the bundled fonts)
+- ☐ M18.6 Paint: a text tool (font, size, colour, smooth edges)
+- ☐ M18.7 Draw: text into paths
+
 ## M19 — WxOffice Present ☐
 Presentations (.pptx), after Draw (2026-12-31, by the user): slides need the same
 shapes, handles and alignment as Draw. To be split into steps when it begins.
+
+## M20 — WordArt ☐
+After Present (2027-01-01, by the user). First shown as Word has it, with fill and outline, then the bent
+forms (`prstTxWarp`); inserting it comes last. Needs the outlines of M18.5.
 
 ## Later
 - RTF on the clipboard (was M9.4; `WxCustomDataObject`: `public.rtf`, `Rich
