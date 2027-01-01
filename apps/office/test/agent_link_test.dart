@@ -66,6 +66,8 @@ void main() {
     final void Function(String line) write;
     final String helper = File('../../helper_mcp/build/wxoffice-mcp${Platform.isWindows ? '.exe' : ''}').absolute.path;
     void receive(Stream<List<int>> stream) => stream
+        // (a socket is a stream of Uint8List, which the decoder does not take)
+        .cast<List<int>>()
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .where((String line) => line != 'ok')

@@ -3966,10 +3966,10 @@ DrawingML (`wps`, `wpg`) and VML; until M18.1 placeholders.
     are round. VML with an outline of its own, charts and SmartArt stay placeholders.
   - Not looked at: Native, Flutter on the screen, macOS, Linux, Safari, a phone.
   - Golden files and the tests of the corpus work on Windows now (paths with a backslash).
-  - Seen on the way, not from here: `agent_link_test.dart` fails where `wxoffice-mcp` is not built
-    (a `Socket` is a `Stream<Uint8List>`, which `utf8.decoder` does not take without `cast`), and
-    `paint_wand_test.dart` now and then under load (wxDart Flutter: a bitmap tells a closed window
-    that it is decoded).
+  - Seen on the way, not from here: `paint_wand_test.dart` fails now and then under load (wxDart
+    Flutter: a bitmap tells a closed window that it is decoded). `agent_link_test.dart` failed where
+    `wxoffice-mcp` is not built: a `Socket` is a `Stream<Uint8List>`, which `utf8.decoder` does not
+    take without `cast`; repaired (2027-01-01), it passes with and without the program.
 - ☐ M18.2 Edit the text in text boxes: it is text of the document
 - ☐ M18.3 Captions (decided by the user on 2026-12-31): References > Caption, numbered
   ("Figure 1", field `SEQ`), style Caption, and a tool for agents
