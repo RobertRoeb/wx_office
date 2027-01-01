@@ -47,6 +47,8 @@ abstract interface class WoPaintCommandHost {
 
   /// The selected part and the clipboard.
   void cut();
+
+  /// Copies the selected part, or the whole image if nothing is selected.
   void copy();
   void paste();
   void deleteSelection();
@@ -83,7 +85,8 @@ abstract interface class WoPaintCommandHost {
 /// | `file.save_and_close` | puts the image into its document and goes back there |
 /// | `file.new_from_clipboard` | a new image with the picture on the clipboard |
 /// | `edit.undo`, `edit.redo` | the history of the image |
-/// | `edit.cut`, `edit.copy`, `edit.delete` | the selected part |
+/// | `edit.cut`, `edit.delete` | the selected part |
+/// | `edit.copy` | the selected part, or the whole image if nothing is selected |
 /// | `edit.paste` | the picture on the clipboard, as a piece that can be moved |
 /// | `edit.select_all`, `edit.deselect` | the selection |
 /// | `paint.crop` | leaves only the selected part |
@@ -214,8 +217,7 @@ List<WoCommand<Object>> woCreatePaintCommands(WoPaintCommandHost host) {
         label: woTrMark('Copy'),
         icon: 'edit.copy',
         shortcut: const WoShortcut('C', primary: true),
-        execute: host.copy,
-        isEnabled: () => host.hasSelection),
+        execute: host.copy),
     WoSimpleCommand(
         id: 'edit.paste',
         use: WoCommandUse.user,

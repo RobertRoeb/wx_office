@@ -25,6 +25,8 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2027-01-01, by the user) Paint: Copy without a selection copies the whole image. "From clipboard" (File, New image;
+  Ctrl+Shift+N) was there, but easy to miss: it has the icon of Paste now. `paint_selection_test.dart`.
 - ☑ (2027-01-01, by the user) Ribbon, Native on Windows: the combo box in the popup of a small group (Paint, Magic wand)
   did not take the focus, and the group stayed empty after the window had been made wider. Two bugs of wxDart (for a PR, not
   committed by Claude): `ribbon_panel.dart` makes the popup with `wxPU_CONTAINS_CONTROLS` and takes the controls back when

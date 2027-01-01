@@ -378,7 +378,7 @@ class WxPaintFrame extends WxFrame
     }
 
     newList.addEntry(woTr('From clipboard'),
-        subtitle: woTr('The picture on the clipboard'), icon: wxArtBitmap('paint.image', 32));
+        subtitle: woTr('The picture on the clipboard'), icon: wxArtBitmap('edit.paste', 32));
     actions.add(() => commands.executeById('file.new_from_clipboard'));
     for (final (int width, int height) in _sizes) {
       final String size =
@@ -393,7 +393,7 @@ class WxPaintFrame extends WxFrame
     }
     _ribbon.addIconMaker(() {
       for (final WxRibbonBackstageListEntry entry in newList.getEntries()) {
-        entry.icon = wxArtBitmap('paint.image', 32);
+        entry.icon = wxArtBitmap(identical(entry, newList.getEntries().first) ? 'edit.paste' : 'paint.image', 32);
       }
       newList.refresh();
     });
@@ -565,16 +565,15 @@ class WxPaintFrame extends WxFrame
   }
 
   @override
-  void copy() => _copySelection();
+  void copy() => _copyImage(_view.selectedImage ?? history.image);
 
   @override
   void cut() {
-    if (_copySelection()) _view.deleteSelection();
+    final WoImage? part = _view.selectedImage;
+    if (part != null && _copyImage(part)) _view.deleteSelection();
   }
 
-  bool _copySelection() {
-    final WoImage? part = _view.selectedImage;
-    if (part == null) return false;
+  bool _copyImage(WoImage part) {
     final WxBitmap bitmap = WxBitmap.fromImage(WxImage.fromRGBA(part.width, part.height, part.pixels));
     // at once where that is possible: browsers allow it only in the event of
     // the key or the click

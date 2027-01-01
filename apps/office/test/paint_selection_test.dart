@@ -169,6 +169,16 @@ void main() {
     await settle();
     expect((frame.history.image.width, frame.history.image.height), (20, 10));
     expect(frame.history.isModified, isTrue);
+    // nothing selected: the whole image is copied, and cutting does nothing
+    view.place(large);
+    run('edit.deselect');
+    run('edit.copy');
+    await settle();
+    expect(clipboard.open(), isTrue);
+    final WoImage? whole = await woClipboardImage(clipboard);
+    clipboard.close();
+    expect((whole!.width, whole.height, whole.pixel(149, 89)), (150, 90, _red));
+    expect(frame.commands.find('edit.cut')!.isEnabled, isFalse);
     // (its timers end with it)
     frame.close(true);
   });
