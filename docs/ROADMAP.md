@@ -25,6 +25,14 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2027-01-01, by the user) Draw: the mouse showed the cursor for moving over every object, and a press on one that
+  was not selected dragged it at once. Now only what is selected has the cursor and is moved; a press on
+  anything else selects it. `draw_test.dart`.
+- ☑ (2027-01-01, by the user) Draw, Native on Windows: once, after its window was closed, an assert of Direct2D about an
+  invalid handle. `WxDrawingPainter` left the context that measures texts and its memory DC to the garbage
+  collector, in any order, and the context ends drawing in the DC. Its `dispose()` frees them in order now. Checked
+  with a build that opens and closes a drawing again and again while memory is used up: before it crashed in each of
+  three runs, now in none of 15 rounds. Other code that makes a `WxMemoryDC` must free it likewise.
 - ☑ (2026-12-31) A document could not be saved under its own name on Windows, "used by
   another process" (seen by the user in a folder of Dropbox, after work with an agent).
   `WxLocalFileStore.write` of wxDart renames a new file `name.wxtmp` to the document, which

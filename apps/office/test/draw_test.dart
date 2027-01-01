@@ -167,6 +167,25 @@ void main() {
     expect((bounds(frame.selection.first), bounds(frame.selection.last)),
         (const WoDrawingRect(100, 50, 40, 70), const WoDrawingRect(160, 40, 40, 30)));
     run('edit.undo');
+    // a press on what is not selected selects it, but moves nothing; only what is selected has the cursor for it
+    final WxDrawView shown = ((element.widget as CustomPaint).painter! as WxCustomPainter).window as WxDrawView;
+    Future<int?> cursorAt(num x, num y) async {
+      await tester.sendEventToBinding(PointerHoverEvent(position: on(x, y), kind: ui.PointerDeviceKind.mouse));
+      await settle();
+      return shown.getCursor()?.getStockCursor();
+    }
+
+    final WoDrawingElement ellipse = frame.selection.last;
+    await click(on(20, 20));
+    await click(on(140, 130));
+    expect(identical(frame.selection.single, rectangle), isTrue);
+    expect((await cursorAt(140, 130), await cursorAt(260, 70)), (wxCURSOR_SIZING, wxCURSOR_ARROW));
+    final int steps = frame.history.savePoint;
+    await drag(<Offset>[on(260, 70), on(270, 80), on(290, 100)]);
+    expect((identical(frame.selection.single, ellipse), frame.history.savePoint), (true, steps));
+    expect(shown.hasCapture(), isFalse);
+    expect((await cursorAt(140, 130), await cursorAt(260, 70)), (wxCURSOR_ARROW, wxCURSOR_SIZING));
+    run('edit.select_all');
     // turned around their middle
     run('draw.turn_right');
     expect(bounds(frame.selection.last), const WoDrawingRect(220, 140, 60, 80));

@@ -34,7 +34,10 @@ class WxDrawingPainter extends WxPathPainter {
   bool _isGone = false;
 
   /// To be called when the window goes: fonts and pictures may still be on their way.
-  void dispose() => _isGone = true;
+  void dispose() {
+    _isGone = true;
+    _endMeasuring();
+  }
 
   /// As in [WxPathPainter]; [isBitmap]: [gc] draws into a bitmap.
   @override
@@ -119,9 +122,12 @@ class WxDrawingPainter extends WxPathPainter {
     final double width;
     if (wxUsesNative()) {
       // as it is drawn, with kerning, which a WxDC does not know
-      _measuring.setFont(font, wxBLACK);
+      final WxGraphicsContext gc = _measuring ??= WxGraphicsContext.fromMemoryDC(_memory = WxMemoryDC(8, 8));
+      gc.setFont(font, wxBLACK);
       // (on Windows its font is that of a screen with 96 dpi: _fontScale is 1 elsewhere)
-      width = _measuring.getTextExtent(text).x * _fontScale;
+      width = gc.getTextExtent(text).x * _fontScale;
+      // (the drawing may be measured once more after the window)
+      if (_isGone) _endMeasuring();
     } else {
       _dc.setFont(font);
       width = _dc.getTextExtent(text).x.toDouble();
@@ -129,8 +135,17 @@ class WxDrawingPainter extends WxPathPainter {
     return width * style.fontSize / _fontPixels;
   }
 
-  late final WxMemoryDC _memory = WxMemoryDC(8, 8);
-  late final WxGraphicsContext _measuring = WxGraphicsContext.fromMemoryDC(_memory);
+  WxMemoryDC? _memory;
+  WxGraphicsContext? _measuring;
+
+  // wxDart Native on Windows: the context must go before its DC, in which it ends drawing (Direct2D
+  // reports an invalid handle otherwise). Left to the garbage collector they go in any order;
+  // getBitmap() ends the context.
+  void _endMeasuring() {
+    _measuring = null;
+    _memory?.getBitmap();
+    _memory = null;
+  }
 
   @override
   void drawText(WxGraphicsContext gc, WoDrawingTextRun run, WoDrawingMatrix matrix, double opacity) {

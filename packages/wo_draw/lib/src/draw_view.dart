@@ -12,7 +12,7 @@ import 'drawing_painter.dart';
 /// [WoDrawState] says.
 ///
 /// With [WoDrawTool.select] a click selects what is at that place, with Shift in addition to
-/// what is selected; a drag moves it (with Ctrl, Command on macOS, a copy), or
+/// what is selected; a drag of what is selected moves it (with Ctrl, Command on macOS, a copy), or
 /// selects all in a rectangle. The selection has handles that resize it and one above it that turns
 /// it; Shift keeps the proportions, the direction, or steps of 15 degrees. A straight line has
 /// a handle at each end. A double click opens a group ([group]): its elements can be
@@ -544,7 +544,7 @@ class WxDrawView extends WxScrolledWindow {
       case WoDrawTool.text:
         return;
     }
-    captureMouse();
+    if (_drag != _Drag.none) captureMouse();
     refresh();
   }
 
@@ -582,7 +582,10 @@ class WxDrawView extends WxScrolledWindow {
       // (a drag moves what is selected then)
       if (_selection.isEmpty) return;
     } else if (!isSelected) {
+      // (only what is selected already is moved: the next press may do that)
       _select(<WoDrawingElement>[hit]);
+      _updateCursor(pixel);
+      return;
     } else {
       _pressed = hit;
     }
@@ -950,10 +953,10 @@ class WxDrawView extends WxScrolledWindow {
         _ => wxCURSOR_SIZENESW,
       };
     }
+    // only over what a press would move
     final WoDrawingPoint at = _pointAt(pixel);
-    return _drawing.elementAt(at.x, at.y, tolerance: _length(_reach), within: _container) == null
-        ? wxCURSOR_ARROW
-        : wxCURSOR_SIZING;
+    final WoDrawingElement? hit = _drawing.elementAt(at.x, at.y, tolerance: _length(_reach), within: _container);
+    return _selection.any((WoDrawingElement e) => identical(e, hit)) ? wxCURSOR_SIZING : wxCURSOR_ARROW;
   }
 }
 
