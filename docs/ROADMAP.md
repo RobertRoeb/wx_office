@@ -25,6 +25,11 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2027-01-01, by the user) Ribbon, Native on Windows: the combo box in the popup of a small group (Paint, Magic wand)
+  did not take the focus, and the group stayed empty after the window had been made wider. Two bugs of wxDart (for a PR, not
+  committed by Claude): `ribbon_panel.dart` makes the popup with `wxPU_CONTAINS_CONTROLS` and takes the controls back when
+  there is room again; the bridge (`core.cpp`) reports that Windows has closed a popup. Needs the new
+  `libwxdart.dll`. Checked with a script in the app that opens, clicks, types and resizes, before and after.
 - ☑ (2027-01-01, by the user) Draw: the mouse showed the cursor for moving over every object, and a press on one that
   was not selected dragged it at once. Now only what is selected has the cursor and is moved; a press on
   anything else selects it. `draw_test.dart`.
