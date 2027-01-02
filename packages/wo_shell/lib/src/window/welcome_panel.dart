@@ -31,7 +31,7 @@ class WxWelcomePanel extends WxScrolledWindow {
   WxWelcomePanel(WxWindow parent) : super(parent, -1, style: wxBORDER_NONE|wxVSCROLL) {
     _picture = WxStaticBitmap(this, -1, wxWelcomePicture(_width));
     _sizer.add(_picture, flag: wxALIGN_CENTER_HORIZONTAL| wxLEFT | wxRIGHT | wxTOP, border: _border);
-    _addText('WxOffice (project Dartagnan)', heading: true);
+    _addText('WxOffice - free office software with web and desktop versions', heading: true);
     _addText(woTr('WxOffice Writer is a word processor that creates, reads, edits and saves MS Office files (*.docx) '
                   'without loss of data.'));
     _addText(woTr('WxOffice Paint edits images (*.png), WxOffice Draw edits drawings (*.svg). Both also open the '
@@ -54,10 +54,8 @@ class WxWelcomePanel extends WxScrolledWindow {
     }
     _addText(woTr('This project showcases the capabilities of wxDart as a cross-platform toolkit. '
                   'The online and desktop versions are written from the same source code. '
-                  'Work in progress: keep a copy of your data. '
-                  'Upcoming features are presentations and peer-to-peer collaboration (using Conflict-free '
-                  'Replicated Data Type, CRDT). '
-                  'This is free software, feel free to contribute. Robert Roebling'));
+                  'Work in progress: keep a copy of your data. ' ));
+    _addText(woTr('This is free software under the EUPL 1.2. Robert Roebling'));
     final WxBoxSizer links = WxBoxSizer(wxHORIZONTAL);
     links.add(WxHyperlinkCtrl(this, -1, woTr('WxOffice on GitHub'), _wxOfficeUrl), flag: wxRIGHT, border: 24);
     links.add(WxHyperlinkCtrl(this, -1, woTr('wxDart on GitHub'), _wxDartUrl));
