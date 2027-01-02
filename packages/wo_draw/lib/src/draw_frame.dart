@@ -104,6 +104,7 @@ class WxDrawFrame extends WxFrame
       : _session = session,
         super(null, -1, '', size: const WxSize(1200, 800)) {
     woSetAppIcon(this);
+    woSetMacMenuBar(this, commands);
     commands
       ..addAll(woCreateDrawCommands(this))
       ..addAll(woDrawingCommands(this))

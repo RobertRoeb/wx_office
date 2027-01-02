@@ -107,6 +107,7 @@ class WxPaintFrame extends WxFrame
       : _session = session,
         super(null, -1, '', size: const WxSize(1200, 800)) {
     woSetAppIcon(this);
+    woSetMacMenuBar(this, commands);
     commands
       ..addAll(woCreatePaintCommands(this))
       ..addAll(woImageCommands(this))

@@ -25,6 +25,15 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2027-01-02, by the user) Native on macOS: Cmd+C, Cmd+X, Cmd+V and Cmd+A did nothing in Paint (nor Draw and Write).
+  macOS offers them to the menu bar first; that was the one of the Flutter runner (`MainMenu.xib`), and wxWidgets, having no
+  menu bar of its own, accepted the keys and dropped them. Now every window has a menu bar with Edit (`woSetMacMenuBar` of
+  `wo_shell`; nothing in the other ports and systems), whose items execute the commands and are greyed like them.
+  - Quit in this menu goes through wxWidgets, which would end at once: it closes the windows, those with changes ask.
+  - Cmd+Z in a text field: wxWidgets has no undo for fields of one line, the runner does it (`MainFlutterWindow.swift`).
+    Shift+Cmd+Z is Redo, too. View (full screen) and Help of the runner's menu are gone.
+  - Tried in Native on macOS: Paint (all keys, the field Tolerance), Write (also the search field), Quit with two changed
+    windows, and Cancel. Draw has the same code, not tried.
 - ☑ (2027-01-01, by the user) Underlines went through the feet of the letters. Two causes. All ports and the PDF: the fonts
   give the upper edge of the line, we took it for its middle, and the files of Liberation have it higher by its
   thickness. Now `woFontMetrics` has position and thickness of the Microsoft fonts that ours stand for, as Word draws

@@ -13,7 +13,7 @@
 /// | --- | --- |
 /// | ribbon | [WoRibbonTab] and the other parts of a ribbon as data, [WxMainRibbon] |
 /// | icons | [wxArtBitmap]: the SVG icons of `art/` (`icons.g.dart`, made by `tool/gen_icons.dart`) |
-/// | windows | [WoWindowModel] (one or several document windows), [WoAppKind], [WxStartFrame], [WxWelcomePanel], [WxSettingsPage] |
+/// | windows | [WoWindowModel] (one or several document windows), [WoAppKind], [WxStartFrame], [WxWelcomePanel], [WxSettingsPage], [woSetMacMenuBar] |
 /// | images in documents | [woEditImage], [woEditDrawing]: a [WoEmbeddedImage] is edited in the paint or drawing program ([WoImageEditor]) |
 /// | files for programs | [woFileAt], [woIsAllowed], [woFileToWrite], [woReadFileFor]: files by their path, in the folders the user allows |
 /// | recovery | [WoBackup] of documents with unsaved changes, [woOfferRecovered] after a crash |
@@ -32,6 +32,7 @@ export 'src/view/text_ascent.dart';
 export 'src/window/app_kinds.dart';
 export 'src/window/embedded_image.dart';
 export 'src/window/image_formats.dart';
+export 'src/window/mac_menu_bar.dart';
 export 'src/window/new_tab.dart';
 export 'src/window/program_files.dart';
 export 'src/window/recent_files.dart';

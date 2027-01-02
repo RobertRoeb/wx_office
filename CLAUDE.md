@@ -27,7 +27,7 @@ wxDart itself, in all three ports.
 - `packages/wo_shell/` — the user interface shared by the apps (wxDart): ribbon as data
   (`ribbon_spec.dart`) built by `WxMainRibbon`, icon access (`art/art.dart`; `icons.g.dart`
   is generated from `art/` by `dart run tool/gen_icons.dart` in this package),
-  `WoWindowModel`, `WxColourDialog` (`colour/`, to be moved into wxDart), the start page (`WxStartFrame`, `WxWelcomePanel`, `WxFileDropField`) with the programs
+  `WoWindowModel`, `woSetMacMenuBar` (the menu bar on macOS in wxDart Native, for every frame), `WxColourDialog` (`colour/`, to be moved into wxDart), the start page (`WxStartFrame`, `WxWelcomePanel`, `WxFileDropField`) with the programs
   registered in `woAppKinds` and the pages added in `woStartPages`, `WxBundledResources` (fonts and patterns loaded on demand),
   `WxPathPainter` (draws the shapes of a `WoDrawing`, for `wo_writer` and `wo_draw`)
 - `packages/wo_writer/` — the word processor (wxDart, no document logic): `WxMainFrame`

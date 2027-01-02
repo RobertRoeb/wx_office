@@ -11,6 +11,7 @@ import '../art/art.dart';
 import 'app_kinds.dart';
 import 'drop_field.dart';
 import 'image_formats.dart';
+import 'mac_menu_bar.dart';
 import 'new_tab.dart';
 import 'recent_files.dart';
 import 'recovery.dart';
@@ -52,6 +53,7 @@ import 'window_model.dart';
 class WxStartFrame extends WxAdaptiveFrame with WoWindowGone {
   WxStartFrame._() : super(null, -1, 'WxOffice', size: const WxSize(980, 700)) {
     woSetAppIcon(this);
+    woSetMacMenuBar(this);
     // as large with a scaled display, but not larger than it
     final int screenWidth = wxGetSystemSettings().getMetric(wxSYS_SCREEN_X);
     final int screenHeight = wxGetSystemSettings().getMetric(wxSYS_SCREEN_Y);

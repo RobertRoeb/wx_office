@@ -16,8 +16,31 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    if MainFlutterWindow.usesWxDartNative {
+      MainFlutterWindow.undoInTextFields()
+    }
 
     super.awakeFromNib()
+  }
+
+  // Cmd+Z and Shift+Cmd+Z in a native text field. The menu bar of wxDart
+  // Native (mac_menu_bar.dart of wo_shell) replaces the one of MainMenu.xib,
+  // whose Undo did this; wxWidgets has no undo for fields of one line.
+  private static func undoInTextFields() {
+    _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+      let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+      guard modifiers == [.command] || modifiers == [.command, .shift],
+        event.charactersIgnoringModifiers?.lowercased() == "z",
+        let text = NSApp.keyWindow?.firstResponder as? NSTextView,
+        let manager = text.undoManager
+      else { return event }
+      if modifiers.contains(.shift) {
+        if manager.canRedo { manager.redo() }
+      } else if manager.canUndo {
+        manager.undo()
+      }
+      return nil
+    }
   }
 
   override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
