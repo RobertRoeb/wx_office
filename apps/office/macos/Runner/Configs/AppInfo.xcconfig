@@ -11,4 +11,4 @@ PRODUCT_NAME = wxoffice
 PRODUCT_BUNDLE_IDENTIFIER = de.wxdart.wxoffice
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 de.wxdart. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026-2027 Robert Roebling. Licensed under the EUPL 1.2.
