@@ -25,6 +25,8 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2027-01-02, by the user) wxDart has no header with a back arrow above secondary frames any more, in Web and Flutter,
+  and `WxFrame.enableBackHeader` is gone; the frames here have File → Close. wxDart: for a PR, not committed by Claude.
 - ☑ (2027-01-02, by the user) `wo_writer`, `wo_shell`, `wo_paint`, `wo_draw` and `helper_mcp` are under the EUPL 1.2 now, with a notice
   in every Dart file; the rest stays under the wxWindows Library Licence. `LICENSE` is the EUPL, which the start page,
   the about dialog and the installers show; the old one is `LICENSE-wxWindows.txt`. The scripts of the installers convert

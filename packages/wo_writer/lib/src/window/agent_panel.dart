@@ -228,8 +228,6 @@ class WxAgentFrame extends WxFrame {
   /// Creates the frame. [onGone] is called when it goes: with true by itself,
   /// because the agent changes the document, with false by the user.
   WxAgentFrame(this.session, {required this.onGone}) : super(null, -1, session.agent.name) {
-    // (the pane has Close)
-    enableBackHeader(enable: false);
     _panel = WxAgentPanel(this, session, onClose: () => _go(working: false));
     final WxBoxSizer sizer = WxBoxSizer(wxVERTICAL);
     sizer.add(_panel, proportion: 1, flag: wxEXPAND);

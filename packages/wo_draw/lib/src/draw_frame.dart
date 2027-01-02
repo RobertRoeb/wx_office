@@ -145,8 +145,6 @@ class WxDrawFrame extends WxFrame
     setSizer(sizer);
 
     _ribbon.realize();
-    // Web: no bar with a back arrow above the ribbon, File has Close
-    enableBackHeader(enable: false);
     _showSession();
     bindCharHookEvent(_onCharHook);
     _openFrames.add(this);
