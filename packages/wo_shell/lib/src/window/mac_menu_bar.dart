@@ -7,6 +7,7 @@ import 'package:wx_dart/wx_dart.dart';
 
 import 'app_kinds.dart';
 import 'start_frame.dart';
+import 'welcome_panel.dart';
 
 /// Gives [frame] the menu bar that a program has on macOS, in wxDart Native;
 /// does nothing elsewhere. Call it in the constructor of every frame, before
@@ -65,6 +66,10 @@ void woSetMacMenuBar(WxFrame frame, [WoCommandRegistry? commands]) {
   // Quit in the menu of the application: wxWidgets would leave its main loop
   // at once, without a question about unsaved changes.
   frame.bindMenuEvent((_) => Timer.run(_quit), wxID_EXIT);
+
+  // wxWidgets shows this item in the menu of the application, above Quit
+  edit.appendItem(wxID_ABOUT, woTr('About WxOffice'));
+  frame.bindMenuEvent((_) => woShowAbout(frame), wxID_ABOUT);
 
   frame.setMenuBar(WxMenuBar()..append(edit, woTr('Edit')));
 }

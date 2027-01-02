@@ -25,6 +25,10 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2027-01-02, by the user) Native on macOS: "About WxOffice" in the menu of the application, with the about dialog of the
+  system (`woShowAbout` of `wo_shell`); Quit is there, too. New in wxDart (for a PR, not committed by Claude): `wxAboutBox`,
+  `wxGenericAboutBox` and `WxAboutDialogInfo` in all ports; the bridge has to be built again on Windows and Linux.
+  Tried in Native on macOS (not in dark mode); the dialog of the other ports in `about_test.dart` (Flutter).
 - ☑ (2027-01-02, by the user) Native on macOS: Cmd+C, Cmd+X, Cmd+V and Cmd+A did nothing in Paint (nor Draw and Write).
   macOS offers them to the menu bar first; that was the one of the Flutter runner (`MainMenu.xib`), and wxWidgets, having no
   menu bar of its own, accepted the keys and dropped them. Now every window has a menu bar with Edit (`woSetMacMenuBar` of

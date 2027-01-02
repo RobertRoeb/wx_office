@@ -108,6 +108,16 @@ class WxWelcomePanel extends WxScrolledWindow {
   }
 }
 
+/// Shows the about dialog of the application: in wxDart Native on macOS the
+/// one of the system, with the icon and the version of the application.
+void woShowAbout(WxWindow parent) => wxAboutBox(
+    WxAboutDialogInfo()
+      ..setName('WxOffice')
+      ..setDescription(woTr('Edits Word documents, images and drawings.\n'
+          'Free software under the wxWindows Library Licence, version 3.1.'))
+      ..setCopyright('© 2026–2027 Robert Roebling'),
+    parent);
+
 /// Shows the licence and the contributors over [parent].
 void woShowLicence(WxWindow parent) => _WxLicenceDialog(parent).showModal((int ret, Object? _) {});
 
