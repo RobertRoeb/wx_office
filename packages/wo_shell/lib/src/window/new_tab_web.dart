@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // Hands a file over to a new browser tab. A tab cannot be given a file when
 // it is opened: it starts with a random key in its address (`file=<key>`)
 // and asks for the file on a BroadcastChannel named after the key. The file

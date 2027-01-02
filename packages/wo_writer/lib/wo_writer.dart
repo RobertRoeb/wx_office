@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 /// The word processor of wx_office, written with wxDart: a window per
 /// .docx document ([WxMainFrame]) with the ribbon, the pages
 /// ([WxDocumentView]) and the status bar.

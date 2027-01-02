@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // The page of the start window with the settings of all programs.
 
 import 'dart:async';

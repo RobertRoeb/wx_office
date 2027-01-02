@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // The commands of a main window for programs (the MCP server): files by their
 // path, without a dialog.
 

@@ -3,6 +3,7 @@
 ;   Version  the version of the app
 ;   Source   the folder with the program
 ;   Output   the folder for the installer
+;   Licence  the file with the licence
 
 #ifndef Version
   #error Run build_installer.ps1
@@ -22,7 +23,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-LicenseFile=..\..\LICENSE
+LicenseFile={#Licence}
 SetupIconFile=..\..\apps\office\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\wxoffice.exe
 OutputDir={#Output}

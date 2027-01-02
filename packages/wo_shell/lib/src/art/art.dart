@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // Bitmaps from the SVG icons in art/ of the repository (see art/README.md).
 
 import 'package:wx_dart/wx_dart.dart';

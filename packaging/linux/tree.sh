@@ -52,7 +52,8 @@ StartupWMClass=de.wxdart.wxoffice
 DESKTOP
   cp "$ROOT/art/app_icon/quill_scroll.svg" \
     "$TREE/usr/share/icons/hicolor/scalable/apps/de.wxdart.wxoffice.svg"
-  cp "$ROOT/LICENSE" "$TREE/usr/share/doc/wxoffice/copyright"
+  # the licence of the program, then that of the libraries in it
+  cat "$ROOT/LICENSE" "$ROOT/LICENSE-wxWindows.txt" >"$TREE/usr/share/doc/wxoffice/copyright"
   find "$TREE" -type d -exec chmod 755 {} +
   find "$TREE" -type f -exec chmod 644 {} +
   chmod 755 "$TREE/usr/bin/wxoffice" "$TREE/usr/lib/wxoffice/wxoffice" "$TREE/usr/lib/wxoffice/wxoffice-mcp"

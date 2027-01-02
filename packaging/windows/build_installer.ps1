@@ -134,7 +134,13 @@ if ($objdump -and (Test-Path $objdump)) {
   Write-Warning "No MinGW found (-MinGW): if libwxdart.dll needs its libraries, e.g. libgcc_s_seh-1.dll, they are missing in the installer"
 }
 
-& $iscc /Qp "/DVersion=$version" "/DSource=$stage" "/DOutput=$output" "$PSScriptRoot\wxoffice.iss"
+# The licence in UTF-8 with a byte order mark, without which Inno Setup takes
+# it for text in the code page of the system.
+$licence = "$app\build\installer-licence.txt"
+[IO.File]::WriteAllText($licence, [IO.File]::ReadAllText("$root\LICENSE"), (New-Object Text.UTF8Encoding $true))
+
+& $iscc /Qp "/DVersion=$version" "/DSource=$stage" "/DOutput=$output" "/DLicence=$licence" "$PSScriptRoot\wxoffice.iss"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 Remove-Item -Recurse -Force $stage
+Remove-Item $licence
 Write-Host "Done: $output\wxoffice-$version-windows-x64-setup.exe"

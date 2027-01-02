@@ -120,6 +120,7 @@ bundle (`macos/Runner/MainFlutterWindow.swift`).
 - English for code, comments and dartdoc of all public methods. Every user-visible string goes through `woTr('literal')`; strings stored for later (command labels) are marked with `woTrMark('literal')` and translated with `woTr()` when shown.
 - Every action is a `WoCommand` (id `group.name`, e.g. `format.bold`) in the window's `WoCommandRegistry` and is executed through the registry, never directly.
 - All functions are reachable from the ribbon; no floating or draggable toolbars. Dialogs are fine (compact or separate layout on mobile).
+- Licence: `wo_writer`, `wo_shell`, `wo_paint` and `helper_mcp` are under the EUPL 1.2 (`LICENSE`), every Dart file in them starts with the three lines of its notice (also written by `gen_icons.dart` and `app_icons.dart`); everything else is under the wxWindows Library Licence (`LICENSE-wxWindows.txt`) and has no notice.
 - Icons are SVG files in `art/`.
 - Answer the user in German.
 - One milestone step per session; finish with passing tests, an updated ROADMAP.md and a commit with a descriptive message.

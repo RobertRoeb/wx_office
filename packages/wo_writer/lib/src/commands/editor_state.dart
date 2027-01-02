@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // State of the window that the commands change and the ribbon shows.
 
 import 'package:wo_docx/wo_docx.dart';

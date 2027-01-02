@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // The own status bar of the main window: page, words, language, messages
 // and zoom (fit width, buttons, slider, percentage; in touch mode three large buttons:
 // fit width, smaller, larger). Not a WxStatusBar, because that cannot contain

@@ -41,11 +41,11 @@ void main() {
     woShowAbout(_frame);
     await settle();
     expect(find.text('WxOffice'), findsWidgets);
-    expect(find.textContaining('wxWindows Library Licence'), findsOneWidget);
+    expect(find.textContaining('EUPL 1.2'), findsOneWidget);
     expect(find.textContaining('Robert Roebling'), findsOneWidget);
     await tester.tap(find.text('Ok'));
     await settle();
-    expect(find.textContaining('wxWindows Library Licence'), findsNothing);
+    expect(find.textContaining('EUPL 1.2'), findsNothing);
 
     wxAboutBox(
         WxAboutDialogInfo()

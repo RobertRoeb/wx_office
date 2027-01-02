@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 /// The user interface shared by the apps of wx_office, written with wxDart.
 ///
 /// An app describes its ribbon as data and lets [WxMainRibbon] build it;

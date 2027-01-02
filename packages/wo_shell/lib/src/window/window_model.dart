@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // How documents map to windows on the platform wxoffice runs on.
 
 import 'package:wx_dart/wx_dart.dart';

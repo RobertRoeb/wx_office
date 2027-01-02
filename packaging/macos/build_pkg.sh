@@ -98,12 +98,14 @@ pkgbuild --root "$WORK/root" --component-plist "$WORK/components.plist" \
   --identifier de.wxdart.wxoffice.pkg --version "$VERSION.$BUILD" --install-location / \
   "$WORK/wxoffice.pkg" >/dev/null
 
-cp "$ROOT/LICENSE" "$WORK/resources/LICENSE.txt"
+# as RTF, which says how its characters are encoded
+textutil -convert rtf -format txt -inputencoding UTF-8 -font Menlo -fontsize 10 \
+  -output "$WORK/resources/LICENSE.rtf" "$ROOT/LICENSE"
 cat >"$WORK/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
   <title>WxOffice $VERSION</title>
-  <license file="LICENSE.txt"/>
+  <license file="LICENSE.rtf"/>
   <options customize="never" require-scripts="false" hostArchitectures="$(echo "$ARCHS" | tr ' ' ',')"/>
   <volume-check><allowed-os-versions><os-version min="$MIN_OS"/></allowed-os-versions></volume-check>
   <domains enable_localSystem="true"/>

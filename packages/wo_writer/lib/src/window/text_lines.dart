@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // Breaking text into lines for the panes that draw their text themselves.
 
 /// The lines of [text] that are at most [width] pixels wide; [measure] returns

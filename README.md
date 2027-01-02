@@ -26,6 +26,21 @@ documents and images (Model Context Protocol, MCP); see File > AI agents there.
 There are no ready-made installers to download yet: build one with the scripts
 in [packaging/](packaging/README.md).
 
+## Licence
+
+WxOffice as a whole is free software under the European Union Public Licence
+(EUPL), version 1.2, see [LICENSE](LICENSE). That is the licence of these parts:
+
+- `packages/wo_writer`
+- `packages/wo_shell`
+- `packages/wo_paint`
+- `helper_mcp`
+
+All other parts of this repository, such as the libraries `wo_docx`,
+`wo_layout` and `wo_drawing`, are under the wxWindows Library Licence, version
+3.1, see [LICENSE-wxWindows.txt](LICENSE-wxWindows.txt). The bundled fonts and
+hyphenation patterns have their own licences, see the files next to them.
+
 # Project Specification: Collaborative WYSIWYG Office Suite in wxDart
 
 Develop the architecture and implementation of a cross-platform desktop word

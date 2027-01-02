@@ -28,7 +28,7 @@ Name: wxoffice
 Version: $VERSION
 Release: $BUILD
 Summary: $SUMMARY
-License: LGPL-2.0-or-later WITH WxWindows-exception-3.1
+License: EUPL-1.2 AND LGPL-2.0-or-later WITH WxWindows-exception-3.1
 URL: $HOMEPAGE
 
 %description

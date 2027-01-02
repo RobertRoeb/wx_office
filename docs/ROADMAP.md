@@ -25,6 +25,10 @@ Order of the work:
 Where M14.4 and the open steps of the other milestones go is not decided.
 
 # IMMEDIATE TODOs or bugs to fix:
+- ☑ (2027-01-02, by the user) `wo_writer`, `wo_shell`, `wo_paint` and `helper_mcp` are under the EUPL 1.2 now, with a notice
+  in every Dart file; the rest stays under the wxWindows Library Licence. `LICENSE` is the EUPL, which the start page,
+  the about dialog and the installers show; the old one is `LICENSE-wxWindows.txt`. The scripts of the installers convert
+  the text, which is not ASCII any more: not tried on Windows and Linux, on macOS only the conversion.
 - ☑ (2027-01-02, by the user) Native on macOS: "About WxOffice" in the menu of the application, with the about dialog of the
   system (`woShowAbout` of `wo_shell`); Quit is there, too. New in wxDart (for a PR, not committed by Claude): `wxAboutBox`,
   `wxGenericAboutBox` and `WxAboutDialogInfo` in all ports; the bridge has to be built again on Windows and Linux.

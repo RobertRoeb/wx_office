@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // The welcome text of the start page, and the dialog with the licence and
 // the contributors.
 
@@ -112,7 +116,7 @@ void woShowAbout(WxWindow parent) => wxAboutBox(
     WxAboutDialogInfo()
       ..setName('WxOffice')
       ..setDescription(woTr('Edits Word documents, images and drawings.\n'
-          'Free software under the wxWindows Library Licence, version 3.1.'))
+          'Free software under the EUPL 1.2.'))
       ..setCopyright('© 2026–2027 Robert Roebling'),
     parent);
 
@@ -124,7 +128,7 @@ class _WxLicenceDialog extends WxDialog {
       : _width = _contentWidth(),
         super(parent, -1, woTr('Licence and contributors')) {
     _addText(woTr('Licence'), heading: true);
-    _addText(woTr('WxOffice and wxDart are free software under the wxWindows Library Licence, version 3.1.'));
+    _addText(woTr('WxOffice is free software under the European Union Public Licence (EUPL), version 1.2.'));
     _addLink(woTr('Text of the licence'), '$_wxOfficeUrl/blob/main/LICENSE');
     _addText(woTr('Contributors'), heading: true);
     _addText('Robert Roebling');

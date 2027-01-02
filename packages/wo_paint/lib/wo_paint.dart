@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 /// The paint program of wxoffice: a window with a ribbon in which an image
 /// is drawn with lines and rectangles, and saved and opened as PNG. The
 /// image itself is the model of `wo_image`.

@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // The place below selected text where a finger drags an end of the selection.
 
 import 'package:wx_dart/wx_dart.dart';

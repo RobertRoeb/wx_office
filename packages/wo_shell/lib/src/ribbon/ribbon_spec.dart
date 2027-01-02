@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 // Description of the ribbon as data: tabs, groups and the controls in them,
 // each bound to a command. WxMainRibbon builds the WxRibbonBar from it.
 
