@@ -34,6 +34,7 @@ WxOffice as a whole is free software under the European Union Public Licence
 - `packages/wo_writer`
 - `packages/wo_shell`
 - `packages/wo_paint`
+- `packages/wo_draw`
 - `helper_mcp`
 
 All other parts of this repository, such as the libraries `wo_docx`,

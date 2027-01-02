@@ -1,3 +1,7 @@
+// Copyright (c) 2026-2027 Robert Roebling
+// Licensed under the EUPL, version 1.2 (see LICENSE)
+// SPDX-License-Identifier: EUPL-1.2
+
 /// The drawing program of wxoffice: a window with a ribbon in which a drawing of shapes and texts
 /// is made and changed, and saved and opened as SVG. The drawing itself is the model of
 /// `wo_drawing`.
