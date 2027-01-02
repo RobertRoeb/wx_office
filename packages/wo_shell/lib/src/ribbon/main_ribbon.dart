@@ -86,6 +86,8 @@ class WxMainRibbon {
 
   bool _touch = wxTheApp.isTouch();
   bool _arrangeAtIdle = false;
+  // after a choice in a combo box, see [_buildCombo]
+  bool _updateAtIdle = false;
 
   void _onSysColourChanged(WxSysColourChangedEvent event) {
     event.skip();
@@ -109,6 +111,10 @@ class WxMainRibbon {
 
   void _onIdle(WxIdleEvent event) {
     event.skip();
+    if (_updateAtIdle) {
+      _updateAtIdle = false;
+      update();
+    }
     if (!_arrangeAtIdle) {
       return;
     }
@@ -490,26 +496,43 @@ class WxMainRibbon {
     resize();
     _resizers.add(resize);
     combo.setToolTip(_tooltip(command));
-    void apply() {
-      final Map<String, Object?>? params = spec.toParams(combo.getValue());
-      if (params == null) {
-        onError(woTr('Invalid value: {value}', args: <String, String>{'value': combo.getValue()}));
-        combo.setValue(spec.value());
-      } else {
-        _execute(spec.command, params);
-        _chosen();
-      }
-    }
-
-    combo.bindComboboxEvent((_) => apply(), id);
-    combo.bindTextEnterEvent((_) => apply(), id);
-    _updaters.add(() {
+    // The command may update the ribbon several times, at first with the value
+    // before. The combo box is left alone until it is done: Windows is still
+    // closing the list, and a text set now would leave it empty in the end.
+    bool isApplying = false;
+    void update() {
+      if (isApplying) return;
       final String value = spec.value();
       if (combo.getValue() != value) {
         combo.setValue(value);
       }
       combo.enable(enable: command.isEnabled);
-    });
+    }
+
+    void apply() {
+      isApplying = true;
+      try {
+        final Map<String, Object?>? params = spec.toParams(combo.getValue());
+        if (params == null) {
+          onError(woTr('Invalid value: {value}', args: <String, String>{'value': combo.getValue()}));
+        } else {
+          _execute(spec.command, params);
+          _chosen();
+        }
+      } finally {
+        isApplying = false;
+      }
+    }
+
+    combo.bindComboboxEvent((_) {
+      apply();
+      _updateAtIdle = true; // after the list has closed
+    }, id);
+    combo.bindTextEnterEvent((_) {
+      apply();
+      update();
+    }, id);
+    _updaters.add(update);
     return combo;
   }
 

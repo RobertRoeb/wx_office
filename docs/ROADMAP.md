@@ -4079,6 +4079,14 @@ DrawingML (`wps`, `wpg`) and VML; until M18.1 placeholders.
     with touch events made by a script in a phone-sized browser window, not with a finger on a phone yet.
   - Tests: `touch_selection_test.dart` (the mouse drags the handles in the Flutter port). `recovery_test.dart` failed
     once under load; alone it passes.
+- ☑ Font combo box empty after a font was chosen for selected text (2027-01-02, seen by the user in Native on
+  Windows). A change of the document updates the ribbon twice: first from the history, with the font before, then with
+  the new one. The combo box took both, while Windows was still closing its list, and was empty afterwards. With only
+  a caret there is one update, so it did not show there. Now a combo box of the ribbon (`_buildCombo`) is left alone
+  while its command runs and is compared with the state at the next idle event.
+  - Tests: `ribbon_combo_test.dart`; Native on Windows with mouse and arrow keys. Not tried on macOS and in Web.
+  - Open (wxDart Flutter): text fields of a window that was closed are still built once (`A FocusNode was used after
+    being disposed`, in debug builds only); tests close their window as the last step because of it.
 - ☐ M18.5 Outlines of glyphs and of lines of text as paths in `wo_fonts` (TrueType, the bundled fonts)
 - ☐ M18.6 Paint: a text tool (font, size, colour, smooth edges)
 - ☐ M18.7 Draw: text into paths
